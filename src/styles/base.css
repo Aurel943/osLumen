@@ -8,8 +8,8 @@ button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 input,textarea{-webkit-user-select:text;user-select:text}
-.ico{display:inline-grid;place-items:center;flex:none;border-radius:28%;background:linear-gradient(155deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 3px rgba(0,0,0,.25)}
-.ico svg{width:58%;height:58%;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ico{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:28%;background:linear-gradient(155deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 3px rgba(0,0,0,.25)}
+.ico svg{display:block;flex:none;width:58%;height:58%;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .pri{background:var(--ac);color:#fff;border-radius:6px;padding:7px 14px;font-weight:600}
 .pri:hover{filter:brightness(1.08)}
 .sp{flex:1}
