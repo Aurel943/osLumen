@@ -1,0 +1,133 @@
+import { BaseDirectory, exists, mkdir as fsMkdir, readDir, readFile, readTextFile, rename as fsRename, stat as fsStat, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
+import { audioDir, desktopDir, documentDir, downloadDir, homeDir, pictureDir } from '@tauri-apps/api/path';
+import { invoke } from '@tauri-apps/api/core';
+import { emit } from '../core/bus';
+import { FsError, isImageName, type Entry, type FileSystem, type Path, type Place } from './types';
+
+const Home = { baseDir: BaseDirectory.Home };
+const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml' };
+/** Dossiers ignorés par la recherche (lourds ou techniques). */
+const SKIP = new Set(['node_modules', 'Library', 'AppData', 'target']);
+
+const rel = (p: Path): string => p.join('/');
+const hidden = (n: string): boolean => n.startsWith('.');
+const toEntry = (name: string, isDir: boolean): Entry => ({ name, dir: isDir, image: !isDir && isImageName(name) });
+
+/** Chemin absolu → chemin relatif au dossier personnel, ou null s'il est ailleurs. */
+export function relativeToHome(home: string, abs: string): Path | null {
+  const norm = (s: string) => s.replace(/\\/g, '/').replace(/\/+$/, '');
+  const h = norm(home), a = norm(abs);
+  if (a === h) return [];
+  if (!a.toLowerCase().startsWith(h.toLowerCase() + '/')) return null;
+  return a.slice(h.length + 1).split('/').filter(Boolean);
+}
+
+function dataURLToBytes(u: string): Uint8Array {
+  const b64 = u.slice(u.indexOf(',') + 1), bin = atob(b64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function bytesToDataURL(bytes: Uint8Array, mime: string): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${mime};base64,${btoa(bin)}`;
+}
+
+/** Traduit les erreurs du plugin (texte) en FsError. */
+function wrap(e: unknown): FsError {
+  if (e instanceof FsError) return e;
+  const m = String(e);
+  if (/not allowed|forbidden|denied|scope/i.test(m)) return new FsError('denied', m);
+  if (/not found|no such file|cannot find/i.test(m)) return new FsError('not-found', m);
+  return new FsError('denied', m);
+}
+const guard = async <T>(f: () => Promise<T>): Promise<T> => { try { return await f(); } catch (e) { throw wrap(e); } };
+
+/**
+ * Vrais fichiers de l'ordinateur, limités au dossier personnel (portée fixée dans src-tauri/capabilities).
+ * Les fichiers et dossiers cachés (nom commençant par un point) ne sont ni listés ni accessibles.
+ * La suppression passe par la corbeille du système (commande Rust move_to_trash) ; si elle échoue, rien n'est supprimé.
+ */
+export async function createTauriFS(): Promise<FileSystem> {
+  const home = await homeDir();
+  const at = async (get: () => Promise<string>, fallback: string): Promise<Path> => {
+    try { return relativeToHome(home, await get()) ?? [fallback]; } catch { return [fallback]; }
+  };
+  const [desktop, documents, pictures, downloads, music] = await Promise.all([
+    at(desktopDir, 'Desktop'), at(documentDir, 'Documents'), at(pictureDir, 'Pictures'), at(downloadDir, 'Downloads'), at(audioDir, 'Music')
+  ]);
+  const changed = () => emit('fs:changed');
+  const has = (p: Path) => exists(rel(p), Home).catch(() => false);
+  const check = (p: Path) => { if (p.some(hidden)) throw new FsError('denied', 'fichier caché'); };
+
+  const self: FileSystem = {
+    kind: 'tauri',
+    label: 'Dossier personnel de l’ordinateur',
+    special: { desktop, documents, pictures },
+    trash: null,
+    async places(): Promise<Place[]> {
+      const all: Place[] = [
+        { path: [], label: 'Dossier personnel' }, { path: desktop, label: 'Bureau' }, { path: documents, label: 'Documents' },
+        { path: pictures, label: 'Images' }, { path: music, label: 'Musique' }, { path: downloads, label: 'Téléchargements' }
+      ];
+      const ok = await Promise.all(all.map(p => p.path.length ? has(p.path) : true));
+      return all.filter((_, i) => ok[i]);
+    },
+    async stat(p) {
+      if (!p.length) return toEntry('', true);
+      if (p.some(hidden)) return null;
+      try { const s = await fsStat(rel(p), Home); return toEntry(p.at(-1)!, s.isDirectory); } catch { return null; }
+    },
+    list: p => guard(async () => {
+      check(p);
+      const s = p.length ? await fsStat(rel(p), Home) : null;
+      if (s && !s.isDirectory) throw new FsError('not-dir', rel(p));
+      return (await readDir(rel(p), Home)).filter(e => !hidden(e.name)).map(e => toEntry(e.name, e.isDirectory));
+    }),
+    readText: p => guard(() => { check(p); return readTextFile(rel(p), Home); }),
+    readImage: p => guard(async () => {
+      check(p);
+      const ext = (p.at(-1)!.split('.').pop() || '').toLowerCase();
+      return bytesToDataURL(await readFile(rel(p), Home), MIME[ext] || 'application/octet-stream');
+    }),
+    writeText: (p, text) => guard(async () => { check(p); await writeTextFile(rel(p), text, Home); changed(); }),
+    writeImage: (p, u) => guard(async () => { check(p); await writeFile(rel(p), dataURLToBytes(u), Home); changed(); }),
+    mkdir: p => guard(async () => {
+      check(p);
+      if (await has(p)) throw new FsError('exists', p.at(-1));
+      await fsMkdir(rel(p), Home); changed();
+    }),
+    rename: (p, name) => guard(async () => {
+      check(p); check([name]);
+      if (name === p.at(-1)) return;
+      const to = [...p.slice(0, -1), name];
+      if (await has(to)) throw new FsError('exists', name);
+      await fsRename(rel(p), rel(to), { oldPathBaseDir: BaseDirectory.Home, newPathBaseDir: BaseDirectory.Home }); changed();
+    }),
+    remove: p => guard(async () => {
+      check(p);
+      if (!p.length) throw new FsError('denied');
+      await invoke('move_to_trash', { path: rel(p) }); changed();
+      return 'trash' as const;
+    }),
+    async search(q, limit) {
+      // Parcours en largeur, borné : 4 niveaux, 1500 dossiers lus au plus.
+      const s = q.toLowerCase(), out: Path[] = [], queue: Path[] = [[]];
+      let read = 0;
+      while (queue.length && out.length < limit && read < 1500) {
+        const d = queue.shift()!;
+        read++;
+        let items;
+        try { items = await readDir(rel(d), Home); } catch { continue; }
+        for (const e of items) {
+          if (hidden(e.name)) continue;
+          const p = [...d, e.name];
+          if (e.name.toLowerCase().includes(s)) { out.push(p); if (out.length >= limit) break; }
+          if (e.isDirectory && !e.isSymlink && p.length < 4 && !SKIP.has(e.name)) queue.push(p);
+        }
+      }
+      return out;
+    }
+  };
+  return self;
+}

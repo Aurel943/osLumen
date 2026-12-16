@@ -9,6 +9,7 @@ import './shell/calendar.css';
 import './shell/overlays.css';
 import './shell/session.css';
 
+import { initFS } from './fs';
 import { setApps, initWM } from './wm/wm';
 import { APPS } from './apps/registry';
 import { apply, initApply } from './settings/apply';
@@ -21,6 +22,7 @@ import { initCalendar } from './shell/calendar';
 import { initSession } from './shell/session';
 import { initClock, clockTick } from './shell/clock';
 
+await initFS();
 setApps(APPS);
 initWM();
 initApply();

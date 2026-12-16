@@ -1,14 +1,16 @@
 /** Arborescence de fichiers en mémoire (sérialisable en JSON) et fonctions pures pour la parcourir. */
+import type { Path } from './types';
+export type { Path } from './types';
+
 export interface DirNode { t: 'dir'; c: Record<string, FNode> }
 export interface TxtNode { t: 'txt'; c: string }
 export interface ImgNode { t: 'img'; c: string }
 export type FNode = DirNode | TxtNode | ImgNode;
-export type Path = string[];
 
 export const txt = (c: string): TxtNode => ({ t: 'txt', c });
 export const dir = (c?: Record<string, FNode>): DirNode => ({ t: 'dir', c: c || {} });
 
-/** Contenu de départ (fichiers d'exemple). */
+/** Contenu de départ du mode navigateur (fichiers d'exemple). */
 export const DEF = (): DirNode => dir({
   Bureau: dir({ 'Mémo.txt': txt("Penser à :\n- essayer le mode nuit (Paramètres rapides, en bas à droite)\n- dessiner quelque chose dans Dessin\n- battre l'ordinateur au morpion\n\n(fichier d'exemple)") }),
   Documents: dir({
@@ -24,16 +26,18 @@ export const DEF = (): DirNode => dir({
 /** Nœud au chemin p depuis root, ou null. */
 export function getNode(root: DirNode, p: Path): FNode | null {
   let n: FNode | undefined = root;
-  for (const s of p) { if (!n || n.t !== 'dir') return null; n = n.c[s]; }
+  for (const s of p) { if (!n || n.t !== 'dir' || !Object.hasOwn(n.c, s)) return null; n = n.c[s]; }
   return n || null;
 }
 
-/** Premier nom libre dans d : « base.ext », puis « base (2).ext », « base (3).ext »… */
-export function uniq(d: DirNode, base: string, ext: string): string {
+/** Premier nom libre parmi names : « base.ext », puis « base (2).ext », « base (3).ext »… */
+export function uniqName(names: Iterable<string>, base: string, ext: string): string {
+  const taken = new Set(names);
   let n = base + ext, i = 2;
-  while (d.c[n]) n = `${base} (${i++})${ext}`;
+  while (taken.has(n)) n = `${base} (${i++})${ext}`;
   return n;
 }
+export const uniq = (d: DirNode, base: string, ext: string): string => uniqName(Object.keys(d.c), base, ext);
 
 /** Nettoie un nom saisi : pas de séparateur de chemin, espaces rognés, 80 caractères au plus. */
 export const clean = (v: unknown): string => String(v).replace(/[/\\]/g, '-').trim().slice(0, 80);
