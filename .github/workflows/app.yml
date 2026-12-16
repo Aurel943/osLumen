@@ -91,7 +91,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           N: ${{ github.run_number }}
         run: |
-          ls -la dist
+          # Les artefacts arrivent rangés en sous-dossiers (deb/, dmg/, msi/…) : on prend tous les fichiers.
+          mapfile -t FILES < <(find dist -type f)
+          printf '%s\n' "${FILES[@]}"
           cat > notes.md <<'NOTES'
           Installateurs de l'appli de bureau Lumen OS, construits automatiquement depuis `main`.
 
@@ -103,4 +105,10 @@ jobs:
 
           Les installateurs ne sont pas signés : Windows SmartScreen affiche « Informations complémentaires → Exécuter quand même », macOS demande un clic droit → « Ouvrir » la première fois.
           NOTES
-          gh release create "build-$N" dist/* --target "$GITHUB_SHA" --title "Lumen OS 1.1 (build $N)" --notes-file notes.md --latest
+          # Relançable : si la version existe déjà (essai précédent interrompu), on remplace ses fichiers.
+          if gh release view "build-$N" >/dev/null 2>&1; then
+            gh release upload "build-$N" "${FILES[@]}" --clobber
+            gh release edit "build-$N" --draft=false --latest
+          else
+            gh release create "build-$N" "${FILES[@]}" --target "$GITHUB_SHA" --title "Lumen OS 1.1 (build $N)" --notes-file notes.md --latest
+          fi
