@@ -1,0 +1,25 @@
+/** Glyphes SVG (tracés 24×24) et tuile d'icône colorée. */
+export const G = {
+  dir: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
+  txt: '<path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/>',
+  img: '<path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"/><circle cx="15.5" cy="9" r="1.4"/>',
+  notes: '<path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7M9 7h3"/>',
+  calc: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 7.5h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01"/>',
+  paint: '<path d="M4 20c3 0 4.5-1.5 4.5-3.5L18 7a2.1 2.1 0 0 0-3-3l-9.5 9.5C3.5 13.5 4 16 4 20z"/>',
+  term: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.5 10l3 2.2-3 2.2M12.5 15h4"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/>',
+  ttt: '<path d="M9 4v16M15 4v16M4 9h16M4 15h16"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>',
+  wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.7 16a5 5 0 0 1 6.6 0M12 19.3h.01"/>',
+  bt: '<path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/>',
+  air: '<path d="M10.5 3.5c0-1 3-1 3 0V9l7 4v2l-7-2v4.5l2.5 2V21l-4-1-4 1v-1.5l2.5-2V13l-7 2v-2l7-4z"/>',
+  eco: '<path d="M5 19c0-8 5-13 15-14-1 10-6 15-14 15M5 19l7-7"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  dnd: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>'
+};
+
+export const tile = (c: string, g: string, s: number): string =>
+  `<span class="ico" style="--c:${c};width:${s}px;height:${s}px"><svg viewBox="0 0 24 24">${g}</svg></span>`;
+
+export const LOGO = '<svg viewBox="0 0 24 24"><path d="M5 16a7 7 0 0 1 14 0z" fill="currentColor"/><path d="M3 19.5h18M12 3v2.5M5.2 6.3l1.7 1.7M18.8 6.3l-1.7 1.7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';

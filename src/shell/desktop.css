@@ -1,0 +1,8 @@
+#desk{position:fixed;inset:0 0 48px 0;background-size:cover;background-position:center;transition:background-image .4s}
+#icons{position:absolute;inset:8px;display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fill,92px);grid-auto-columns:86px;gap:4px;align-content:start;pointer-events:none}
+.di{pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:5px;padding:7px 4px;border-radius:6px;color:#fff;font-size:13px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.di span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.2}
+.di:hover{background:rgba(255,255,255,.14)}
+.di.on{background:rgba(255,255,255,.26);outline:1px solid rgba(255,255,255,.4)}
+#wins{position:absolute;inset:0;overflow:hidden}
+#snap{position:absolute;z-index:9;border-radius:10px;background:color-mix(in srgb,var(--ac) 22%,transparent);border:2px solid var(--ac);backdrop-filter:blur(6px);transition:all .15s;pointer-events:none}

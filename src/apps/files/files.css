@@ -1,0 +1,19 @@
+.fx{display:flex;height:100%}
+.fside{width:170px;flex:none;padding:8px;border-right:1px solid var(--line);background:var(--win2);overflow:auto}
+.fside button{display:flex;align-items:center;gap:9px;width:100%;padding:7px 9px;border-radius:6px;font-size:13px;text-align:left}
+.fside button:hover{background:var(--hov)}
+.fside button.on{background:color-mix(in srgb,var(--ac) 16%,transparent)}
+.fmain{flex:1;display:flex;flex-direction:column;min-height:0}
+.crumb{display:flex;align-items:center;gap:2px;font-size:13px;overflow:hidden;white-space:nowrap}
+.crumb button{padding:5px 6px;border-radius:5px}
+.crumb button:hover{background:var(--hov)}
+.crumb span{color:var(--mut)}
+.fbar .ib{padding:6px}
+.fbar .ib svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fgrid{flex:1;overflow:auto;padding:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));align-content:start;gap:4px;outline:none}
+.fi{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border-radius:6px;font-size:13px;text-align:center}
+.fi span{overflow-wrap:anywhere;line-height:1.25}
+.fi:hover{background:var(--hov)}
+.fi.on{background:color-mix(in srgb,var(--ac) 20%,transparent)}
+.empty{grid-column:1/-1;color:var(--mut);text-align:center;margin-top:40px}
+@media(max-width:620px){.fside{display:none}}

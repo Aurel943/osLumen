@@ -1,0 +1,16 @@
+:root{color-scheme:light dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{font:14px/1.45 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none;background:#0b3d3a;--ac:#ff7a59}
+body[data-mode=light]{color-scheme:light;--glass:rgba(246,247,249,.8);--win:#fbfbfc;--win2:#f0f1f4;--ink:#1b1d21;--mut:#5c6370;--line:rgba(0,0,0,.1);--hov:rgba(0,0,0,.055);--sh:0 18px 50px rgba(0,0,0,.28)}
+body[data-mode=dark]{color-scheme:dark;--glass:rgba(30,32,36,.8);--win:#1f2125;--win2:#292b30;--ink:#eef0f3;--mut:#a4aab4;--line:rgba(255,255,255,.1);--hov:rgba(255,255,255,.075);--sh:0 18px 50px rgba(0,0,0,.55)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+input,textarea{-webkit-user-select:text;user-select:text}
+.ico{display:inline-grid;place-items:center;flex:none;border-radius:28%;background:linear-gradient(155deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 3px rgba(0,0,0,.25)}
+.ico svg{width:58%;height:58%;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pri{background:var(--ac);color:#fff;border-radius:6px;padding:7px 14px;font-weight:600}
+.pri:hover{filter:brightness(1.08)}
+.sp{flex:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

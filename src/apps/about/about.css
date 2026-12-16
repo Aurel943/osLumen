@@ -1,0 +1,7 @@
+.ab{padding:28px;text-align:center}
+.ab .lg{width:72px;height:72px;margin:0 auto 14px;border-radius:20px;background:var(--ac);color:#fff;display:grid;place-items:center}
+.ab .lg svg{width:70%}
+.ab h2{margin:0;font-size:26px}
+.ab p{color:var(--mut);margin:6px auto 18px;max-width:340px}
+.ab dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;text-align:left;max-width:320px;margin:0 auto;font-size:13px}
+.ab dt{color:var(--mut)}.ab dd{margin:0}

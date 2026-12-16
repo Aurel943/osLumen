@@ -1,0 +1,19 @@
+.set{padding:22px 26px;max-width:640px}
+.set h2{margin:0 0 4px;font-size:26px}
+.set h3{margin:26px 0 10px;font-size:15px}
+.set .card{background:var(--win2);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.set .card>span{flex:1;min-width:140px}
+.seg{display:flex;background:var(--hov);border-radius:7px;padding:3px}
+.seg button{padding:6px 12px;border-radius:5px;font-size:13px}
+.seg button.on{background:var(--win);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:600}
+.acc{display:flex;gap:8px;flex-wrap:wrap}
+.acc button{width:30px;height:30px;border-radius:50%}
+.acc button.on{outline:3px solid var(--ink);outline-offset:2px}
+.walls{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.walls button{aspect-ratio:16/10;border-radius:8px;background-size:cover;background-position:center;border:3px solid transparent;color:#fff;font-size:13px;font-weight:600;display:flex;align-items:flex-end;padding:6px 8px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.walls button.on{border-color:var(--ac)}
+.tg{width:44px;height:24px;border-radius:12px;background:var(--line);position:relative;transition:background .15s}
+.tg::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.tg.on{background:var(--ac)}.tg.on::after{left:23px}
+.set input[type=text]{font-size:16px;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win)}
+.danger{padding:7px 14px;border-radius:6px;background:#d93f3f;color:#fff;font-weight:600}

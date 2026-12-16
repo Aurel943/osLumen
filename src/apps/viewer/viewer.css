@@ -1,0 +1,2 @@
+.vw{height:100%;display:grid;place-items:center;background:var(--win2);padding:10px}
+.vw img{max-width:100%;max-height:100%;box-shadow:0 4px 20px rgba(0,0,0,.25);background:#fff}
