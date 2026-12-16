@@ -1,0 +1,74 @@
+import './monitor.css';
+import { esc } from '../../core/dom';
+import { on } from '../../core/bus';
+import { W, close, focus, getApps, restore, type Win } from '../../wm/wm';
+import { bytes, duration, type SysInfo } from '../../system/info';
+import { lastInfo } from '../../system/live';
+import { DOWNLOAD_URL } from '../../system/download';
+
+const N = 60;
+/** Courbe SVG des N dernières valeurs (0 à 100). */
+const spark = (v: number[]) => {
+  const pts = v.map((y, i) => `${(i + N - v.length) * (100 / (N - 1))},${40 - y * .38}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none"><polyline points="${pts}" vector-effect="non-scaling-stroke"/></svg>`;
+};
+const bar = (pct: number | null) => `<div class="bar"><i style="width:${pct === null ? 0 : Math.min(100, Math.max(0, pct)).toFixed(1)}%"></i></div>`;
+const pct = (n: number | null) => (n === null ? '—' : Math.round(n) + ' %');
+
+/** Moniteur système : processeur, mémoire, stockage, batterie, réseau, fenêtres et processus. */
+export function initMonitor(w: Win): void {
+  const cpuH: number[] = [], memH: number[] = [];
+  let prev: { rx: number; tx: number; t: number } | null = null, rate: [number, number] | null = null;
+  let alive = true;
+
+  const render = (i: SysInfo | null) => {
+    if (!i) { w.body.innerHTML = '<div class="mon"><p class="mut">Mesure en cours…</p></div>'; return; }
+    const memP = i.memTotal && i.memUsed !== null && i.source === 'système' ? i.memUsed / i.memTotal * 100 : null;
+    const diskUsed = i.diskTotal !== null && i.diskFree !== null ? i.diskTotal - i.diskFree : null;
+    const diskP = i.diskTotal ? (diskUsed ?? 0) / i.diskTotal * 100 : null;
+    const b = i.battery;
+    const web = i.source === 'navigateur';
+    const apps = getApps();
+    const wins = Object.values(W);
+    w.body.innerHTML = `<div class="mon">
+<div class="grid">
+  <section><h4>${web ? 'Charge de la page' : 'Processeur'}</h4><b class="big">${pct(i.cpu)}</b>${spark(cpuH)}<small>${esc(i.cpuName)} · ${i.cores} cœur${i.cores > 1 ? 's' : ''}</small></section>
+  <section><h4>Mémoire</h4>${web
+    ? `<b class="big">${i.memTotal ? '≈ ' + bytes(i.memTotal) : '—'}</b><small>sur l'appareil${i.memUsed !== null ? ` · ${bytes(i.memUsed)} utilisés par Lumen` : ''}</small>`
+    : `<b class="big">${pct(memP)}</b>${spark(memH)}<small>${bytes(i.memUsed)} sur ${bytes(i.memTotal)}</small>`}</section>
+  <section><h4>${web ? 'Stockage du navigateur' : 'Disque'}</h4><b class="big">${bytes(diskUsed)}</b>${bar(diskP)}<small>${i.diskFree !== null ? bytes(i.diskFree) + ' libres' : 'inconnu'}${i.diskTotal ? ' sur ' + bytes(i.diskTotal) : ''}</small></section>
+  <section><h4>Batterie</h4><b class="big">${b ? b.level + ' %' : web ? '—' : 'Secteur'}</b>${bar(b ? b.level : null)}<small>${b ? (b.charging ? 'En charge' : 'Sur batterie') : web ? 'Non communiquée par ce navigateur' : 'Aucune batterie détectée'}</small></section>
+  <section><h4>Réseau</h4><b class="big ${i.online ? 'ok' : 'ko'}">${i.online ? 'En ligne' : 'Hors ligne'}</b><small>${rate ? `↓ ${bytes(rate[0])}/s · ↑ ${bytes(rate[1])}/s` : i.link ? 'Connexion : ' + esc(i.link) : web ? 'Débit masqué par le navigateur' : 'Mesure du débit…'}</small></section>
+  <section><h4>Système</h4><b class="big sm">${esc(i.os)}</b><small>${esc(i.host)} · ${web ? 'page ouverte depuis' : 'allumé depuis'} ${duration(i.uptime)}</small></section>
+</div>
+<h3>Fenêtres de Lumen <span>${wins.length}</span></h3>
+<div class="tbl">${wins.length ? wins.map(x => `<div class="tr"><span>${esc(apps[x.app]?.n ?? x.app)}</span><span class="mut">${$t(x) !== apps[x.app]?.n ? esc($t(x)) : ''}</span><button data-go="${x.id}">Afficher</button><button data-end="${x.id}" class="danger">Fin de tâche</button></div>`).join('') : '<p class="mut">Aucune fenêtre ouverte.</p>'}</div>
+${web ? `<p class="note">Dans un navigateur, le processeur, le débit et les autres programmes sont masqués pour protéger votre vie privée. <a href="${DOWNLOAD_URL}" target="_blank" rel="noopener">L’appli de bureau</a> affiche les vraies mesures de l’ordinateur.</p>`
+    : `<h3>Processus de l’ordinateur <span>les plus actifs</span></h3><div class="tbl">${i.procs.map(p => `<div class="tr pr"><span>${esc(p.name)}</span><span>${p.cpu.toFixed(1)} %</span><span>${bytes(p.mem)}</span></div>`).join('')}</div>`}
+</div>`;
+  };
+  const $t = (x: Win) => x.el.querySelector('.tt')?.textContent ?? '';
+
+  const feed = (i: SysInfo) => {
+    if (!alive) return;
+    if (i.cpu !== null) { cpuH.push(i.cpu); if (cpuH.length > N) cpuH.shift(); }
+    if (i.memTotal && i.memUsed !== null) { memH.push(i.memUsed / i.memTotal * 100); if (memH.length > N) memH.shift(); }
+    if (i.netRx !== null && i.netTx !== null) {
+      const t = performance.now();
+      if (prev && t > prev.t) rate = [Math.max(0, i.netRx - prev.rx) / ((t - prev.t) / 1000), Math.max(0, i.netTx - prev.tx) / ((t - prev.t) / 1000)];
+      prev = { rx: i.netRx, tx: i.netTx, t };
+    }
+    if (!w.el.classList.contains('min')) { const y = w.body.scrollTop; render(i); w.body.scrollTop = y; }
+  };
+  on('sys', feed);
+  on('wm:change', () => { if (alive && w.el.isConnected) render(lastInfo()); });
+  w.onclose = () => { alive = false; };
+  w.body.onclick = e => {
+    const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
+    const x = W[t.dataset.go ?? t.dataset.end ?? ''];
+    if (!x) return;
+    if (t.dataset.end) close(x); else { restore(x); focus(x); }
+  };
+  const first = lastInfo();
+  if (first) feed(first); else render(null);
+}

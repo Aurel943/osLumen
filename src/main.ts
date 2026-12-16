@@ -21,7 +21,16 @@ import { initQuick } from './shell/quick';
 import { initCalendar } from './shell/calendar';
 import { initSession } from './shell/session';
 import { initClock, clockTick } from './shell/clock';
+import { initTray } from './shell/tray';
+import { initShortcuts } from './shell/shortcuts';
+import { initSysLive } from './system/live';
+import { setShellMode } from './system/window';
+import { inTauri } from './core/env';
+import { S, loadSettings } from './settings/state';
 
+// Appli de bureau : les réglages viennent du fichier de configuration, avant tout le reste.
+if (inTauri()) await (await import('./core/config')).initConfigFile().catch(() => { /* on garde le localStorage */ });
+loadSettings();
 await initFS();
 setApps(APPS);
 initWM();
@@ -34,5 +43,9 @@ initQuick();
 initCalendar();
 initSession();
 initClock();
+initTray();
+initSysLive();
+initShortcuts();
+if (inTauri() && S.shell) setShellMode(true).catch(() => { /* fenêtre non modifiable */ });
 
 apply(); renderDesk(); renderBar(); clockTick();

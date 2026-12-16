@@ -7,7 +7,12 @@ import { fileIco } from '../apps/fileIcon';
 import { closePanels } from './panelBase';
 import { menu } from './contextmenu';
 import { lock, sleep, reboot } from './session';
+import { installedApps, launchInstalled, letterIco } from '../system/launcher';
+import { toast } from './toast';
+import { inTauri } from '../core/env';
 
+const appRow = (a: string, APPS = getApps()) => `<button class="row1" data-app="${a}">${ico(a, 32)}<span><b>${APPS[a].n}</b><small>Appli Lumen</small></span></button>`;
+const instRow = (i: { id: number; name: string }) => `<button class="row1" data-inst="${i.id}">${letterIco(i.name, 32)}<span><b>${esc(i.name)}</b><small>Appli de l’ordinateur</small></span></button>`;
 const row = (p: Path, e: Entry, where: string) =>
   `<button class="row1" data-p="${esc(JSON.stringify(p))}">${fileIco(e, 32)}<span><b>${esc(p.at(-1))}</b><small>${esc(where)}</small></span></button>`;
 /** Chemins existants, avec leur description. */
@@ -19,8 +24,17 @@ let token = 0;
 export async function renderMenu(): Promise<void> {
   const t = ++token, APPS = getApps();
   const q = $<HTMLInputElement>('#q').value.trim().toLowerCase();
-  $('#home').hidden = !!q; $('#res').hidden = !q;
+  const all = !q && !$('#all').hidden;
+  $('#home').hidden = !!q || all; $('#res').hidden = !q;
   const vis = Object.keys(APPS).filter(a => !APPS[a].hidden);
+  if (all) {
+    const lumen = [...vis].sort((a, b) => APPS[a].n.localeCompare(APPS[b].n, 'fr')).map(a => appRow(a, APPS)).join('');
+    $('#alist').innerHTML = `<p class="sec">Lumen OS</p>${lumen}` + (inTauri() ? '<p class="sec">Ordinateur</p><p class="mempty">Recherche des applis installées…</p>' : '');
+    const inst = await installedApps();
+    if (t !== token || !inTauri()) return;
+    $('#alist').innerHTML = `<p class="sec">Lumen OS</p>${lumen}<p class="sec">Ordinateur · ${inst.length}</p>` + (inst.map(instRow).join('') || '<p class="mempty">Aucune appli trouvée.</p>');
+    return;
+  }
   if (!q) {
     $('#pins').innerHTML = vis.map(a => `<button class="pin" data-app="${a}">${ico(a, 36)}<span>${APPS[a].n}</span></button>`).join('');
     const rs = await withStat(getRecent());
@@ -30,21 +44,29 @@ export async function renderMenu(): Promise<void> {
       : '<p class="mempty">Les fichiers que vous ouvrez apparaîtront ici.</p>';
     return;
   }
-  const apps = vis.filter(a => APPS[a].n.toLowerCase().includes(q)).map(a => `<button class="row1" data-app="${a}">${ico(a, 32)}<span><b>${APPS[a].n}</b><small>Application</small></span></button>`);
-  const found = await withStat(await fs().search(q, 12).catch(() => []));
+  const apps = vis.filter(a => APPS[a].n.toLowerCase().includes(q)).map(a => appRow(a, APPS));
+  const [found, inst] = await Promise.all([fs().search(q, 12).catch(() => []).then(withStat), installedApps()]);
   if (t !== token) return;
+  const others = inst.filter(i => i.name.toLowerCase().includes(q)).slice(0, 8).map(instRow);
   const files = found.map(([p, e]) => row(p, e, p.slice(0, -1).join(' / ') || 'Ce PC'));
-  $('#mres').innerHTML = [...apps, ...files].join('') || '<p class="mempty">Aucun résultat.</p>';
+  $('#mres').innerHTML = [...apps, ...others, ...files].join('') || '<p class="mempty">Aucun résultat.</p>';
 }
 
 export function initStartMenu(): void {
   const q = $<HTMLInputElement>('#q');
-  q.oninput = () => { renderMenu(); };
-  q.onkeydown = e => { if (e.key === 'Enter') { const f = $('#mres [data-app],#mres [data-p]'); f && f.click(); } };
+  q.oninput = () => { $('#all').hidden = true; renderMenu(); };
+  q.onkeydown = e => { if (e.key === 'Enter') { const f = $('#mres [data-app],#mres [data-inst],#mres [data-p]'); f && f.click(); } };
+  $('#allB').onclick = () => { $('#all').hidden = false; renderMenu(); };
+  $('#allX').onclick = () => { $('#all').hidden = true; renderMenu(); };
   $('#menu').addEventListener('click', e => {
-    const b = (e.target as Element).closest<HTMLElement>('[data-app],[data-p]'); if (!b) return;
+    const b = (e.target as Element).closest<HTMLElement>('[data-app],[data-p],[data-inst]'); if (!b) return;
     closePanels();
-    if (b.dataset.app) openApp(b.dataset.app); else openFile(JSON.parse(b.dataset.p!));
+    if (b.dataset.app) openApp(b.dataset.app);
+    else if (b.dataset.inst) {
+      const name = b.querySelector('b')?.textContent ?? 'L’appli';
+      launchInstalled(+b.dataset.inst).then(() => toast(`${name} démarre…`), err => toast('Lancement impossible', String(err)));
+    }
+    else openFile(JSON.parse(b.dataset.p!));
   });
   $('#usr').onclick = () => openApp('settings');
   $('#pw').onclick = e => {

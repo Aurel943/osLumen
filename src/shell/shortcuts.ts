@@ -1,0 +1,42 @@
+import { $ } from '../core/dom';
+import { W, close, getActive, minimize, openApp, restore, snapHalf, toggleMax } from '../wm/wm';
+import { togglePanel } from './panels';
+import { lock } from './session';
+import { toggleFullscreen, onSummon } from '../system/window';
+
+type Action = () => void;
+
+/** Raccourcis clavier de Lumen OS (affichés dans À propos). Ctrl + Alt + touche, plus F11. */
+export const SHORTCUTS: [string, string, string, Action][] = [
+  [' ', 'Ctrl + Alt + Espace', 'Menu Démarrer (partout, dans l’appli de bureau)', () => togglePanel('menu')],
+  ['t', 'Ctrl + Alt + T', 'Terminal', () => openApp('term')],
+  ['e', 'Ctrl + Alt + E', 'Fichiers', () => openApp('files')],
+  ['m', 'Ctrl + Alt + M', 'Moniteur système', () => openApp('monitor')],
+  ['d', 'Ctrl + Alt + D', 'Afficher le bureau', () => Object.values(W).forEach(minimize)],
+  ['w', 'Ctrl + Alt + W', 'Fermer la fenêtre active', () => { const a = getActive(); a && close(a); }],
+  ['arrowleft', 'Ctrl + Alt + ←', 'Ancrer à gauche', () => { const a = getActive(); a && snapHalf(a, 'l'); }],
+  ['arrowright', 'Ctrl + Alt + →', 'Ancrer à droite', () => { const a = getActive(); a && snapHalf(a, 'r'); }],
+  ['arrowup', 'Ctrl + Alt + ↑', 'Agrandir ou restaurer', () => { const a = getActive(); a && toggleMax(a); }],
+  ['arrowdown', 'Ctrl + Alt + ↓', 'Réduire', () => { const a = getActive(); a && minimize(a); }],
+  ['l', 'Ctrl + Alt + L', 'Verrouiller', lock]
+];
+
+/** Traite un raccourci ; renvoie vrai s'il a été reconnu. Appelée par la session, écran déverrouillé. */
+export function handleShortcut(e: KeyboardEvent): boolean {
+  if (e.key === 'F11') { e.preventDefault(); toggleFullscreen().catch(() => { /* refusé par le navigateur */ }); return true; }
+  // AltGr (Ctrl + Alt sur les claviers français) sert à taper €, @, # : jamais un raccourci.
+  if (!(e.ctrlKey && e.altKey) || e.shiftKey || e.metaKey || e.getModifierState?.('AltGraph')) return false;
+  const k = e.key.toLowerCase(), s = SHORTCUTS.find(x => x[0] === k || (x[0] === ' ' && e.code === 'Space'));
+  if (!s) return false;
+  e.preventDefault(); s[3]();
+  return true;
+}
+
+export function initShortcuts(): void {
+  // Raccourci global de l'appli de bureau : la fenêtre revient au premier plan, menu Démarrer ouvert.
+  onSummon(() => {
+    if (!$('#lock').classList.contains('up')) return;
+    const a = getActive(); if (a && a.el.classList.contains('min')) restore(a);
+    if ($('#menu').hidden) togglePanel('menu');
+  });
+}

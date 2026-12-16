@@ -10,6 +10,7 @@ import { initTTT } from './ttt';
 import { initSettings } from './settings';
 import { initAbout } from './about';
 import { initViewer } from './viewer';
+import { initMonitor } from './monitor';
 
 /** Catalogue des applis intégrées. L'ordre est celui du menu Démarrer. */
 export const APPS: Record<string, AppDef> = {
@@ -18,9 +19,10 @@ export const APPS: Record<string, AppDef> = {
   calc: { n: 'Calculatrice', c: '#5f6e7d', g: G.calc, w: 320, h: 470, single: true, init: initCalc },
   paint: { n: 'Dessin', c: '#e0607e', g: G.paint, w: 760, h: 520, init: initPaint },
   term: { n: 'Terminal', c: '#2b2f36', g: G.term, w: 640, h: 400, init: initTerm },
+  monitor: { n: 'Moniteur système', c: '#7c5cd6', g: G.monitor, w: 720, h: 560, single: true, init: initMonitor },
   clock: { n: 'Horloge', c: '#2a9d8f', g: G.clock, w: 420, h: 520, single: true, init: initClock },
   ttt: { n: 'Morpion', c: '#5b8c3a', g: G.ttt, w: 360, h: 470, single: true, init: initTTT },
   settings: { n: 'Paramètres', c: '#6c7a89', g: G.settings, w: 680, h: 560, single: true, init: initSettings },
-  about: { n: 'À propos', c: '#3d8bfd', g: G.info, w: 420, h: 460, single: true, init: initAbout },
+  about: { n: 'À propos', c: '#3d8bfd', g: G.info, w: 440, h: 560, single: true, init: initAbout },
   viewer: { n: 'Visionneuse', c: '#e07a5f', g: G.img, w: 640, h: 480, hidden: true, init: initViewer }
 };

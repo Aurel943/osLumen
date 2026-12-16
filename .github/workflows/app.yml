@@ -72,3 +72,35 @@ jobs:
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
+
+  # Publie les installateurs dans une version GitHub : la page « releases/latest » pointe toujours sur la dernière.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Créer la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          N: ${{ github.run_number }}
+        run: |
+          ls -la dist
+          cat > notes.md <<'NOTES'
+          Installateurs de l'appli de bureau Lumen OS, construits automatiquement depuis `main`.
+
+          | Système | Fichier |
+          |---|---|
+          | Windows | `.msi` ou `-setup.exe` |
+          | macOS (puces Apple) | `.dmg` |
+          | Linux | `.AppImage` (toutes distributions) ou `.deb` (Debian, Ubuntu) |
+
+          Les installateurs ne sont pas signés : Windows SmartScreen affiche « Informations complémentaires → Exécuter quand même », macOS demande un clic droit → « Ouvrir » la première fois.
+          NOTES
+          gh release create "build-$N" dist/* --target "$GITHUB_SHA" --title "Lumen OS 1.1 (build $N)" --notes-file notes.md --latest

@@ -46,6 +46,16 @@ describe('système de fichiers du navigateur', () => {
     expect(await f.stat(['Documents', 'Y'])).not.toBeNull();
     expect(await f.stat(['Documents', 'X'])).toBeNull();
   });
+  it('move déplace dans un autre dossier, sans écraser ni entrer en lui-même', async () => {
+    await f.mkdir(['Documents', 'A']);
+    await f.move(['Documents', 'Bienvenue.txt'], ['Documents', 'A']);
+    expect(await f.stat(['Documents', 'A', 'Bienvenue.txt'])).not.toBeNull();
+    expect(await f.stat(['Documents', 'Bienvenue.txt'])).toBeNull();
+    await f.writeText(['Bienvenue.txt'], 'x');
+    await expect(f.move(['Bienvenue.txt'], ['Documents', 'A'])).rejects.toMatchObject({ code: 'exists' });
+    await expect(f.move(['Documents'], ['Documents', 'A'])).rejects.toMatchObject({ code: 'denied' });
+    await expect(f.move(['Documents', 'A'], ['Nulle'])).rejects.toMatchObject({ code: 'not-found' });
+  });
   it('supprimer envoie à la corbeille, sans écraser, puis supprime définitivement depuis la corbeille', async () => {
     expect(await f.remove(['Documents', 'Bienvenue.txt'])).toBe('trash');
     await f.writeText(['Documents', 'Bienvenue.txt'], 'bis');

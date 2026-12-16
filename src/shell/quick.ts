@@ -3,6 +3,7 @@ import { G } from '../core/glyphs';
 import { S, Q, saveS, type QuickKey } from '../settings/state';
 import { apply } from '../settings/apply';
 import { openApp, refreshApp } from '../wm/wm';
+import { battText, renderTray } from './tray';
 
 type TileKey = QuickKey | 'night';
 const TILES: [TileKey, string, string][] = [['wifi', 'Wi-Fi', G.wifi], ['bt', 'Bluetooth', G.bt], ['air', 'Mode avion', G.air], ['eco', 'Économiseur', G.eco], ['night', 'Mode nuit', G.moon], ['dnd', 'Ne pas déranger', G.dnd]];
@@ -13,7 +14,7 @@ export function renderQuick(): void {
     const on = k === 'night' ? S.night : Q[k];
     return `<button class="tile ${on ? 'on' : ''}" data-k="${k}" aria-pressed="${on}"><b><svg viewBox="0 0 24 24">${g}</svg></b>${l}</button>`;
   }).join('');
-  $('#batt').textContent = 'Batterie 84 %' + (Q.eco ? ' · économie' : '');
+  $('#batt').textContent = battText();
 }
 
 export function initQuick(): void {
@@ -26,7 +27,7 @@ export function initQuick(): void {
       if (k === 'air' && Q.air) { Q.wifi = false; Q.bt = false; }
       if ((k === 'wifi' || k === 'bt') && Q[k]) Q.air = false;
     }
-    apply(); renderQuick(); refreshApp('settings');
+    apply(); renderQuick(); renderTray(); refreshApp('settings');
   };
   $<HTMLInputElement>('#qb').oninput = e => { S.bright = +(e.target as HTMLInputElement).value; apply(); saveS(); };
   $<HTMLInputElement>('#qv').oninput = e => { S.vol = +(e.target as HTMLInputElement).value; apply(); saveS(); };

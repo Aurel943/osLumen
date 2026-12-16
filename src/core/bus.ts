@@ -1,5 +1,9 @@
+import type { SysInfo } from '../system/info';
+
 /** Bus d'événements minimal entre modules, pour éviter les imports circulaires. */
 export interface Events {
+  /** Nouvelle mesure des infos système (toutes les 2 s). */
+  'sys': [SysInfo];
   /** Le système de fichiers a changé et vient d'être enregistré. */
   'fs:changed': [];
   /** Les fenêtres ont changé (ouverture, focus, réduction, fermeture). */

@@ -87,6 +87,15 @@ export function close(w: Win): void {
 export function refreshApp(app: string): void { winsOf(app).forEach(w => w.refresh && w.refresh()); }
 
 type Snap = 'l' | 'r' | 'm' | null;
+
+/** Ancre la fenêtre sur la moitié gauche ou droite de l'écran (sa taille d'avant est gardée). */
+export function snapHalf(w: Win, side: 'l' | 'r'): void {
+  const el = w.el, r = wins.getBoundingClientRect();
+  if (w.max) { w.max = false; el.classList.remove('max'); }
+  w.prev = w.prev || { w: el.style.width, h: el.style.height };
+  Object.assign(el.style, { left: side === 'l' ? '0px' : r.width / 2 + 'px', top: '0px', width: r.width / 2 + 'px', height: r.height + 'px' });
+  w.half = true; w.onresize && w.onresize();
+}
 function showSnap(s: Snap): void {
   const p = $('#snap'); if (!s) { p.hidden = true; return; }
   p.hidden = false;
@@ -117,11 +126,7 @@ function dragWin(w: Win): void {
       tb.removeEventListener('pointermove', mv); tb.removeEventListener('pointerup', up); tb.removeEventListener('pointercancel', up);
       el.classList.remove('drag'); showSnap(null);
       if (snap === 'm') { if (!w.max) toggleMax(w); }
-      else if (snap) {
-        w.prev = w.prev || { w: el.style.width, h: el.style.height };
-        Object.assign(el.style, { left: snap === 'l' ? '0px' : r.width / 2 + 'px', top: '0px', width: r.width / 2 + 'px', height: r.height + 'px' });
-        w.half = true; w.onresize && w.onresize();
-      } else if (moved && w.half && w.prev) {
+      else if (snap) snapHalf(w, snap); else if (moved && w.half && w.prev) {
         w.half = false; Object.assign(el.style, { width: w.prev.w, height: w.prev.h }); w.prev = null; w.onresize && w.onresize();
       }
     };

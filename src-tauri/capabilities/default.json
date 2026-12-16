@@ -1,10 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Fenêtre principale : fichiers du dossier personnel uniquement (fichiers cachés exclus).",
-  "windows": ["main"],
+  "description": "Fenêtre principale : fichiers du dossier personnel uniquement (fichiers cachés exclus), plein écran, lancement avec la session.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-decorations",
+    "autostart:allow-enable",
+    "autostart:allow-disable",
+    "autostart:allow-is-enabled",
     "fs:allow-read-dir",
     "fs:allow-read-file",
     "fs:allow-read-text-file",
@@ -16,7 +24,14 @@
     "fs:allow-exists",
     {
       "identifier": "fs:scope",
-      "allow": [{ "path": "$HOME" }, { "path": "$HOME/**" }]
+      "allow": [
+        {
+          "path": "$HOME"
+        },
+        {
+          "path": "$HOME/**"
+        }
+      ]
     }
   ]
 }

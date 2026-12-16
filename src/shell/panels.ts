@@ -11,7 +11,7 @@ export function togglePanel(id: string): void {
   closePanels(); $('#ctx').hidden = true;
   if (was) return;
   p.hidden = false;
-  if (id === 'menu') { $<HTMLInputElement>('#q').value = ''; renderMenu(); setTimeout(() => $('#q').focus(), 30); }
+  if (id === 'menu') { $<HTMLInputElement>('#q').value = ''; $('#all').hidden = true; renderMenu(); setTimeout(() => $('#q').focus(), 30); }
   if (id === 'quick') renderQuick();
   if (id === 'cal') openCal();
 }

@@ -1,4 +1,5 @@
 import { createBrowserFS } from './browser';
+import { inTauri } from '../core/env';
 import { uniqName } from './tree';
 import type { FileSystem, Path } from './types';
 
@@ -13,8 +14,9 @@ export function fs(): FileSystem {
 }
 export function setFS(f: FileSystem): void { current = f; }
 
+export { inTauri } from '../core/env';
+
 /** Dans l'appli Tauri, les vrais fichiers ; dans un navigateur, l'arbre du localStorage. */
-export const inTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 export async function initFS(): Promise<FileSystem> {
   const f = inTauri() ? await (await import('./tauri')).createTauriFS() : createBrowserFS();

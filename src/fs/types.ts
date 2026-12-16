@@ -55,6 +55,8 @@ export interface FileSystem {
   mkdir(p: Path): Promise<void>;
   /** Renomme dans le même dossier ; FsError('exists') si le nom est pris. */
   rename(p: Path, name: string): Promise<void>;
+  /** Déplace p dans le dossier dir (même nom) ; FsError('exists') si le nom y est pris. */
+  move(p: Path, dir: Path): Promise<void>;
   /** Envoie à la corbeille quand c'est possible ; sinon supprime définitivement. */
   remove(p: Path): Promise<'trash' | 'deleted'>;
   /** Chemins dont le nom contient q (sans casse), au plus limit. */
