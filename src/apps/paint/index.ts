@@ -1,7 +1,6 @@
 import './paint.css';
 import { $, $$ } from '../../core/dom';
-import { fsRoot, node, fsChanged } from '../../fs/state';
-import { dir, uniq, type DirNode } from '../../fs/tree';
+import { fs, freeName, FsError } from '../../fs';
 import type { Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
@@ -38,22 +37,28 @@ export function initPaint(w: Win): void {
     col = b.dataset.c!; er = false; erB.classList.remove('on');
     $$('.sw button', w.body).forEach(x => x.classList.toggle('on', x === b));
   };
-  $('.fbar', w.body).addEventListener('click', e => {
+  $('.fbar', w.body).addEventListener('click', async e => {
     const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
     if (a === 'er') { er = !er; erB.classList.toggle('on', er); }
     if (a === 'clr') ask(w.el, 'Effacer tout le dessin ?', null, () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cw, chh); });
-    if (a === 'save') ask(w.el, 'Nom du dessin', uniq((node(['Images']) as DirNode | null) || dir(), 'Dessin', '.png'), v => {
-      const root = fsRoot();
-      if (!root.c.Images) root.c.Images = dir();
-      const d = root.c.Images as DirNode;
-      if (!/\.png$/i.test(v)) v += '.png';
-      const n = d.c[v] ? uniq(d, v.replace(/\.png$/i, ''), '.png') : v;
-      const t = document.createElement('canvas'); t.width = box.clientWidth; t.height = box.clientHeight;
-      t.getContext('2d')!.drawImage(cv, 0, 0, cw * (devicePixelRatio || 1), chh * (devicePixelRatio || 1), 0, 0, cw, chh);
-      d.c[n] = { t: 'img', c: t.toDataURL('image/png') };
-      const ok = fsChanged();
-      toast(ok ? 'Dessin enregistré' : 'Dessin gardé pour cette session', ok ? 'Images / ' + n : 'Le stockage du navigateur est plein.');
-    });
+    if (a === 'save') {
+      const pics = fs().special.pictures;
+      ask(w.el, 'Nom du dessin', await freeName(pics, 'Dessin', '.png'), async v => {
+        if (!/\.png$/i.test(v)) v += '.png';
+        if (!(await fs().stat(pics))) await fs().mkdir(pics).catch(() => { /* déjà là */ });
+        const taken = await fs().stat([...pics, v]);
+        const n = taken ? await freeName(pics, v.replace(/\.png$/i, ''), '.png') : v;
+        const t = document.createElement('canvas'); t.width = box.clientWidth; t.height = box.clientHeight;
+        t.getContext('2d')!.drawImage(cv, 0, 0, cw * (devicePixelRatio || 1), chh * (devicePixelRatio || 1), 0, 0, cw, chh);
+        try {
+          await fs().writeImage([...pics, n], t.toDataURL('image/png'));
+          toast('Dessin enregistré', [...pics, n].join(' / '));
+        } catch (e) {
+          if (e instanceof FsError && e.code === 'full') toast('Dessin gardé pour cette session', 'Le stockage du navigateur est plein.');
+          else toast('Enregistrement impossible', (e as Error).message);
+        }
+      });
+    }
   });
   size();
 }

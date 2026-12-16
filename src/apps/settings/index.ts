@@ -3,7 +3,7 @@ import { esc } from '../../core/dom';
 import { store } from '../../core/store';
 import { S, ACC, WALLS, wallURL, saveS, resetSettings, type Theme } from '../../settings/state';
 import { apply } from '../../settings/apply';
-import { resetFS, fsChanged } from '../../fs/state';
+import { fs } from '../../fs';
 import { resetRecent } from '../../fs/recent';
 import type { Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
@@ -21,7 +21,7 @@ export function initSettings(w: Win): void {
   <div class="card"><span>Volume</span><input type="range" min="0" max="100" value="${S.vol}" data-r="vol" aria-label="Volume"></div>
   <div class="card"><span>Mode nuit<br><small style="color:var(--mut)">Teinte plus chaude, plus douce pour les yeux le soir</small></span><button class="tg ${S.night ? 'on' : ''}" data-tg="night" aria-label="Mode nuit" aria-pressed="${S.night}"></button></div>
   <h3>Compte</h3><div class="card"><span>Nom affiché</span><input type="text" value="${esc(S.user)}" data-name maxlength="30" aria-label="Nom affiché"></div>
-  <h3>Données</h3><div class="card"><span>Effacer fichiers, dessins et réglages, et revenir à l’état de départ</span><button class="danger" data-reset>Réinitialiser</button></div></div>`;
+  <h3>Données</h3><div class="card"><span>${fs().reset ? 'Effacer fichiers, dessins et réglages, et revenir à l’état de départ' : 'Revenir aux réglages de départ (vos fichiers ne sont pas touchés)'}</span><button class="danger" data-reset>Réinitialiser</button></div></div>`;
   };
   w.refresh = () => { const y = w.body.scrollTop; r(); w.body.scrollTop = y; };
   w.body.onclick = e => {
@@ -31,9 +31,15 @@ export function initSettings(w: Win): void {
     else if (d.ac) S.accent = d.ac;
     else if (d.wl) S.wall = +d.wl;
     else if (d.tg) S.night = !S.night;
-    else if ('reset' in d) return ask(w.el, 'Tout réinitialiser ? Vos fichiers seront supprimés.', null, () => {
-      store.clear(); resetFS(); resetRecent(); resetSettings(); apply(); fsChanged(); toast('Lumen OS réinitialisé');
-    });
+    else if ('reset' in d) {
+      // En mode Tauri, la réinitialisation ne touche jamais aux vrais fichiers.
+      const f = fs();
+      return ask(w.el, f.reset ? 'Tout réinitialiser ? Vos fichiers seront supprimés.' : 'Revenir aux réglages de départ ?', null, async () => {
+        store.clear(); resetRecent(); resetSettings(); apply();
+        if (f.reset) await f.reset().catch(() => { /* stockage plein : l'arbre est quand même remis à zéro */ });
+        toast('Lumen OS réinitialisé');
+      });
+    }
     else return;
     saveS(); apply(); w.refresh!();
   };

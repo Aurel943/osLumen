@@ -1,0 +1,105 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+// Faux dossier personnel en mémoire, à la place des API Tauri.
+type Node = { dir: true; c: Record<string, Node> } | { dir: false; data: string };
+let home: Node;
+const D = (c: Record<string, Node> = {}): Node => ({ dir: true, c });
+const F = (data: string): Node => ({ dir: false, data });
+const at = (rel: string): Node | undefined => rel.split('/').filter(Boolean).reduce<Node | undefined>((n, s) => n && n.dir ? n.c[s] : undefined, home);
+const parent = (rel: string): [Node & { dir: true }, string] => {
+  const parts = rel.split('/'), name = parts.pop()!, p = at(parts.join('/'));
+  if (!p || !p.dir) throw new Error('No such file or directory');
+  return [p, name];
+};
+const invoke = vi.fn(async (_cmd: string, args: { path: string }) => { const [p, n] = parent(args.path); delete p.c[n]; });
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: (c: string, a: { path: string }) => invoke(c, a) }));
+vi.mock('@tauri-apps/api/path', () => ({
+  homeDir: async () => '/home/ana',
+  desktopDir: async () => '/home/ana/Bureau',
+  documentDir: async () => '/home/ana/Documents',
+  pictureDir: async () => '/home/ana/Images',
+  downloadDir: async () => '/home/ana/Téléchargements',
+  audioDir: async () => { throw new Error('inconnu'); }
+}));
+vi.mock('@tauri-apps/plugin-fs', () => ({
+  BaseDirectory: { Home: 21 },
+  exists: async (r: string) => !!at(r),
+  stat: async (r: string) => { const n = at(r); if (!n) throw new Error('No such file or directory'); return { isDirectory: n.dir, isFile: !n.dir }; },
+  readDir: async (r: string) => { const n = at(r); if (!n || !n.dir) throw new Error('No such file or directory'); return Object.entries(n.c).map(([name, x]) => ({ name, isDirectory: x.dir, isFile: !x.dir, isSymlink: false })); },
+  readTextFile: async (r: string) => { const n = at(r); if (!n || n.dir) throw new Error('No such file or directory'); return n.data; },
+  readFile: async (r: string) => { const n = at(r); if (!n || n.dir) throw new Error('No such file or directory'); return new TextEncoder().encode(n.data); },
+  writeTextFile: async (r: string, t: string) => { const [p, n] = parent(r); p.c[n] = F(t); },
+  writeFile: async (r: string, b: Uint8Array) => { const [p, n] = parent(r); p.c[n] = F(new TextDecoder().decode(b)); },
+  mkdir: async (r: string) => { const [p, n] = parent(r); p.c[n] = D(); },
+  rename: async (a: string, b: string) => { const [pa, na] = parent(a), [pb, nb] = parent(b); pb.c[nb] = pa.c[na]; delete pa.c[na]; }
+}));
+
+const { createTauriFS, relativeToHome } = await import('./tauri');
+
+beforeEach(() => {
+  invoke.mockClear();
+  home = D({
+    Bureau: D({ 'a.txt': F('A') }),
+    Documents: D({ 'note.txt': F('bonjour'), Sous: D({ 'photo.JPG': F('img') }) }),
+    Images: D(),
+    '.ssh': D({ id: F('secret') }),
+    '.profile': F('x')
+  });
+});
+
+describe('relativeToHome', () => {
+  it('rend un chemin relatif au dossier personnel', () => {
+    expect(relativeToHome('/home/ana', '/home/ana/Documents')).toEqual(['Documents']);
+    expect(relativeToHome('/home/ana/', '/home/ana')).toEqual([]);
+    expect(relativeToHome('C:\\Users\\Ana', 'C:\\Users\\Ana\\Desktop')).toEqual(['Desktop']);
+    expect(relativeToHome('/home/ana', '/home/anabel/x')).toBeNull();
+    expect(relativeToHome('/home/ana', '/mnt/x')).toBeNull();
+  });
+});
+
+describe('système de fichiers Tauri', () => {
+  it('trouve les dossiers usuels et ignore ceux qui manquent', async () => {
+    const f = await createTauriFS();
+    expect(f.special).toEqual({ desktop: ['Bureau'], documents: ['Documents'], pictures: ['Images'] });
+    expect((await f.places()).map(p => p.label)).toEqual(['Dossier personnel', 'Bureau', 'Documents', 'Images']);
+  });
+  it('masque les fichiers cachés et refuse d’y accéder', async () => {
+    const f = await createTauriFS();
+    expect((await f.list([])).map(e => e.name).sort()).toEqual(['Bureau', 'Documents', 'Images']);
+    expect(await f.stat(['.ssh'])).toBeNull();
+    await expect(f.readText(['.ssh', 'id'])).rejects.toMatchObject({ code: 'denied' });
+    await expect(f.rename(['Documents', 'note.txt'], '.cache')).rejects.toMatchObject({ code: 'denied' });
+  });
+  it('reconnaît les images par extension', async () => {
+    const f = await createTauriFS();
+    expect(await f.stat(['Documents', 'Sous', 'photo.JPG'])).toMatchObject({ image: true, dir: false });
+    expect(await f.readImage(['Documents', 'Sous', 'photo.JPG'])).toBe('data:image/jpeg;base64,' + btoa('img'));
+  });
+  it('lit, écrit, crée et renomme', async () => {
+    const f = await createTauriFS();
+    expect(await f.readText(['Documents', 'note.txt'])).toBe('bonjour');
+    await f.writeText(['Documents', 'n.txt'], 'abc');
+    await f.writeImage(['Images', 'd.png'], 'data:image/png;base64,' + btoa('png!'));
+    expect(await f.readText(['Images', 'd.png'])).toBe('png!');
+    await f.mkdir(['Documents', 'Nouveau']);
+    await expect(f.mkdir(['Documents', 'Nouveau'])).rejects.toMatchObject({ code: 'exists' });
+    await expect(f.rename(['Documents', 'n.txt'], 'note.txt')).rejects.toMatchObject({ code: 'exists' });
+    await f.rename(['Documents', 'n.txt'], 'm.txt');
+    expect(await f.readText(['Documents', 'm.txt'])).toBe('abc');
+    await expect(f.list(['Documents', 'note.txt'])).rejects.toMatchObject({ code: 'not-dir' });
+  });
+  it('supprime toujours par la corbeille du système, jamais la racine', async () => {
+    const f = await createTauriFS();
+    expect(await f.remove(['Documents', 'note.txt'])).toBe('trash');
+    expect(invoke).toHaveBeenCalledWith('move_to_trash', { path: 'Documents/note.txt' });
+    await expect(f.remove([])).rejects.toMatchObject({ code: 'denied' });
+    await expect(f.remove(['.ssh'])).rejects.toMatchObject({ code: 'denied' });
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+  it('cherche en profondeur, sans les dossiers cachés', async () => {
+    const f = await createTauriFS();
+    expect(await f.search('photo', 10)).toEqual([['Documents', 'Sous', 'photo.JPG']]);
+    expect(await f.search('id', 10)).toEqual([]);
+  });
+});
