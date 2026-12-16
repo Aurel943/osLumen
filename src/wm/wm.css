@@ -1,0 +1,31 @@
+.win{position:absolute;display:flex;flex-direction:column;background:var(--win);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh);overflow:hidden;animation:pop .18s ease-out}
+.win:not(.act){box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.win.max{left:0!important;top:0!important;width:100%!important;height:100%!important;border-radius:0;border:0}
+.win.min{opacity:0;transform:translateY(40px) scale(.9);pointer-events:none;transition:opacity .18s,transform .18s}
+.win.closing{opacity:0;transform:scale(.95);transition:opacity .15s,transform .15s}
+.win.drag{transition:none;opacity:.96}
+@keyframes pop{from{opacity:0;transform:scale(.94)}}
+.tb{display:flex;align-items:center;gap:9px;height:38px;padding-left:12px;flex:none;background:var(--win2);touch-action:none}
+.win.act .tb{background:color-mix(in srgb,var(--ac) 9%,var(--win2))}
+.tt{flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb button{width:46px;height:100%;display:grid;place-items:center}
+.tb button svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1.2}
+.tb button:hover{background:var(--hov)}
+.tb .b-x:hover{background:#d93f3f;color:#fff}
+.bd{flex:1;position:relative;overflow:auto;min-height:0}
+.rz{position:absolute;z-index:3}
+.rz.e{right:0;top:38px;bottom:8px;width:6px;cursor:ew-resize}
+.rz.s{bottom:0;left:0;right:8px;height:6px;cursor:ns-resize}
+.rz.se{right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize}
+.win.max .rz{display:none}
+.dlg{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:rgba(0,0,0,.35);animation:pop .12s}
+.dlg form{width:min(340px,90%);background:var(--win);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:18px;box-shadow:var(--sh)}
+.dlg p{margin:0 0 12px;font-weight:600}
+.dlg input{width:100%;font-size:16px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win2)}
+.dlg div{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.ghost{padding:7px 14px;border-radius:6px;background:var(--hov)}
+.fbar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--win2)}
+.fbar>button,.fbar label{padding:6px 10px;border-radius:6px;font-size:13px;display:flex;align-items:center;gap:6px}
+.fbar>button:hover:not(:disabled){background:var(--hov)}
+.fbar>button:disabled{opacity:.4;cursor:default}
+.fstat{padding:4px 12px;font-size:13px;color:var(--mut);border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

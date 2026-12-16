@@ -1,0 +1,7 @@
+.pt{display:flex;flex-direction:column;height:100%}
+.sw{display:flex;gap:4px;flex-wrap:wrap}
+.sw button{width:24px;height:24px;border-radius:50%;border:2px solid var(--line)}
+.sw button.on{outline:2px solid var(--ac);outline-offset:1px}
+.fbar button.on{background:color-mix(in srgb,var(--ac) 20%,transparent)}
+.cv{flex:1;min-height:0;background:#fff}
+.cv canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}

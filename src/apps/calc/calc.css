@@ -1,0 +1,9 @@
+.calc{display:flex;flex-direction:column;height:100%;padding:10px;gap:8px;background:var(--win2)}
+.cdisp{text-align:right;padding:6px 8px;overflow:hidden}
+.cdisp small{display:block;color:var(--mut);min-height:20px;font-size:14px}
+.cdisp b{display:block;font-size:40px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ckeys{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.ckeys button{border-radius:6px;background:var(--win);font-size:18px;border:1px solid var(--line)}
+.ckeys button:hover{filter:brightness(.96)}
+.ckeys .op{background:var(--hov)}
+.ckeys .eq{background:var(--ac);color:#fff;border-color:transparent}

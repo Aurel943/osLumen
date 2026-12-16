@@ -4,5 +4,13 @@ Environnement de bureau original dans le navigateur (gestionnaire de fenêtres, 
 
 **Essayer en ligne : https://aurel943.github.io/osLumen/**
 
-- `index.html` : prototype autonome (HTML/CSS/JS, aucune dépendance). Ouvrez-le dans un navigateur pour l'essayer.
-- `CLAUDE.md` : état du projet, feuille de route (Vite + TypeScript, puis appli Tauri 2) et règles.
+## Développer
+
+```bash
+npm install
+npm run dev      # serveur de développement
+npm test         # tests (Vitest)
+npm run build    # vérification des types et build dans dist/
+```
+
+Le code est en TypeScript dans `src/` (gestion des fenêtres, shell, applis, système de fichiers, réglages). `CLAUDE.md` décrit l'organisation, la feuille de route (vers une appli de bureau Tauri 2) et les règles du projet.

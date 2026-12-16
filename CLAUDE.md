@@ -3,7 +3,15 @@
 Environnement de bureau original (nom, logo, icônes et fonds d'écran propres, sans marque Microsoft), dont l'ergonomie s'inspire de Windows 11. Interface en français.
 
 ## État actuel
-- `index.html` : prototype autonome, entièrement côté navigateur (HTML/CSS/JS vanilla, aucune dépendance).
+- Projet Vite + TypeScript (étape 1 faite). `index.html` ne contient que le balisage ; le code est dans `src/` :
+  - `core/` : utilitaires DOM, stockage, bus d'événements, glyphes.
+  - `settings/` : réglages (`state.ts`) et leur application à l'interface (`apply.ts`).
+  - `fs/` : arborescence en mémoire (`tree.ts`), résolveur de chemins (`path.ts`), état persistant (`state.ts`), récents.
+  - `wm/` : gestionnaire de fenêtres (`wm.ts`) et boîte de dialogue (`dialog.ts`).
+  - `shell/` : bureau, barre des tâches, menu Démarrer, panneaux, notifications, menu contextuel, session, horloge.
+  - `apps/<nom>/` : une appli par dossier, avec son CSS ; `apps/registry.ts` les déclare.
+  - Les modules communiquent par `core/bus.ts` plutôt que par imports croisés.
+- Commandes : `npm run dev` (développement), `npm test` (Vitest), `npm run build` (vérification des types + build dans `dist/`).
 - Gestionnaire de fenêtres : déplacer, redimensionner, réduire, agrandir, ancrage sur une moitié d'écran, z-index et focus.
 - Barre des tâches centrée, menu Démarrer avec recherche, paramètres rapides, calendrier, notifications, menus contextuels.
 - Applis : Fichiers, Bloc-notes, Calculatrice, Dessin, Terminal, Horloge, Morpion, Paramètres, À propos, Visionneuse.
@@ -12,7 +20,7 @@ Environnement de bureau original (nom, logo, icônes et fonds d'écran propres, 
 ## Objectif : passer d'une façade à une vraie appli de bureau
 Cible recommandée : une **appli de bureau Tauri 2** (Rust + webview), qui réutilise l'interface web et tourne en plein écran comme un « shell ».
 
-### Étape 1 — Structurer le projet
+### Étape 1 — Structurer le projet (faite)
 - Initialiser Vite + TypeScript, découper `index.html` en modules : `wm/` (gestion des fenêtres), `shell/` (barre des tâches, menu, panneaux), `apps/<nom>/`, `fs/`, `settings/`.
 - Garder exactement le même rendu visuel et les mêmes comportements.
 - Ajouter des tests (Vitest) pour la calculatrice, le résolveur de chemins et le gestionnaire de fenêtres.
@@ -36,5 +44,5 @@ Cible recommandée : une **appli de bureau Tauri 2** (Rust + webview), qui réut
 - Garder le mode navigateur fonctionnel (démo sans Tauri).
 
 ## Publication
-- Le site de démo est servi par GitHub Pages depuis la branche `main` du dépôt `Aurel943/osLumen` : https://aurel943.github.io/osLumen/
+- Le site de démo est construit et publié par GitHub Actions (`.github/workflows/pages.yml`) à chaque push sur `main` du dépôt `Aurel943/osLumen` : https://aurel943.github.io/osLumen/ (source Pages : « GitHub Actions »). Les PR lancent les tests et le build.
 - Toute pull request ouverte est ensuite fusionnée sur `main` (demande du propriétaire du projet).

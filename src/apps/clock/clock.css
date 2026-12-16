@@ -1,0 +1,10 @@
+.ck{padding:20px 22px;text-align:center}
+.ck .big{font-size:52px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.ck .dt{color:var(--mut);margin-top:6px;text-transform:capitalize}
+.ck h3{margin:24px 0 8px;font-size:15px}
+.chr{font-size:34px;font-variant-numeric:tabular-nums;font-weight:500}
+.ck .row{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ck .row button:not(.pri){padding:7px 14px;border-radius:6px;background:var(--hov)}
+.ck input{width:76px;font-size:16px;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--win2)}
+.laps{list-style:none;padding:0;margin:8px auto 0;max-width:220px;font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px}
+.tml{width:100%;color:var(--mut);font-size:13px}

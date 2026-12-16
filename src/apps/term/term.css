@@ -1,0 +1,6 @@
+.tm{height:100%;background:#14161a;color:#d7dde4;font:14px/1.5 ui-monospace,"Cascadia Mono",Consolas,monospace;padding:12px;overflow:auto;-webkit-user-select:text;user-select:text}
+.tm .dim{color:#7f8a96}.tm .err{color:#ff8a80}.tm .cmd{color:#fff}
+.tm .out div{white-space:pre-wrap;overflow-wrap:anywhere}
+.tm form{display:flex;gap:8px}
+.tm .ps{color:#7ee0b5;flex:none}
+.tm input{flex:1;background:none;border:0;outline:none;color:#fff;font:inherit;font-size:16px;padding:0;caret-color:#7ee0b5}

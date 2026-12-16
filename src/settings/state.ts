@@ -1,0 +1,33 @@
+import { store } from '../core/store';
+
+/** Couleurs d'accentuation proposées. */
+export const ACC = ['#ff7a59', '#2a9d8f', '#3d8bfd', '#e0607e', '#d9a400', '#5b8c3a', '#6c7a89'];
+
+export interface Wall { n: string; sky: [string, string]; sun: string; h: [string, string, string] }
+export const WALLS: Wall[] = [
+  { n: 'Lagon', sky: ['#0f4c5c', '#f4a261'], sun: '#ffe8c2', h: ['#2a9d8f', '#1d6f6a', '#0b3d3a'] },
+  { n: 'Désert', sky: ['#c8553d', '#f6d08e'], sun: '#fff3d6', h: ['#e9a86b', '#c8703f', '#7a3b22'] },
+  { n: 'Prairie', sky: ['#9cc9e8', '#e8f3e0'], sun: '#fffbe6', h: ['#8fbf6a', '#5f9a45', '#2f5e2a'] },
+  { n: 'Nuit', sky: ['#0b132b', '#3a506b'], sun: '#e9eef5', h: ['#25335a', '#18223f', '#0b1124'] },
+  { n: 'Glacier', sky: ['#d8ecf3', '#9fc6d8'], sun: '#ffffff', h: ['#bcd9e6', '#7fa9c0', '#3e6680'] }
+];
+
+/** Fond d'écran n° i, dessiné en SVG et renvoyé comme valeur CSS url(...). */
+export function wallURL(i: number): string {
+  const w = WALLS[i] || WALLS[0];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${w.sky[0]}"/><stop offset="1" stop-color="${w.sky[1]}"/></linearGradient><radialGradient id="s"><stop offset=".55" stop-color="${w.sun}"/><stop offset="1" stop-color="${w.sun}" stop-opacity="0"/></radialGradient></defs><rect width="1600" height="900" fill="url(#g)"/><circle cx="1130" cy="400" r="150" fill="url(#s)"/><path d="M0 560C300 470 520 600 800 520S1300 560 1600 490V900H0Z" fill="${w.h[0]}"/><path d="M0 660C260 590 480 710 760 645S1260 690 1600 615V900H0Z" fill="${w.h[1]}"/><path d="M0 770C320 700 600 810 900 750S1400 785 1600 735V900H0Z" fill="${w.h[2]}"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+export type Theme = 'auto' | 'light' | 'dark';
+export interface Settings { theme: Theme; accent: string; wall: number; night: boolean; bright: number; vol: number; user: string }
+export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur' };
+
+/** Réglages persistants (localStorage « lumen.set »). */
+export const S: Settings = Object.assign({ ...DEFAULTS }, store.get<Partial<Settings>>('set', {}));
+export const saveS = (): boolean => store.set('set', S);
+export function resetSettings(): void { Object.assign(S, DEFAULTS); saveS(); }
+
+/** Bascules des paramètres rapides (non persistées, simulées). */
+export const Q = { wifi: true, bt: true, air: false, eco: false, dnd: false };
+export type QuickKey = keyof typeof Q;
