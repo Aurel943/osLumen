@@ -5,7 +5,11 @@
 @keyframes riseC{from{opacity:0;transform:translate(-50%,16px)}}
 #q{width:100%;font-size:16px;padding:10px 14px 10px 40px;border-radius:20px;border:1px solid var(--line);background:var(--win) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M20 20l-4.3-4.3'/%3E%3C/svg%3E") 13px center/17px no-repeat;outline:none}
 #q:focus{border-color:var(--ac)}
-#menu h4{margin:18px 6px 8px;font-size:14px;font-weight:600}
+#menu h4{margin:18px 6px 8px;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:space-between}
+#menu .hb{font-size:12px;font-weight:500;padding:4px 10px;border-radius:6px;background:var(--hov)}
+#menu .hb:hover{background:var(--line)}
+#alist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px;max-height:min(52vh,420px);overflow:auto}
+#alist .sec{grid-column:1/-1;color:var(--mut);font-size:12px;margin:10px 10px 2px}
 #pins{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:2px}
 .pin{display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 4px;border-radius:6px;font-size:13px;text-align:center}
 .pin:hover,.row1:hover{background:var(--hov)}

@@ -2,7 +2,7 @@ import { BaseDirectory, exists, mkdir as fsMkdir, readDir, readFile, readTextFil
 import { audioDir, desktopDir, documentDir, downloadDir, homeDir, pictureDir } from '@tauri-apps/api/path';
 import { invoke } from '@tauri-apps/api/core';
 import { emit } from '../core/bus';
-import { FsError, isImageName, type Entry, type FileSystem, type Path, type Place } from './types';
+import { FsError, isImageName, sameOrInside, type Entry, type FileSystem, type Path, type Place } from './types';
 
 const Home = { baseDir: BaseDirectory.Home };
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml' };
@@ -102,6 +102,15 @@ export async function createTauriFS(): Promise<FileSystem> {
       if (name === p.at(-1)) return;
       const to = [...p.slice(0, -1), name];
       if (await has(to)) throw new FsError('exists', name);
+      await fsRename(rel(p), rel(to), { oldPathBaseDir: BaseDirectory.Home, newPathBaseDir: BaseDirectory.Home }); changed();
+    }),
+    move: (p, dir) => guard(async () => {
+      check(p); check(dir);
+      if (!p.length) throw new FsError('denied');
+      if (sameOrInside(dir, p)) throw new FsError('denied', p.at(-1));
+      if (dir.join('/') === p.slice(0, -1).join('/')) return;
+      const to = [...dir, p.at(-1)!];
+      if (await has(to)) throw new FsError('exists', p.at(-1));
       await fsRename(rel(p), rel(to), { oldPathBaseDir: BaseDirectory.Home, newPathBaseDir: BaseDirectory.Home }); changed();
     }),
     remove: p => guard(async () => {

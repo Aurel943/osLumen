@@ -20,11 +20,12 @@ export function wallURL(i: number): string {
 }
 
 export type Theme = 'auto' | 'light' | 'dark';
-export interface Settings { theme: Theme; accent: string; wall: number; night: boolean; bright: number; vol: number; user: string }
-export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur' };
+export interface Settings { theme: Theme; accent: string; wall: number; night: boolean; bright: number; vol: number; user: string; /** Appli de bureau : plein écran sans bordure au démarrage. */ shell: boolean }
+export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false };
 
-/** Réglages persistants (localStorage « lumen.set »). */
-export const S: Settings = Object.assign({ ...DEFAULTS }, store.get<Partial<Settings>>('set', {}));
+/** Réglages persistants (clé « set » du stockage), chargés par loadSettings au démarrage. */
+export const S: Settings = { ...DEFAULTS };
+export function loadSettings(): void { Object.assign(S, DEFAULTS, store.get<Partial<Settings>>('set', {})); }
 export const saveS = (): boolean => store.set('set', S);
 export function resetSettings(): void { Object.assign(S, DEFAULTS); saveS(); }
 

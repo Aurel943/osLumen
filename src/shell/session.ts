@@ -1,5 +1,6 @@
 import { $ } from '../core/dom';
-import { W, close, getActive, openApp } from '../wm/wm';
+import { W, close, getActive } from '../wm/wm';
+import { handleShortcut } from './shortcuts';
 import { closePanels } from './panelBase';
 import { toast } from './toast';
 
@@ -27,7 +28,7 @@ export function initSession(): void {
     if (!$('#sleep').hidden) { $('#sleep').hidden = true; lock(); return; }
     if (!$('#lock').classList.contains('up')) { if (!$('#boot').hidden) return; unlock(); return; }
     if (e.key === 'Escape') { closePanels(); $('#ctx').hidden = true; return; }
-    if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 't') { e.preventDefault(); openApp('term'); return; }
+    if (handleShortcut(e)) return;
     if ((e.target as Element).matches('input,textarea')) return;
     const a = getActive();
     a && !a.el.classList.contains('min') && a.onkey && a.onkey(e);

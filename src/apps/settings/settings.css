@@ -17,3 +17,4 @@
 .tg.on{background:var(--ac)}.tg.on::after{left:23px}
 .set input[type=text]{font-size:16px;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win)}
 .danger{padding:7px 14px;border-radius:6px;background:#d93f3f;color:#fff;font-weight:600}
+.set .dl{background:var(--ac);color:#fff;border-radius:6px;padding:7px 14px;text-decoration:none;font-weight:500}

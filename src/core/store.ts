@@ -1,13 +1,59 @@
-/** Persistance dans le localStorage, sous le préfixe « lumen. ». Ne lève jamais d'exception. */
+/**
+ * Persistance des réglages, sous des clés courtes (« set », « recent »…).
+ * Navigateur : localStorage, préfixe « lumen. ». Appli de bureau : un fichier JSON
+ * dans le dossier de configuration (voir useFileBackend). Ne lève jamais d'exception.
+ */
 const P = 'lumen.';
+
+interface Backend {
+  get(k: string): string | null;
+  set(k: string, v: string): void;
+  keys(): string[];
+  remove(k: string): void;
+}
+
+const local: Backend = {
+  get: k => localStorage.getItem(P + k),
+  set: (k, v) => localStorage.setItem(P + k, v),
+  keys: () => Object.keys(localStorage).filter(k => k.startsWith(P)).map(k => k.slice(P.length)),
+  remove: k => localStorage.removeItem(P + k)
+};
+let B: Backend = local;
+
 export const store = {
   get<T>(k: string, d: T): T {
-    try { const v = localStorage.getItem(P + k); return v ? JSON.parse(v) : d; } catch { return d; }
+    try { const v = B.get(k); return v ? JSON.parse(v) : d; } catch { return d; }
   },
   set(k: string, v: unknown): boolean {
-    try { localStorage.setItem(P + k, JSON.stringify(v)); return true; } catch { return false; }
+    try { B.set(k, JSON.stringify(v)); return true; } catch { return false; }
   },
   clear(): void {
-    try { Object.keys(localStorage).filter(k => k.startsWith(P)).forEach(k => localStorage.removeItem(k)); } catch { /* stockage indisponible */ }
+    try { B.keys().forEach(k => B.remove(k)); } catch { /* stockage indisponible */ }
   }
 };
+
+/** Contenu du localStorage de Lumen, pour reprendre les réglages d'une version précédente. */
+export function localSnapshot(): Record<string, string> {
+  const o: Record<string, string> = {};
+  try { local.keys().forEach(k => { const v = local.get(k); if (v !== null) o[k] = v; }); } catch { /* indisponible */ }
+  return o;
+}
+
+/**
+ * Bascule sur un stockage en mémoire, enregistré par `save` peu après chaque modification
+ * (et immédiatement quand la page se ferme). Renvoie la fonction qui force l'enregistrement.
+ */
+export function useFileBackend(initial: Record<string, string>, save: (json: string) => Promise<unknown>): () => void {
+  const m = new Map(Object.entries(initial));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => { clearTimeout(timer); timer = undefined; save(JSON.stringify(Object.fromEntries(m))).catch(() => { /* disque indisponible : on réessaiera au prochain changement */ }); };
+  const later = () => { clearTimeout(timer); timer = setTimeout(flush, 400); };
+  B = {
+    get: k => m.get(k) ?? null,
+    set: (k, v) => { m.set(k, v); later(); },
+    keys: () => [...m.keys()],
+    remove: k => { m.delete(k); later(); }
+  };
+  addEventListener('pagehide', () => { if (timer) flush(); });
+  return flush;
+}

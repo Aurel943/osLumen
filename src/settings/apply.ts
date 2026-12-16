@@ -15,7 +15,7 @@ export function apply(): void {
   $('#tVol').style.opacity = S.vol ? '1' : '.4';
   $('#tVol .w1').style.display = S.vol > 0 ? '' : 'none';
   $('#tVol .w2').style.display = S.vol > 50 ? '' : 'none';
-  $('#tWifi').classList.toggle('off', !Q.wifi);
+  $('#tWifi').classList.toggle('off', !Q.wifi || !navigator.onLine);
   $('#usrN').textContent = S.user; $('#avL').textContent = (S.user.trim()[0] || 'U').toUpperCase();
   $<HTMLInputElement>('#qb').value = String(S.bright); $<HTMLInputElement>('#qv').value = String(S.vol);
 }

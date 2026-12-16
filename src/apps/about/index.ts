@@ -1,9 +1,17 @@
 import './about.css';
 import { LOGO } from '../../core/glyphs';
+import { inTauri } from '../../core/env';
 import { getApps, type Win } from '../../wm/wm';
 import { fs } from '../../fs';
+import { DOWNLOAD_URL } from '../../system/download';
+import { SHORTCUTS } from '../../shell/shortcuts';
 
 export function initAbout(w: Win): void {
   const n = Object.values(getApps()).filter(a => !a.hidden).length;
-  w.body.innerHTML = `<div class="ab"><div class="lg">${LOGO}</div><h2>Lumen OS</h2><p>Un bureau imaginaire qui tourne entièrement dans votre navigateur. Les fichiers fournis au départ sont des exemples.</p><dl><dt>Version</dt><dd>1.0 « Aube »</dd><dt>Applis</dt><dd>${n} intégrées</dd><dt>Stockage</dt><dd>${fs().label}</dd><dt>Raccourcis</dt><dd>Ctrl + Alt + T : terminal<br>Échap : fermer les menus<br>Suppr : supprimer (Fichiers)</dd></dl></div>`;
+  const app = inTauri();
+  const intro = app
+    ? 'Votre bureau Lumen, branché sur l’ordinateur : vrais fichiers, vrai terminal, applis installées et mesures du système.'
+    : 'Un bureau qui tourne entièrement dans votre navigateur. Les fichiers fournis au départ sont des exemples.';
+  const keys = [...SHORTCUTS.map(s => `${s[1]} : ${s[2].replace(/ \(.*\)$/, '')}`), 'F11 : plein écran', 'Échap : fermer les menus', 'Suppr : supprimer (Fichiers)'].join('<br>');
+  w.body.innerHTML = `<div class="ab"><div class="lg">${LOGO}</div><h2>Lumen OS</h2><p>${intro}</p>${app ? '' : `<a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger l’appli de bureau</a><p class="os">Windows · macOS · Linux</p>`}<dl><dt>Version</dt><dd>1.1 « Midi »</dd><dt>Édition</dt><dd>${app ? 'Appli de bureau' : 'Site web'}</dd><dt>Applis</dt><dd>${n} intégrées</dd><dt>Stockage</dt><dd>${fs().label}</dd><dt>Raccourcis</dt><dd>${keys}</dd></dl></div>`;
 }

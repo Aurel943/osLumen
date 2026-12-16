@@ -1,10 +1,60 @@
+mod apps_cmd;
+mod config_cmd;
+mod pty_cmd;
+mod sysinfo_cmd;
 mod trash_cmd;
+
+use tauri::Manager;
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Raccourci global : Ctrl + Alt + Espace ramène Lumen OS au premier plan, même depuis une autre appli.
+    let summon = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
     tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![trash_cmd::move_to_trash])
+        .plugin(tauri_plugin_autostart::Builder::new().args(["--shell"]).build())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(move |app, sc, ev| {
+                    if sc == &summon && ev.state() == ShortcutState::Pressed {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.unminimize();
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                            let _ = tauri::Emitter::emit(&w, "lumen:summon", ());
+                        }
+                    }
+                })
+                .build(),
+        )
+        .manage(sysinfo_cmd::SysState::default())
+        .manage(pty_cmd::PtyState::default())
+        .manage(apps_cmd::AppsState::default())
+        .setup(move |app| {
+            // Le raccourci peut être déjà pris par une autre appli : Lumen OS démarre quand même.
+            let _ = app.global_shortcut().register(summon);
+            // Lancé avec la session (--shell) : plein écran sans bordure, comme un vrai bureau.
+            if std::env::args().any(|a| a == "--shell") {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.set_decorations(false);
+                    let _ = w.set_fullscreen(true);
+                }
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            trash_cmd::move_to_trash,
+            sysinfo_cmd::system_info,
+            pty_cmd::pty_spawn,
+            pty_cmd::pty_write,
+            pty_cmd::pty_resize,
+            pty_cmd::pty_kill,
+            apps_cmd::list_apps,
+            apps_cmd::launch_app,
+            config_cmd::config_read,
+            config_cmd::config_write
+        ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer Lumen OS");
 }

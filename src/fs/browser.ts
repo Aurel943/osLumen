@@ -65,6 +65,14 @@ export function createBrowserFS(): FileSystem {
       if (d.c[name]) throw new FsError('exists', name);
       d.c[name] = d.c[old]; delete d.c[old]; commit();
     },
+    async move(p, to) {
+      const [d, name] = parentOf(p), dest = getDir(to);
+      if (!d.c[name]) throw new FsError('not-found', name);
+      if (dest === d) return;
+      if (sameOrInside(to, p)) throw new FsError('denied', name);
+      if (dest.c[name]) throw new FsError('exists', name);
+      dest.c[name] = d.c[name]; delete d.c[name]; commit();
+    },
     async remove(p) {
       const [d, name] = parentOf(p);
       if (!d.c[name]) throw new FsError('not-found', name);
