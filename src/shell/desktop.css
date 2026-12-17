@@ -4,5 +4,7 @@
 .di span:not(.ico){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.2}
 .di:hover{background:rgba(255,255,255,.14)}
 .di.on{background:rgba(255,255,255,.26);outline:1px solid rgba(255,255,255,.4)}
-#wins{position:absolute;inset:0;overflow:hidden}
+/* La couche des fenêtres couvre le bureau : elle laisse passer les clics vers les icônes, seules les fenêtres les reçoivent. */
+#wins{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#wins>.win{pointer-events:auto}
 #snap{position:absolute;z-index:9;border-radius:10px;background:color-mix(in srgb,var(--ac) 22%,transparent);border:2px solid var(--ac);backdrop-filter:blur(6px);transition:all .15s;pointer-events:none}
