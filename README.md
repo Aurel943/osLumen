@@ -28,6 +28,8 @@ Dans l'appli : vrais fichiers du dossier personnel, vrai shell dans le Terminal,
 
 Volume et Wi-Fi sont réels dans l'appli : le curseur de volume et le bouton muet pilotent le son du système (PipeWire, PulseAudio ou ALSA sous Linux, macOS, Windows) ; la vue Wi-Fi des paramètres rapides liste les réseaux, s'y connecte avec mot de passe et coupe le Wi-Fi (NetworkManager sous Linux, `netsh` sous Windows ; sous macOS, connexion seulement). Bluetooth et mode avion : Linux uniquement. Sur le site, ces réglages restent simulés car un navigateur ne peut pas les piloter.
 
+**Programmes .exe** : dans Lumen OS installé sur Linux (Intel/AMD), un double-clic sur un `.exe` ou un `.msi` dans Fichiers l'installe ou le lance grâce à la couche de compatibilité Wine, installée par le script ; les programmes installés apparaissent dans le menu Démarrer. La plupart des logiciels courants marchent, pas tous. Sur Windows, ils se lancent directement. Sur le site, ils ne peuvent pas s'exécuter.
+
 **Installer Lumen OS sur une machine virtuelle** (session complète qui démarre directement sur le bureau Lumen OS) : voir [docs/installer-sur-une-vm.md](docs/installer-sur-une-vm.md). En résumé, sur une Debian ou une Ubuntu sans bureau :
 
 ```bash

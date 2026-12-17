@@ -31,7 +31,8 @@ pub fn split_exec(exec: &str) -> Vec<String> {
     while let Some(c) = chars.next() {
         match c {
             '"' => { quoted = !quoted; any = true; }
-            '\\' if quoted => { if let Some(n) = chars.next() { cur.push(n); } }
+            // Échappement « \x » dans et hors des guillemets (les raccourcis des programmes .exe en ont).
+            '\\' => { if let Some(n) = chars.next() { cur.push(n); any = true; } }
             c if c.is_whitespace() && !quoted => {
                 if any || !cur.is_empty() { out.push(std::mem::take(&mut cur)); }
                 any = false;
@@ -45,6 +46,25 @@ pub fn split_exec(exec: &str) -> Vec<String> {
     }
     if any || !cur.is_empty() { out.push(cur); }
     out.into_iter().filter(|s| !s.is_empty()).collect()
+}
+
+/// Échappements des valeurs d'un fichier .desktop : \s, \n, \t, \r et \\.
+pub fn unescape_value(v: &str) -> String {
+    let mut out = String::with_capacity(v.len());
+    let mut it = v.chars();
+    while let Some(c) = it.next() {
+        if c != '\\' { out.push(c); continue; }
+        match it.next() {
+            Some('s') => out.push(' '),
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('\\') => out.push('\\'),
+            Some(o) => { out.push('\\'); out.push(o); }
+            None => out.push('\\'),
+        }
+    }
+    out
 }
 
 /// Lit la section [Desktop Entry] : nom (en français si fourni) et commande, ou None si l'entrée ne doit pas apparaître.
@@ -61,7 +81,7 @@ pub fn parse_desktop(text: &str) -> Option<(String, Vec<String>)> {
             "Type" => app = v == "Application",
             "Name" => name = Some(v.to_string()),
             "Name[fr]" | "Name[fr_FR]" => name_fr = Some(v.to_string()),
-            "Exec" => exec = Some(v.to_string()),
+            "Exec" => exec = Some(unescape_value(v)),
             "NoDisplay" | "Hidden" | "Terminal" if v.eq_ignore_ascii_case("true") => return None,
             _ => {}
         }
@@ -86,21 +106,36 @@ fn linux_dirs() -> Vec<PathBuf> {
     v
 }
 
+/// Parcourt un dossier d'applications et ses sous-dossiers (les programmes .exe installés rangent
+/// leurs raccourcis dans applications/wine/Programs/…). L'identifiant d'un raccourci est son chemin
+/// relatif, « / » remplacé par « - », comme le prévoit la norme freedesktop.
+fn scan_dir(dir: &Path, id: &str, depth: u32, seen: &mut std::collections::HashSet<String>, out: &mut Vec<Found>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') { continue; }
+        let full = if id.is_empty() { name.clone() } else { format!("{id}-{name}") };
+        if p.is_dir() {
+            if depth > 0 { scan_dir(&p, &full, depth - 1, seen, out); }
+            continue;
+        }
+        if p.extension().and_then(|x| x.to_str()) != Some("desktop") { continue; }
+        // Le même identifiant dans un dossier plus prioritaire masque les suivants.
+        if !seen.insert(full) { continue; }
+        if let Some((name, run)) = std::fs::read_to_string(&p).ok().as_deref().and_then(parse_desktop) {
+            // Les programmes .exe ajoutent souvent un raccourci de désinstallation : il reste dans Paramètres.
+            let low = name.to_lowercase();
+            if !id.is_empty() && (low.contains("uninstall") || low.contains("désinstaller")) { continue; }
+            out.push(Found { name, run });
+        }
+    }
+}
+
 fn scan_linux() -> Vec<Found> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
-    for d in linux_dirs() {
-        let Ok(rd) = std::fs::read_dir(&d) else { continue };
-        for e in rd.flatten() {
-            let p = e.path();
-            if p.extension().and_then(|x| x.to_str()) != Some("desktop") { continue; }
-            // Le même identifiant dans un dossier plus prioritaire masque les suivants.
-            if !seen.insert(e.file_name()) { continue; }
-            if let Some((name, run)) = std::fs::read_to_string(&p).ok().as_deref().and_then(parse_desktop) {
-                out.push(Found { name, run });
-            }
-        }
-    }
+    for d in linux_dirs() { scan_dir(&d, "", 4, &mut seen, &mut out); }
     out
 }
 
@@ -185,6 +220,34 @@ mod tests {
         assert_eq!(split_exec(r#""/opt/My App/run" --x %F"#), vec!["/opt/My App/run", "--x"]);
         assert_eq!(split_exec("echo 100%%"), vec!["echo", "100%"]);
         assert!(split_exec("%U").is_empty());
+        assert_eq!(split_exec(r"a\ b c"), vec!["a b", "c"]);
+    }
+
+    #[test]
+    fn exe_program_shortcut() {
+        // Raccourci tel que l'écrit la couche de compatibilité pour un programme .exe installé.
+        let t = r#"[Desktop Entry]
+Name=Notepad++
+Exec=env WINEPREFIX="/home/u/.wine" wine C:\\\\windows\\\\command\\\\start.exe /Unix /home/u/.wine/dosdevices/c:/users/Public/Start\\ Menu/Programs/Notepad++.lnk
+Type=Application
+"#;
+        let (name, run) = parse_desktop(t).unwrap();
+        assert_eq!(name, "Notepad++");
+        assert_eq!(run, vec!["env", "WINEPREFIX=/home/u/.wine", "wine", r"C:\windows\command\start.exe", "/Unix",
+            "/home/u/.wine/dosdevices/c:/users/Public/Start Menu/Programs/Notepad++.lnk"]);
+    }
+
+    #[test]
+    fn nested_shortcuts_are_found() {
+        let root = std::env::temp_dir().join(format!("lumen-apps-{}", std::process::id()));
+        let sub = root.join("wine").join("Programs").join("Outil");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("Outil.desktop"), "[Desktop Entry]\nType=Application\nName=Outil\nExec=wine outil.lnk\n").unwrap();
+        std::fs::write(sub.join("Uninstall Outil.desktop"), "[Desktop Entry]\nType=Application\nName=Uninstall Outil\nExec=wine u.lnk\n").unwrap();
+        let (mut seen, mut out) = (std::collections::HashSet::new(), Vec::new());
+        scan_dir(&root, "", 4, &mut seen, &mut out);
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(out.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), vec!["Outil"]);
     }
 
     #[test]

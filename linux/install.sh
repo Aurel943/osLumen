@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Transforme une Debian 12/13 ou une Ubuntu 22.04/24.04 fraîchement installée (sans bureau) en machine Lumen OS :
-# serveur graphique, son, réseau, Lumen OS, et ouverture de session automatique sur Lumen OS.
+# serveur graphique, son, réseau, programmes .exe (Wine), Lumen OS, et ouverture de session automatique sur Lumen OS.
 #
 #   curl -fsSL https://github.com/Aurel943/osLumen/releases/latest/download/install.sh | sudo bash
 #
@@ -8,6 +8,7 @@
 #   LUMEN_USER=nom        compte qui ouvrira la session (par défaut : celui qui lance sudo)
 #   LUMEN_AUTOLOGIN=0     garder l'écran de connexion (sinon la session s'ouvre toute seule)
 #   LUMEN_DEB=/chemin.deb installer ce paquet au lieu de télécharger la dernière version
+#   LUMEN_EXE=0           ne pas installer la prise en charge des programmes .exe (Wine)
 set -euo pipefail
 
 REPO="Aurel943/osLumen"
@@ -52,6 +53,19 @@ for p in spice-vdagent open-vm-tools-desktop; do have "$p" && PKGS+=("$p"); done
 
 say "Installation du bureau de base (Xorg, son, réseau, navigateur)"
 apt-get install -y -q --no-install-recommends "${PKGS[@]}"
+
+# Programmes .exe : couche de compatibilité Wine, 64 et 32 bits (beaucoup d'installateurs sont en 32 bits).
+# Seulement sur processeur Intel/AMD ; LUMEN_EXE=0 pour s'en passer.
+if [ "$ARCH" = amd64 ] && [ "${LUMEN_EXE:-1}" != 0 ]; then
+  say "Installation de la prise en charge des programmes .exe (Wine)"
+  dpkg --add-architecture i386
+  apt-get update -q
+  EXE_PKGS=()
+  for p in wine wine64 wine32:i386 fonts-liberation; do have "$p" && EXE_PKGS+=("$p"); done
+  if [ "${#EXE_PKGS[@]}" -gt 0 ] && apt-get install -y -q "${EXE_PKGS[@]}"; then :; else
+    printf '\nAttention : les programmes .exe ne pourront pas être lancés (Wine introuvable dans les dépôts).\n' >&2
+  fi
+fi
 
 DEB="${LUMEN_DEB:-}"
 if [ -z "$DEB" ]; then

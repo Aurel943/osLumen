@@ -77,10 +77,26 @@ Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verroui
 - **Fichiers** : ce sont les vrais fichiers de votre dossier personnel dans la VM. Les suppressions vont à la corbeille.
 - **Terminal** : un vrai shell Linux.
 - **Applis** : le menu Démarrer liste les applis installées (par exemple Firefox, installé par le script) et les lance dans leur propre fenêtre.
+- **Programmes .exe** (VM Intel/AMD seulement) : voir ci-dessous.
 - **Arrêt** : le bouton d'alimentation du menu Démarrer éteint, redémarre ou met en veille la VM. « Fermer la session » quitte Lumen OS : avec l'ouverture automatique, la session se rouvre aussitôt ; avec `LUMEN_AUTOLOGIN=0`, on revient à l'écran de connexion.
 - **Code de verrouillage** : Paramètres → Compte → « Code de verrouillage » ; **Ctrl + Alt + L** verrouille l'écran.
 
 Raccourcis utiles : **Alt + Tab** passe d'une appli à l'autre, **Alt + F4** ferme l'appli active, **Ctrl + Alt + Espace** ramène le bureau Lumen OS devant.
+
+### Installer des programmes .exe
+
+Le script installe Wine, une couche de compatibilité qui fait tourner les programmes .exe et .msi sans le système d'origine.
+
+1. Téléchargez l'installateur (par exemple avec Firefox) : il arrive dans votre dossier de téléchargements (« Téléchargements » ou « Downloads »).
+2. Dans Fichiers, double-cliquez sur le `.exe` ou le `.msi`, puis confirmez.
+3. Le tout premier lancement prépare l'environnement des programmes .exe (une minute environ). Wine peut alors proposer d'installer « Wine Mono » ou « Gecko » : acceptez, certains programmes en ont besoin.
+4. Suivez l'installateur comme d'habitude. Le programme installé apparaît ensuite dans le menu Démarrer (« Toutes les applis » ou la recherche).
+
+Pour désinstaller un programme ou régler la compatibilité : Paramètres → Système → « Programmes .exe ».
+
+Ce qui marche bien : la plupart des logiciels courants (Notepad++, 7-Zip, VLC, Paint.NET, anciens jeux…) et beaucoup de jeux récents. Ce qui ne marche pas : les jeux avec anti-triche, les antivirus, les pilotes, et certaines versions récentes de grosses suites (Office, Adobe). Avant d'installer un logiciel, sa compatibilité se vérifie sur <https://appdb.winehq.org>.
+
+Les programmes .exe demandent un processeur Intel ou AMD : ils ne marchent pas dans une VM arm64 (UTM sur Mac à puce Apple).
 
 ## 6. En cas de problème
 
@@ -89,6 +105,7 @@ Raccourcis utiles : **Alt + Tab** passe d'une appli à l'autre, **Alt + F4** fer
 - **Pas de son** : vérifiez que la carte son de la VM est activée (VirtualBox : Configuration → Son ; UTM : « Sound » sur intel-hda ou virtio).
 - **« sudo : commande introuvable » ou « n'est pas dans le fichier sudoers »** : un mot de passe root a été défini à l'installation. Tapez `su -`, puis le mot de passe root, et lancez les commandes sans `sudo`, en ajoutant `LUMEN_USER=votre_nom` devant `bash`.
 - **Mettre à jour Lumen OS** : relancez la commande d'installation, elle installe la dernière version publiée.
+- **Un programme .exe ne démarre pas** : vérifiez sa compatibilité sur appdb.winehq.org. Lancez-le depuis le Terminal pour voir l'erreur : `wine chemin/vers/setup.exe` (par exemple `wine ~/Downloads/setup.exe`).
 - **Désinstaller** : `sudo apt remove lumen-os` puis `sudo rm /etc/lightdm/lightdm.conf.d/50-lumen-os.conf`.
 
 ## Limites
