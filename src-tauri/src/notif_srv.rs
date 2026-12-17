@@ -1,6 +1,7 @@
 //! Notifications des autres applis (Firefox, Boutique, Discord…) : Lumen OS fait office de serveur
 //! org.freedesktop.Notifications sur le bus D-Bus de la session et les affiche comme les siennes.
 //! Seulement dans la session Lumen OS sur Linux ; ailleurs, le système garde son propre centre de notifications.
+//! Aussi : verrouillage de l'écran juste avant la mise en veille (signal PrepareForSleep de logind).
 
 use serde::Serialize;
 
@@ -44,6 +45,23 @@ mod srv {
         async fn close_notification(&self, _id: u32) {}
     }
 
+    #[zbus::proxy(interface = "org.freedesktop.login1.Manager", default_service = "org.freedesktop.login1", default_path = "/org/freedesktop/login1")]
+    trait Login1 {
+        #[zbus(signal)]
+        fn prepare_for_sleep(&self, start: bool) -> zbus::Result<()>;
+    }
+
+    /// Mise en veille (capot fermé, bouton, menu) : Lumen OS se verrouille avant, comme un vrai bureau.
+    pub async fn watch_sleep(app: tauri::AppHandle) -> zbus::Result<()> {
+        use futures_util::StreamExt;
+        let conn = zbus::Connection::system().await?;
+        let mut s = Login1Proxy::new(&conn).await?.receive_prepare_for_sleep().await?;
+        while let Some(sig) = s.next().await {
+            if sig.args().map(|a| a.start).unwrap_or(false) { let _ = app.emit("lumen:sleep", ()); }
+        }
+        Ok(())
+    }
+
     pub async fn run(app: tauri::AppHandle) -> zbus::Result<()> {
         let _conn = zbus::connection::Builder::session()?
             .name("org.freedesktop.Notifications")?
@@ -59,11 +77,13 @@ mod srv {
 pub fn start(app: &tauri::AppHandle) {
     #[cfg(target_os = "linux")]
     if std::env::var_os("LUMEN_SESSION").is_some() {
-        let app = app.clone();
+        let a = app.clone();
         tauri::async_runtime::spawn(async move {
             // Un autre serveur de notifications tourne déjà : on le laisse faire.
-            let _ = srv::run(app).await;
+            let _ = srv::run(a).await;
         });
+        let a = app.clone();
+        tauri::async_runtime::spawn(async move { let _ = srv::watch_sleep(a).await; });
     }
     #[cfg(not(target_os = "linux"))]
     let _ = app;

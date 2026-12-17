@@ -49,7 +49,14 @@
           "x11-xserver-utils",
           "flatpak",
           "lxpolkit",
-          "curl"
+          "curl",
+          "brightnessctl",
+          "bluez",
+          "cups",
+          "system-config-printer",
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-plugins-bad",
+          "gstreamer1.0-libav"
         ],
         "files": {
           "/usr/bin/lumen-os-session": "../linux/lumen-os-session",

@@ -4,9 +4,9 @@ import { clean } from '../fs/tree';
 /**
  * Boîte de dialogue intégrée (pas d'alert/prompt) posée sur host.
  * Avec val (texte), demande une saisie nettoyée par clean() ; sans val, simple confirmation.
- * onCancel est appelé si l'on choisit Annuler.
+ * onCancel est appelé si l'on choisit Annuler. Renvoie la boîte (pour la fermer d'office, par exemple après un délai).
  */
-export function ask(host: HTMLElement, msg: string, val: string | null, cb: (v: string) => void, onCancel?: () => void): void {
+export function ask(host: HTMLElement, msg: string, val: string | null, cb: (v: string) => void, onCancel?: () => void): HTMLElement {
   const o = h('div', 'dlg', `<form><p></p>${val != null ? '<input aria-label="Valeur">' : ''}<div><button type="button" class="ghost">Annuler</button><button class="pri">OK</button></div></form>`);
   $('p', o).textContent = msg;
   const inp = $<HTMLInputElement>('input', o); if (inp) inp.value = val!;
@@ -19,4 +19,5 @@ export function ask(host: HTMLElement, msg: string, val: string | null, cb: (v: 
     if (inp && !v) return;
     o.remove(); cb(v);
   };
+  return o;
 }

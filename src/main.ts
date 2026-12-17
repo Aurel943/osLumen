@@ -51,6 +51,7 @@ initSysLive();
 initShortcuts();
 watchUpdates(() => openApp('settings', 'maj'));
 initExtWindows();
+import('./system/brightness').then(m => m.initBrightness()).then(ok => { if (ok) apply(); });
 focusOnClick();
 if (inTauri() && S.shell) setShellMode(true).catch(() => { /* fenêtre non modifiable */ });
 

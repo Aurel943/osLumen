@@ -32,6 +32,8 @@ Volume et Wi-Fi sont réels dans l'appli : le curseur de volume et le bouton mue
 
 **Boutique et mises à jour** : dans Lumen OS installé sur Linux, la Boutique installe en un clic les applis de Flathub (Flatpak, pour l'utilisateur, sans mot de passe), et Paramètres → Mises à jour installe les mises à jour du système et la dernière version de Lumen OS (empreinte SHA-256 vérifiée). Sur le site, la Boutique est une démo.
 
+**Applis de base et matériel** : Lecteur (musique et vidéo), Lecteur PDF, Capture d’écran (touche Impr. écran), archives `.zip` dans Fichiers. Dans Lumen OS installé sur Linux, Paramètres règle aussi les écrans (résolution, deuxième écran), le Bluetooth, les imprimantes et la vraie luminosité ; l'écran se verrouille à la mise en veille.
+
 **Installer Lumen OS comme système** (machine virtuelle ou PC, démarrage direct sur le bureau Lumen OS) : voir [docs/installer-lumen-os.md](docs/installer-lumen-os.md). Le plus simple : démarrer sur l'image **`lumen-os_amd64.iso`** des [versions publiées](https://github.com/Aurel943/osLumen/releases/latest), essayer Lumen OS puis double-cliquer sur « Installer Lumen OS » (installateur graphique en français). L'ISO est fabriquée par `iso/build.sh` (live-build). Autre possibilité, sur une Debian ou une Ubuntu sans bureau :
 
 ```bash
