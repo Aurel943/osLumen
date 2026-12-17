@@ -1,9 +1,14 @@
 /** Sélection de la Boutique : applis Linux populaires de Flathub, avec un résumé en français. */
-export interface Pick { id: string; name: string; summary: string; cat: string }
+/** site : page officielle de téléchargement, pour l'appli Lumen OS sur Windows et macOS (sans la Boutique). */
+export interface Pick { id: string; name: string; summary: string; cat: string; site?: string }
 
 export const CATS = ['Bureautique', 'Internet', 'Multimédia', 'Création', 'Jeux', 'Outils'] as const;
 
 export const PICKS: Pick[] = [
+  { id: 'com.google.Chrome', name: 'Google Chrome', summary: 'Le navigateur web de Google, avec la synchronisation de votre compte.', cat: 'Internet', site: 'https://www.google.com/intl/fr/chrome/' },
+  { id: 'org.mozilla.firefox', name: 'Firefox', summary: 'Navigateur web libre, rapide et respectueux de la vie privée.', cat: 'Internet', site: 'https://www.mozilla.org/fr/firefox/new/' },
+  { id: 'org.chromium.Chromium', name: 'Chromium', summary: 'La version libre de Chrome, sans les services de Google.', cat: 'Internet' },
+  { id: 'com.brave.Browser', name: 'Brave', summary: 'Navigateur qui bloque les publicités et les pisteurs.', cat: 'Internet', site: 'https://brave.com/fr/download/' },
   { id: 'org.libreoffice.LibreOffice', name: 'LibreOffice', summary: 'Traitement de texte, tableur et présentations, compatible avec les fichiers .docx et .xlsx.', cat: 'Bureautique' },
   { id: 'org.onlyoffice.desktopeditors', name: 'ONLYOFFICE', summary: 'Suite bureautique à l’apparence moderne, très fidèle aux documents .docx.', cat: 'Bureautique' },
   { id: 'org.mozilla.Thunderbird', name: 'Thunderbird', summary: 'Messagerie électronique, agenda et carnet d’adresses.', cat: 'Bureautique' },

@@ -32,6 +32,8 @@ Volume et Wi-Fi sont réels dans l'appli : le curseur de volume et le bouton mue
 
 **Boutique et mises à jour** : dans Lumen OS installé sur Linux, la Boutique installe en un clic les applis de Flathub (Flatpak, pour l'utilisateur, sans mot de passe), et Paramètres → Mises à jour installe les mises à jour du système et la dernière version de Lumen OS (empreinte SHA-256 vérifiée). Les applis Windows, macOS et AppImage se mettent aussi à jour seules : Paramètres → Mises à jour → « Installer et redémarrer » (version signée, vérifiée avant l'installation). Sur le site, la Boutique est une démo.
 
+**Navigateur** : dans l'appli de bureau, une vraie fenêtre de navigation (barre d'adresse, recherche avec le moteur choisi dans Paramètres, précédent/suivant, nouveaux onglets dans une nouvelle fenêtre, téléchargements dans le dossier Téléchargements). Le menu Démarrer propose aussi « Rechercher sur le web ». Google Chrome, Firefox, Chromium et Brave s'installent depuis la Boutique (Lumen OS sur Linux) ; sur Windows et macOS, la Boutique ouvre leur site officiel. Sur le site, le Navigateur ouvre les pages dans un nouvel onglet.
+
 **Applis de base et matériel** : Lecteur (musique et vidéo), Lecteur PDF, Capture d’écran (touche Impr. écran), archives `.zip` dans Fichiers. Dans Lumen OS installé sur Linux, Paramètres règle aussi les écrans (résolution, deuxième écran), le Bluetooth, les imprimantes et la vraie luminosité ; l'écran se verrouille à la mise en veille.
 
 **Sécurité et sauvegarde** : pare-feu actif, démarrage sécurisé (Secure Boot) pris en charge par l'ISO, verrouillage automatique avec un code, sauvegarde des dossiers et des réglages en un clic (Paramètres → Données). L'ISO est démarrée jusqu'au bureau dans une machine virtuelle à chaque version.

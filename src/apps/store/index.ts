@@ -8,6 +8,7 @@ import { letterIco, forgetInstalled } from '../../system/launcher';
 import { DOWNLOAD_URL } from '../../system/download';
 import { errText, storeInstall, storeInstalled, storeLaunch, storeRemove, storeSearch, storeStatus, type StoreApp, type StoreStatus } from '../../system/controls';
 import { CATS, PICKS, iconURL } from './catalog';
+import { openApp } from '../../wm/wm';
 
 type Tab = 'home' | 'installed';
 
@@ -21,8 +22,8 @@ export function initStore(w: Win): void {
 
   const picks = (): StoreApp[] => PICKS.filter(p => !cat || p.cat === cat).map(p => ({ id: p.id, name: p.name, summary: p.summary, icon: iconURL(p.id) }));
   const card = (a: StoreApp) => {
-    const b = busy.get(a.id), has = installed.has(a.id);
-    const btn = b ? `<button class="pri" disabled>${b === 'install' ? 'Installation…' : 'Retrait…'}</button>`
+    const b = busy.get(a.id), has = installed.has(a.id), site = app && !real() ? PICKS.find(p => p.id === a.id)?.site : undefined;
+    const btn = site ? `<button class="pri" data-site="${esc(site)}">Télécharger</button>` : b ? `<button class="pri" disabled>${b === 'install' ? 'Installation…' : 'Retrait…'}</button>`
       : has ? `<button class="pri" data-open="${esc(a.id)}">Ouvrir</button><button data-rm="${esc(a.id)}" aria-label="Désinstaller ${esc(a.name)}">Désinstaller</button>`
         : `<button class="pri" data-get="${esc(a.id)}" data-n="${esc(a.name)}">Installer</button>`;
     return `<div class="sapp"><span class="sico" data-letter="${esc(a.name)}">${a.icon ? `<img src="${esc(a.icon)}" alt="" loading="lazy">` : letterIco(a.name, 48)}</span>
@@ -45,7 +46,7 @@ export function initStore(w: Win): void {
 
   const notice = () => {
     if (!app) return `<p class="note">Démo : dans <a href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Lumen OS installé</a>, la Boutique installe vraiment ces applis et des milliers d’autres.</p>`;
-    if (status && !status.available) return `<p class="note">${esc(status.reason ?? '')}</p>`;
+    if (status && !status.available) return `<p class="note">${esc(status.reason ?? '')} Ici, « Télécharger » ouvre le site officiel dans le Navigateur ; une fois installées, les applis de cet ordinateur apparaissent dans le menu Démarrer.</p>`;
     return '';
   };
 
@@ -103,6 +104,7 @@ ${notice()}<div class="sgrid">${list()}</div></div>`;
     const d = t.dataset;
     if (d.tab) { tab = d.tab as Tab; if (tab === 'installed') { query = ''; results = null; } r(); return; }
     if (d.cat !== undefined) { cat = d.cat; r(); return; }
+    if (d.site) { openApp('web', d.site); return; }
     if (d.get) {
       const id = d.get, name = d.n ?? id;
       if (!real()) { toast(`« ${name} »`, app ? (status?.reason ?? '') : 'Dans Lumen OS installé, ce bouton installe vraiment l’appli.'); return; }

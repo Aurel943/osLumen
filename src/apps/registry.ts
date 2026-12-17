@@ -15,10 +15,12 @@ import { initStore } from './store';
 import { initMedia } from './media';
 import { initPdf } from './pdf';
 import { initShot } from './shot';
+import { initWeb, launchWeb } from './web';
 
 /** Catalogue des applis intégrées. L'ordre est celui du menu Démarrer. */
 export const APPS: Record<string, AppDef> = {
   files: { n: 'Fichiers', c: '#f2b33d', g: G.dir, w: 780, h: 480, init: initFiles },
+  web: { n: 'Navigateur', c: '#3d8bfd', g: G.web, w: 760, h: 460, launch: launchWeb, init: initWeb },
   notes: { n: 'Bloc-notes', c: '#4aa3df', g: G.notes, w: 580, h: 440, init: initNotes },
   calc: { n: 'Calculatrice', c: '#5f6e7d', g: G.calc, w: 320, h: 470, single: true, init: initCalc },
   paint: { n: 'Dessin', c: '#e0607e', g: G.paint, w: 760, h: 520, init: initPaint },

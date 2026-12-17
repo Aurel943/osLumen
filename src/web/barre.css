@@ -1,0 +1,19 @@
+:root { color-scheme: light dark; --fond: #f3f4f6; --champ: #fff; --txt: #1d2229; --mut: #6b7480; --survol: rgba(0,0,0,.07); --acc: #ff7a59; }
+@media (prefers-color-scheme: dark) { :root { --fond: #22262c; --champ: #15181c; --txt: #e8ebef; --mut: #9aa3ad; --survol: rgba(255,255,255,.09); } }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fond); color: var(--txt); font: 13px Figtree, system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; }
+#barre { display: flex; align-items: center; gap: 2px; height: 100%; padding: 0 8px; border-bottom: 1px solid var(--survol); }
+button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--txt); cursor: pointer; flex: none; }
+button:hover:not(:disabled) { background: var(--survol); }
+button:disabled { opacity: .35; cursor: default; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#recharger .x, .charge #recharger .r { display: none; }
+.charge #recharger .x { display: block; }
+.champ { flex: 1; display: flex; align-items: center; gap: 6px; height: 32px; margin-left: 6px; padding: 0 12px; border-radius: 16px; background: var(--champ); border: 1px solid var(--survol); }
+.champ:focus-within { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
+#cadenas { width: 15px; height: 15px; color: var(--mut); flex: none; }
+#cadenas.non { display: none; }
+#adr { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; user-select: text; }
+#barre::after { content: ''; position: fixed; left: 0; bottom: 0; height: 2px; width: 0; background: var(--acc); }
+.charge#barre::after { animation: charge 2.5s ease-out forwards; }
+@keyframes charge { to { width: 85%; } }

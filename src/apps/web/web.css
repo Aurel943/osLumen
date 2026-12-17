@@ -1,0 +1,10 @@
+.nav{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+.nav h2{margin:0;font-size:24px}
+.nav form{display:flex;gap:8px;width:min(560px,100%);flex-wrap:wrap}
+.nav input[type=search]{flex:1 1 240px;min-width:0;font-size:15px;padding:9px 14px;border-radius:20px;border:1px solid var(--line);background:var(--win2);color:var(--ink)}
+.nav select{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--win2);color:var(--ink)}
+.nav form button{padding:8px 16px;border-radius:8px;border:0;background:var(--ac);color:#fff;font-weight:600}
+.nav .raccourcis{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.nav .raccourcis button{padding:7px 14px;border-radius:16px;border:1px solid var(--line);background:var(--win2);font-size:13px}
+.nav .raccourcis button:hover{background:var(--hov)}
+.nav .mut{color:var(--mut);font-size:13px;max-width:460px;margin:0}
