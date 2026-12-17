@@ -95,7 +95,8 @@ Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verroui
 - **Réseau** : la VM passe par un câble virtuel. L'icône réseau indique la connexion, mais la liste Wi-Fi reste vide : c'est normal, une VM n'a pas de carte Wi-Fi. Sur un vrai PC installé de la même façon, la liste des réseaux et la connexion avec mot de passe marchent (NetworkManager).
 - **Fichiers** : ce sont les vrais fichiers de votre dossier personnel dans la VM. Les suppressions vont à la corbeille.
 - **Terminal** : un vrai shell Linux.
-- **Applis** : le menu Démarrer liste les applis installées (par exemple Firefox, installé par le script) et les lance dans leur propre fenêtre.
+- **Applis** : le menu Démarrer liste les applis installées (par exemple Firefox) et les lance dans leur propre fenêtre. Ces fenêtres apparaissent dans la barre des tâches, après un petit trait : un clic les ramène devant ou les réduit, un clic droit les ferme. Agrandies, elles laissent la barre des tâches visible.
+- **Notifications** : celles des autres applis (téléchargement terminé dans Firefox, message reçu…) s'affichent comme celles de Lumen OS et restent dans le centre de notifications.
 - **Programmes .exe** (VM Intel/AMD seulement) : voir ci-dessous.
 - **Boutique** (icône de sac dans la barre des tâches) : des milliers d'applis Linux de Flathub (LibreOffice, VLC, GIMP, Spotify, Discord, Steam…), installées en un clic pour votre compte, sans mot de passe. Elles apparaissent ensuite dans le menu Démarrer.
 - **Mises à jour** : Paramètres → Mises à jour. Lumen OS vérifie seul quelques minutes après l'ouverture de session, puis toutes les 6 heures. « Tout installer » met à jour le système, les applis de la Boutique et Lumen OS lui-même (le paquet téléchargé est vérifié avant l'installation), avec une seule demande de mot de passe.
