@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "navigateur",
+  "description": "Barre d'adresse du Navigateur : événements seulement. Les pages web n'ont aucun accès (aucune adresse distante autorisée).",
+  "webviews": [
+    "web*-bar"
+  ],
+  "permissions": [
+    "core:event:default"
+  ]
+}

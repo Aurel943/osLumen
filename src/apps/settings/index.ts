@@ -22,6 +22,7 @@ import { hwChange, hwClick, hwLoad, hwSection } from './hardware';
 import { backupNow, listBackups, restoreSettings } from '../../system/backup';
 import { menu } from '../../shell/contextmenu';
 import { openApp } from '../../wm/wm';
+import { MOTEURS } from '../../web/moteurs';
 
 /** Paramètres : thème, accent, fond d'écran, luminosité, volume, mode nuit, nom, réinitialisation. */
 /** Section « Mises à jour » : version installée, nouveautés, bouton d'installation. */
@@ -69,6 +70,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   ${hwSection()}
   <h3>Système</h3>
   <div class="card"><span>Effets visuels<br><small style="color:var(--mut)">Allégés : sans flou ni animation, plus fluide sur un petit PC ou une machine virtuelle</small></span><div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+  <div class="card"><span>Moteur de recherche<br><small style="color:var(--mut)">Pour le Navigateur et la recherche sur le web</small></span><select data-search aria-label="Moteur de recherche">${Object.entries(MOTEURS).map(([k, m]) => `<option value="${k}" ${S.search === k ? 'selected' : ''}>${m.n}</option>`).join('')}</select></div>
   ${tg('full', full, 'Plein écran', 'Aussi avec la touche F11')}
   ${app ? tg('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : tg('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session')) : `<div class="card"><span>Appli de bureau<br><small style="color:var(--mut)">Vos vrais fichiers, un vrai terminal, vos applis installées et les vraies mesures du système (Windows, macOS, Linux)</small></span><a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a></div>`}
   ${exe && !exe.native ? `<div class="card"><span>Programmes .exe<br><small style="color:var(--mut)">${exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? '')}</small></span>${exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : ''}</div>` : ''}
@@ -150,6 +152,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
     if ('lockafter' in t.dataset) { S.lockAfter = +t.value; saveS(); return; }
+    if ('search' in t.dataset) { S.search = t.value; saveS(); return; }
     hwChange(w, t);
   });
   r();

@@ -48,7 +48,9 @@ export async function renderMenu(): Promise<void> {
   if (t !== token) return;
   const others = inst.filter(i => i.name.toLowerCase().includes(q)).slice(0, 8).map(instRow);
   const files = found.map(([p, e]) => row(p, e, p.slice(0, -1).join(' / ') || 'Ce PC'));
-  $('#mres').innerHTML = [...apps, ...others, ...files].join('') || '<p class="mempty">Aucun résultat.</p>';
+  const brut = $<HTMLInputElement>('#q').value.trim();
+  const web = `<button class="row1" data-app="web" data-arg="${esc(brut)}">${ico('web', 32)}<span><b>${esc(brut)}</b><small>Rechercher sur le web</small></span></button>`;
+  $('#mres').innerHTML = [...apps, ...others, ...files, web].join('');
 }
 
 export function initStartMenu(): void {
@@ -60,7 +62,7 @@ export function initStartMenu(): void {
   $('#menu').addEventListener('click', e => {
     const b = (e.target as Element).closest<HTMLElement>('[data-app],[data-p],[data-inst]'); if (!b) return;
     closePanels();
-    if (b.dataset.app) openApp(b.dataset.app);
+    if (b.dataset.app) openApp(b.dataset.app, b.dataset.arg);
     else if (b.dataset.inst) {
       const name = b.querySelector('b')?.textContent ?? 'L’appli';
       launchInstalled(+b.dataset.inst).then(() => toast(`${name} démarre…`), err => toast('Lancement impossible', String(err)));

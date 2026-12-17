@@ -5,9 +5,10 @@ import { menu, type MenuItem } from './contextmenu';
 import { esc } from '../core/dom';
 import { EXT, extAction, lastExt } from '../system/extwin';
 import { letterIco } from '../system/launcher';
+import { WEB, webAction, lastWeb } from '../system/webwin';
 
 /** Applis toujours présentes dans la barre des tâches. */
-export const PINNED = ['files', 'store', 'notes', 'calc', 'paint', 'term', 'settings'];
+export const PINNED = ['files', 'web', 'store', 'notes', 'calc', 'paint', 'term', 'settings'];
 
 /** Boutons de la barre : épinglés puis applis ouvertes ; point sous les applis lancées, trait sous l'active. */
 export function renderBar(): void {
@@ -15,7 +16,9 @@ export function renderBar(): void {
   const ids = [...PINNED, ...new Set(ws.map(w => w.app).filter(a => !PINNED.includes(a)))];
   $('#apps').innerHTML = ids.map(a => {
     const mine = ws.filter(w => w.app === a);
-    const cls = mine.length ? (active && mine.includes(active) ? 'run act' : 'run') : '';
+    // Navigateur de l'appli de bureau : ses fenêtres sont natives (WEB), pas des fenêtres Lumen.
+    const cls = a === 'web' && WEB.length ? (WEB.some(w => w.active) ? 'run act' : 'run')
+      : mine.length ? (active && mine.includes(active) ? 'run act' : 'run') : '';
     return `<button class="tbtn ${cls}" data-app="${a}" title="${APPS[a].n}" aria-label="${APPS[a].n}">${ico(a, 26)}<i></i></button>`;
   }).join('') + extButtons();
 }
@@ -43,6 +46,12 @@ export function initTaskbar(): void {
     }
     const b = (e.target as Element).closest<HTMLElement>('[data-app]'); if (!b) return;
     const a = b.dataset.app!, ws = winsOf(a), active = getActive();
+    if (a === 'web' && WEB.length) {
+      const act = WEB.find(w => w.active);
+      if (WEB.length === 1) webAction(WEB[0], act ? 'minimize' : 'show');
+      else webAction(act ? WEB[(WEB.indexOf(act) + 1) % WEB.length] : WEB.find(w => w.label === lastWeb()) ?? WEB[0], 'show');
+      return;
+    }
     if (!ws.length) { openApp(a); return; }
     if (ws.length === 1) { const w = ws[0]; if (w === active && !w.el.classList.contains('min')) minimize(w); else restore(w); return; }
     restore(ws[(ws.indexOf(active!) + 1) % ws.length]);
@@ -59,6 +68,10 @@ export function initTaskbar(): void {
     e.preventDefault();
     const a = b.dataset.app!, ws = winsOf(a), APPS = getApps();
     const it: MenuItem[] = [[APPS[a].single && ws.length ? 'Afficher' : 'Nouvelle fenêtre', () => openApp(a)]];
+    if (a === 'web' && WEB.length) {
+      it.push('-', ...WEB.map((w): MenuItem => [w.title.length > 40 ? w.title.slice(0, 39) + '…' : w.title, () => webAction(w, 'show')]));
+      it.push('-', [WEB.length > 1 ? 'Fermer toutes les fenêtres' : 'Fermer la fenêtre', () => [...WEB].forEach(w => webAction(w, 'close'))]);
+    }
     if (ws.length) it.push('-', [ws.length > 1 ? 'Fermer toutes les fenêtres' : 'Fermer la fenêtre', () => ws.forEach(close)]);
     menu(e.clientX, e.clientY, it);
   };

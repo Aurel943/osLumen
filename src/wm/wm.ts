@@ -35,6 +35,7 @@ export function resetWM(): void {
 /** Ouvre l'appli (ou ramène sa fenêtre si elle est unique) et renvoie la fenêtre. */
 export function openApp(app: string, arg?: unknown): Win | undefined {
   const A = APPS[app]; if (!A) return;
+  if (A.launch?.(arg)) return;
   emit('wm:opening');
   if (A.single) { const ex = Object.values(W).find(w => w.app === app); if (ex) { restore(ex); return ex; } }
   const id = 'w' + (++seq);

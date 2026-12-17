@@ -9,6 +9,7 @@ mod pty_cmd;
 mod store_cmd;
 mod sysinfo_cmd;
 mod trash_cmd;
+mod web_cmd;
 mod xwin_cmd;
 
 use tauri::Manager;
@@ -39,6 +40,7 @@ pub fn run() {
         .manage(sysinfo_cmd::SysState::default())
         .manage(pty_cmd::PtyState::default())
         .manage(apps_cmd::AppsState::default())
+        .manage(web_cmd::WebState::default())
         .setup(move |app| {
             // Le raccourci peut être déjà pris par une autre appli : Lumen OS démarre quand même.
             let _ = app.global_shortcut().register(summon);
@@ -98,7 +100,12 @@ pub fn run() {
             hw_cmd::displays,
             hw_cmd::display_set,
             hw_cmd::printers,
-            hw_cmd::printer_setup
+            hw_cmd::printer_setup,
+            web_cmd::web_open,
+            web_cmd::web_go,
+            web_cmd::web_cmd,
+            web_cmd::web_url_actuelle,
+            web_cmd::web_window
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer Lumen OS");

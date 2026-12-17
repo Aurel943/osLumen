@@ -12,6 +12,8 @@ export interface AppDef {
   single?: boolean;
   /** Absente du menu Démarrer et de la recherche (ex. Visionneuse). */
   hidden?: boolean;
+  /** Lancement à part (ex. fenêtre native du Navigateur) : renvoie true si aucune fenêtre Lumen n'est à ouvrir. */
+  launch?: (arg?: unknown) => boolean;
   /** Construit le contenu de la fenêtre. */
   init: (w: Win, arg?: unknown) => void;
 }
