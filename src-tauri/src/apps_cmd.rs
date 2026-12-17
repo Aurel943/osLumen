@@ -268,6 +268,8 @@ Type=Application
         assert_eq!(parse_desktop("[Desktop Entry]\nType=Link\nName=X\nExec=x\n"), None);
         assert_eq!(parse_desktop("[Desktop Entry]\nType=Application\nName=T\nExec=htop\nTerminal=true\n"), None);
         assert_eq!(parse_desktop("[Desktop Entry]\nType=Application\nName=I\nExec=i\nTryExec=programme-absent-xyz\n"), None);
+        // `sh` n'existe que sur Linux et macOS, là où les raccourcis .desktop servent.
+        #[cfg(unix)]
         assert!(parse_desktop("[Desktop Entry]\nType=Application\nName=S\nExec=sh\nTryExec=sh\n").is_some());
     }
 }
