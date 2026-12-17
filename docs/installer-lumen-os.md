@@ -97,6 +97,8 @@ Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verroui
 - **Terminal** : un vrai shell Linux.
 - **Applis** : le menu Démarrer liste les applis installées (par exemple Firefox, installé par le script) et les lance dans leur propre fenêtre.
 - **Programmes .exe** (VM Intel/AMD seulement) : voir ci-dessous.
+- **Boutique** (icône de sac dans la barre des tâches) : des milliers d'applis Linux de Flathub (LibreOffice, VLC, GIMP, Spotify, Discord, Steam…), installées en un clic pour votre compte, sans mot de passe. Elles apparaissent ensuite dans le menu Démarrer.
+- **Mises à jour** : Paramètres → Mises à jour. Lumen OS vérifie seul quelques minutes après l'ouverture de session, puis toutes les 6 heures. « Tout installer » met à jour le système, les applis de la Boutique et Lumen OS lui-même (le paquet téléchargé est vérifié avant l'installation), avec une seule demande de mot de passe.
 - **Arrêt** : le bouton d'alimentation du menu Démarrer éteint, redémarre ou met en veille la VM. « Fermer la session » quitte Lumen OS : avec l'ouverture automatique, la session se rouvre aussitôt ; avec `LUMEN_AUTOLOGIN=0`, on revient à l'écran de connexion.
 - **Code de verrouillage** : Paramètres → Compte → « Code de verrouillage » ; **Ctrl + Alt + L** verrouille l'écran.
 

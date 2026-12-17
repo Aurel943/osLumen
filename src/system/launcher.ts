@@ -5,6 +5,8 @@ import { esc } from '../core/dom';
 export interface Installed { id: number; name: string }
 
 let cache: { at: number; list: Installed[] } | null = null;
+/** Oublie la liste : une appli vient d’être installée ou retirée. */
+export const forgetInstalled = (): void => { cache = null; };
 
 export async function installedApps(): Promise<Installed[]> {
   if (!inTauri()) return [];

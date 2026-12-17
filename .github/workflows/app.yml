@@ -91,6 +91,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: npm ci
       - run: npx tauri build ${{ matrix.args }}
+        env:
+          # Numéro de version comparé par Paramètres > Mises à jour (« build-N » des versions publiées).
+          LUMEN_BUILD: ${{ github.run_number }}
       - uses: actions/upload-artifact@v7
         with:
           name: lumen-os-${{ matrix.name }}
@@ -102,7 +105,6 @@ jobs:
             src-tauri/target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
 
-  # Publie les installateurs dans une version GitHub : la page « releases/latest » pointe toujours sur la dernière.
   # Image ISO de Lumen OS (mode essai + installateur), à partir du paquet .deb amd64.
   iso:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -135,6 +137,7 @@ jobs:
             out/lumen-os_amd64.iso.sha256
           compression-level: 0
 
+  # Publie les installateurs dans une version GitHub : la page « releases/latest » pointe toujours sur la dernière.
   release:
     # L'ISO est ajoutée si elle a pu être construite ; sinon la version sort sans elle.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !cancelled() && needs.build.result == 'success'

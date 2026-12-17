@@ -14,9 +14,36 @@ import { inTauri } from '../../core/env';
 import { DOWNLOAD_URL } from '../../system/download';
 import { errText, exeSupport, exeTool, type ExeSupport } from '../../system/controls';
 import { getAutostart, isFullscreen, setAutostart, setFullscreen, setShellMode } from '../../system/window';
+import { lumenOutdated } from '../../system/controls';
+import { U, installAll, pending, refreshUpdates } from '../../system/updates';
+import { on } from '../../core/bus';
 
 /** Paramètres : thème, accent, fond d'écran, luminosité, volume, mode nuit, nom, réinitialisation. */
-export function initSettings(w: Win): void {
+/** Section « Mises à jour » : version installée, nouveautés, bouton d'installation. */
+function updatesCard(app: boolean): string {
+  if (!app) return '<div class="card"><span>Version en ligne<br><small style="color:var(--mut)">Toujours la dernière : rien à installer.</small></span></div>';
+  const u = U.info, n = pending(u);
+  const ver = u?.build ? `Lumen OS, version ${u.build}` : 'Lumen OS, version de développement';
+  let sub: string, btn = '';
+  if (U.installing) sub = 'Installation en cours… Laissez l’ordinateur allumé.';
+  else if (U.checking) sub = 'Recherche des mises à jour…';
+  else if (!u) sub = 'Pas encore vérifié.';
+  else {
+    const parts: string[] = [];
+    if (lumenOutdated(u)) parts.push(`nouvelle version ${u.latest} de Lumen OS`);
+    if (u.system?.length) parts.push(`${u.system.length} mise${u.system.length > 1 ? 's' : ''} à jour du système`);
+    sub = parts.length ? 'Disponible : ' + parts.join(' et ') + '.' : u.error ? 'Vérification impossible : ' + esc(u.error) + '.' : 'Tout est à jour.';
+    if (u.error && parts.length) sub += ' (Version de Lumen OS non vérifiée : ' + esc(u.error) + '.)';
+    if (n && u.selfUpdate) btn = '<button class="pri" data-upd>Tout installer</button>';
+    else if (lumenOutdated(u) && u.page) btn = `<a class="dl" href="${esc(u.page)}" target="_blank" rel="noopener">Télécharger</a>`;
+    if (!u.selfUpdate && u.system?.length) sub += ' Dans le Terminal : sudo apt full-upgrade';
+    if (u.system === null && !lumenOutdated(u)) sub += ' Les mises à jour du système se font dans les réglages de l’ordinateur.';
+  }
+  const busy = U.checking || U.installing;
+  return `<div class="card" id="maj"><span>${ver}<br><small style="color:var(--mut)">${sub}</small></span><span class="btns"><button data-chk ${busy ? 'disabled' : ''}>Rechercher</button>${busy ? '' : btn}</span></div>`;
+}
+
+export function initSettings(w: Win, arg?: unknown): void {
   const app = inTauri();
   let full = false, auto: boolean | null = null, pinEdit = false, exe: ExeSupport | null = null;
   const sync = async () => {
@@ -38,6 +65,7 @@ export function initSettings(w: Win): void {
   ${tg('full', full, 'Plein écran', 'Aussi avec la touche F11')}
   ${app ? tg('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : tg('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session')) : `<div class="card"><span>Appli de bureau<br><small style="color:var(--mut)">Vos vrais fichiers, un vrai terminal, vos applis installées et les vraies mesures du système (Windows, macOS, Linux)</small></span><a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a></div>`}
   ${exe && !exe.native ? `<div class="card"><span>Programmes .exe<br><small style="color:var(--mut)">${exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? '')}</small></span>${exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : ''}</div>` : ''}
+  <h3>Mises à jour</h3>${updatesCard(app)}
   <h3>Compte</h3><div class="card"><span>Nom affiché</span><input type="text" value="${esc(S.user)}" data-name maxlength="30" aria-label="Nom affiché"></div>
   <div class="card"><span>Code de verrouillage<br><small style="color:var(--mut)">${hasPin() ? 'Demandé pour déverrouiller l’écran (Ctrl + Alt + L pour verrouiller)' : 'Aucun : un clic suffit pour déverrouiller'}</small></span>${!pinSupported() ? '<small style="color:var(--mut)">Indisponible ici</small>' : pinEdit
     ? `<form class="pinf" data-pinf><input type="password" name="a" placeholder="Nouveau code" minlength="4" maxlength="64" required aria-label="Nouveau code"><input type="password" name="b" placeholder="Confirmer" required aria-label="Confirmer le code"><button type="button" data-pincancel>Annuler</button><button class="pri">Enregistrer</button></form>`
@@ -51,6 +79,8 @@ export function initSettings(w: Win): void {
     if (d.th) S.theme = d.th as Theme;
     else if (d.ac) S.accent = d.ac;
     else if (d.wl) S.wall = +d.wl;
+    else if ('chk' in d) { refreshUpdates(); return; }
+    else if ('upd' in d) { ask(w.el, 'Installer toutes les mises à jour maintenant ?', null, () => installAll()); return; }
     else if (d.exe) { exeTool(d.exe as 'uninstaller' | 'winecfg').catch(err => toast('Ouverture impossible', errText(err), 'error')); return; }
     else if ('pinset' in d) { pinEdit = true; w.refresh!(); setTimeout(() => w.body.querySelector<HTMLInputElement>('[data-pinf] input')?.focus(), 20); return; }
     else if ('pincancel' in d) { pinEdit = false; w.refresh!(); return; }
@@ -87,5 +117,8 @@ export function initSettings(w: Win): void {
   });
   r();
   sync();
+  on('updates', () => { if (w.el.isConnected) w.refresh!(); });
+  if (app && !U.info && !U.checking) refreshUpdates();
+  if (arg === 'maj') setTimeout(() => w.body.querySelector('#maj')?.scrollIntoView({ block: 'center' }), 50);
   document.addEventListener('fullscreenchange', () => { if (w.el.isConnected) sync(); });
 }

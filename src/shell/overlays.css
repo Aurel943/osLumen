@@ -6,6 +6,7 @@
 #toasts{position:fixed;right:12px;bottom:60px;z-index:9200;display:grid;gap:8px;width:min(340px,calc(100vw - 24px));pointer-events:none}
 .toast{pointer-events:auto;background:var(--glass);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);border:1px solid var(--line);border-radius:10px;padding:12px 14px;box-shadow:var(--sh);color:var(--ink);animation:slide .25s ease-out;font-size:13px}
 .toast b{display:block;font-size:14px;margin-bottom:2px}
+.toast.act{cursor:pointer}.toast.act:hover{border-color:var(--ac)}
 .toast.out{opacity:0;transform:translateX(30px);transition:all .25s}
 @keyframes slide{from{opacity:0;transform:translateX(40px)}}
 #dim,#night{position:fixed;inset:0;pointer-events:none;z-index:9800}

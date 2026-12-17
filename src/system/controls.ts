@@ -43,3 +43,20 @@ export const openExternal = (path: string): Promise<void> => call('open_path', {
 
 /** Message d'erreur lisible, venu de Rust (texte) ou du navigateur (Error). */
 export const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** Mises à jour : version installée et publiée, paquets du système à mettre à jour (Linux). */
+export interface Updates { build: number | null; latest: number | null; page: string; selfUpdate: boolean; system: string[] | null; error: string | null }
+export const checkUpdates = (): Promise<Updates | null> => (inTauri() ? orNull(call<Updates>('updates_check')) : Promise.resolve(null));
+export const installUpdates = (lumen: boolean): Promise<void> => call('updates_install', { lumen });
+/** Nouvelle version de Lumen OS publiée (pas pour une version de développement, sans numéro). */
+export const lumenOutdated = (u: Updates): boolean => u.build !== null && u.latest !== null && u.latest > u.build;
+
+/** Boutique : applis Linux de Flathub, installées pour l'utilisateur avec Flatpak. */
+export interface StoreApp { id: string; name: string; summary: string; icon: string | null }
+export interface StoreStatus { available: boolean; reason: string | null }
+export const storeStatus = (): Promise<StoreStatus | null> => (inTauri() ? orNull(call<StoreStatus>('store_status')) : Promise.resolve(null));
+export const storeSearch = (query: string): Promise<StoreApp[]> => call('store_search', { query });
+export const storeInstalled = (): Promise<StoreApp[]> => call('store_installed');
+export const storeInstall = (id: string): Promise<void> => call('store_install', { id });
+export const storeRemove = (id: string): Promise<void> => call('store_remove', { id });
+export const storeLaunch = (id: string): Promise<void> => call('store_launch', { id });
