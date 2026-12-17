@@ -1,0 +1,7 @@
+# Paquets copiés sur l'ISO : l'installateur y prend le chargeur de démarrage, même sans Internet.
+grub-pc
+grub-efi
+grub-efi-amd64
+cryptsetup
+cryptsetup-initramfs
+keyutils

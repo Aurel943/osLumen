@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Installer Lumen OS
+Comment=Installer Lumen OS sur cet ordinateur
+Exec=lumen-install
+TryExec=calamares-install-debian
+Icon=/usr/share/lumen-os/logo.png
+Terminal=false
+Categories=System;

@@ -8,7 +8,7 @@ import { toast } from './toast';
 import { menu, type MenuItem } from './contextmenu';
 import { ask } from '../wm/dialog';
 import { checkPin, hasPin } from './pin';
-import { errText, isSession, power, type PowerAction } from '../system/controls';
+import { errText, isLive, isSession, power, type PowerAction } from '../system/controls';
 
 let greeted = false, fails = 0, waitUntil = 0;
 const locked = () => !$('#lock').classList.contains('up');
@@ -16,7 +16,12 @@ const locked = () => !$('#lock').classList.contains('up');
 function enter(): void {
   $('#lock').classList.remove('ask');
   $('#lock').classList.add('up');
-  if (!greeted) { greeted = true; setTimeout(() => toast('Bienvenue sur Lumen OS', 'Double-cliquez une icône ou ouvrez le menu Démarrer.'), 600); }
+  if (!greeted) {
+    greeted = true;
+    isLive().then(live => setTimeout(() => live
+      ? toast('Bienvenue dans l’essai de Lumen OS', 'Rien n’est modifié sur cet ordinateur. Pour garder Lumen OS, double-cliquez sur « Installer Lumen OS ».')
+      : toast('Bienvenue sur Lumen OS', 'Double-cliquez une icône ou ouvrez le menu Démarrer.'), 600));
+  }
 }
 
 /** Déverrouille ; avec un code, affiche d'abord le champ de saisie. */

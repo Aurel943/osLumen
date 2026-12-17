@@ -481,11 +481,30 @@ pub async fn bluetooth_set(on: bool) -> Result<Radios, String> { blocking(move |
 pub struct SessionInfo {
     /// Lumen OS est la session de l'utilisateur (lancé par lumen-os-session) : le quitter ferme la session.
     pub is_session: bool,
+    /// Lumen OS démarré depuis l'image ISO (mode essai), installateur disponible.
+    pub live: bool,
+}
+
+/// Mode essai : système démarré depuis le support live, avec le lanceur de l'installateur.
+fn live_installer() -> Option<std::path::PathBuf> {
+    if !std::path::Path::new("/run/live/medium").is_dir() { return None; }
+    ["/usr/bin/lumen-install", "/usr/local/bin/lumen-install"].iter().map(std::path::PathBuf::from).find(|p| p.is_file())
 }
 
 #[tauri::command]
 pub fn session_info() -> SessionInfo {
-    SessionInfo { is_session: std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1") }
+    SessionInfo { is_session: std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1"), live: live_installer().is_some() }
+}
+
+/// Lance l'installateur de Lumen OS (mode essai seulement).
+#[tauri::command]
+pub fn install_system() -> Result<(), String> {
+    let p = live_installer().ok_or("l’installateur n’est disponible qu’en mode essai, depuis l’image ISO")?;
+    let mut c = Command::new(p);
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut child = c.spawn().map_err(|e| format!("lancement impossible ({e})"))?;
+    std::thread::spawn(move || { let _ = child.wait(); });
+    Ok(())
 }
 
 /// Éteindre, redémarrer, mettre en veille, ou quitter Lumen OS (ce qui ferme la session quand Lumen est la session).

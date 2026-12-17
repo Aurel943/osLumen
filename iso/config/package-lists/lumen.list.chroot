@@ -1,0 +1,74 @@
+# Système de base et mode essai (live)
+live-boot
+live-config
+live-config-systemd
+systemd-sysv
+user-setup
+sudo
+locales
+keyboard-configuration
+console-setup
+tzdata
+dbus-user-session
+libpam-systemd
+
+# Affichage et session
+xserver-xorg
+xinit
+x11-xserver-utils
+dbus-x11
+lightdm
+lightdm-gtk-greeter
+openbox
+xdg-utils
+xdg-user-dirs
+plymouth
+plymouth-themes
+
+# Son, réseau, Bluetooth
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+alsa-utils
+network-manager
+wpasupplicant
+bluez
+polkitd
+pkexec
+
+# Polices
+fonts-noto-core
+fonts-noto-color-emoji
+fonts-dejavu-core
+fonts-liberation
+
+# Applis
+firefox-esr
+firefox-esr-l10n-fr
+curl
+ca-certificates
+
+# Programmes .exe (Wine 32 bits ajouté par un hook)
+wine
+wine64
+
+# Installateur graphique
+calamares
+calamares-settings-debian
+
+# Machines virtuelles : presse-papiers, taille d'écran automatique
+spice-vdagent
+open-vm-tools-desktop
+
+# Matériel réel : Wi-Fi, cartes graphiques, son des portables, microcode
+firmware-linux-free
+firmware-misc-nonfree
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-amd-graphics
+firmware-sof-signed
+intel-microcode
+amd64-microcode

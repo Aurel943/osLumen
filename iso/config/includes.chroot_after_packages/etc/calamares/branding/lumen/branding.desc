@@ -1,0 +1,38 @@
+---
+# Marque de l'installateur de Lumen OS.
+componentName:  lumen
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 900px,620px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+
+strings:
+    productName:         Lumen OS
+    shortProductName:    Lumen OS
+    version:             1.1
+    shortVersion:        1.1
+    versionedName:       Lumen OS 1.1
+    shortVersionedName:  Lumen OS 1.1
+    bootloaderEntryName: Lumen OS
+    productUrl:          https://aurel943.github.io/osLumen/
+    supportUrl:          https://github.com/Aurel943/osLumen/issues
+    knownIssuesUrl:      https://github.com/Aurel943/osLumen/issues
+    releaseNotesUrl:     https://github.com/Aurel943/osLumen/releases/latest
+    donateUrl:           https://github.com/Aurel943/osLumen
+
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "accueil.png"
+
+slideshow:               "show.qml"
+slideshowAPI: 2
+
+style:
+   SidebarBackground:        "#0d3f47"
+   SidebarText:              "#ffffff"
+   SidebarTextCurrent:       "#ffffff"
+   SidebarBackgroundCurrent: "#ff7a59"

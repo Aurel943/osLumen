@@ -27,7 +27,12 @@ export const disconnectWifi = (): Promise<Radios> => call('wifi_disconnect');
 export const setBluetooth = (on: boolean): Promise<Radios> => call('bluetooth_set', { on });
 
 export const power = (action: PowerAction): Promise<void> => call('power', { action });
-export const isSession = async (): Promise<boolean> => (inTauri() ? (await orNull(call<{ isSession: boolean }>('session_info')))?.isSession ?? false : false);
+interface SessionInfo { isSession: boolean; live: boolean }
+const info = (): Promise<SessionInfo | null> => (inTauri() ? orNull(call<SessionInfo>('session_info')) : Promise.resolve(null));
+export const isSession = async (): Promise<boolean> => (await info())?.isSession ?? false;
+/** Mode essai : Lumen OS démarré depuis l'image ISO, installateur disponible. */
+export const isLive = async (): Promise<boolean> => (await info())?.live ?? false;
+export const installSystem = (): Promise<void> => call('install_system');
 /** Ouvre un fichier (chemin relatif au dossier personnel) avec l'appli par défaut de l'ordinateur. */
 export const openExternal = (path: string): Promise<void> => call('open_path', { path });
 

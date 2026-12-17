@@ -1,0 +1,13 @@
+#!/bin/sh
+# Marque Lumen OS : écran de démarrage, installateur, entrées de menu.
+set -e
+# Écran de démarrage (reconstruit l'initramfs).
+plymouth-set-default-theme -R lumen
+# Installateur : marque Lumen OS.
+sed -i 's/^branding:.*/branding: lumen/' /etc/calamares/settings.conf
+# Les lanceurs d'installateur d'origine sont cachés : Lumen OS a le sien (« Installer Lumen OS »).
+for f in /usr/share/applications/calamares-install-debian.desktop /usr/share/applications/calamares.desktop; do
+  [ -f "$f" ] && sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"
+done
+rm -f /etc/xdg/autostart/calamares-desktop-icon.desktop
+chmod 755 /usr/bin/lumen-install

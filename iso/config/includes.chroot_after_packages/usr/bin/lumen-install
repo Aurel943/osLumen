@@ -1,0 +1,15 @@
+#!/bin/sh
+# Lance l'installateur de Lumen OS depuis le mode essai (image ISO).
+# L'utilisateur du mode essai a sudo sans mot de passe : pas besoin d'agent d'authentification.
+if [ ! -d /run/live/medium ]; then
+  echo "Lumen OS est déjà installé sur cet ordinateur." >&2
+  exit 1
+fi
+# Fichier laissé par live-build qui gêne le partitionnement.
+sudo -n mv /etc/fstab /etc/fstab.orig.calamares 2>/dev/null
+xhost +si:localuser:root >/dev/null 2>&1
+sudo -n -E QT_AUTO_SCREEN_SCALE_FACTOR=1 calamares
+rc=$?
+xhost -si:localuser:root >/dev/null 2>&1
+sudo -n mv /etc/fstab.orig.calamares /etc/fstab 2>/dev/null
+exit $rc
