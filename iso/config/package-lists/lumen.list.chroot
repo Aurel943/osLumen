@@ -24,6 +24,9 @@ xdg-utils
 xdg-user-dirs
 plymouth
 plymouth-themes
+libgl1-mesa-dri
+libegl-mesa0
+libglx-mesa0
 
 # Son, réseau, Bluetooth
 pipewire
