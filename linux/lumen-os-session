@@ -13,10 +13,21 @@ command -v xset >/dev/null 2>&1 && xset s off -dpms
 
 # Presse-papiers et redimensionnement automatique dans les machines virtuelles SPICE (QEMU, UTM, GNOME Boxes).
 command -v spice-vdagent >/dev/null 2>&1 && spice-vdagent >/dev/null 2>&1
+# Dossiers personnels dans la langue du système (Téléchargements, Images…).
+command -v xdg-user-dirs-update >/dev/null 2>&1 && xdg-user-dirs-update
 
 if command -v openbox >/dev/null 2>&1; then
   openbox --config-file /usr/share/lumen-os/openbox-rc.xml &
   sleep 0.5
+fi
+
+# Sans carte graphique accélérée (machines virtuelles, pilote de secours), le rendu 3D logiciel du moteur
+# web plante et l'écran reste blanc : on passe alors au rendu sans accélération, plus sûr.
+export WEBKIT_DISABLE_DMABUF_RENDERER=1
+if [ -z "${LUMEN_GPU:-}" ]; then
+  if ! ls /dev/dri/renderD* >/dev/null 2>&1 || { command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt -q; }; then
+    export WEBKIT_DISABLE_COMPOSITING_MODE=1
+  fi
 fi
 
 exec /usr/bin/lumen-os --shell

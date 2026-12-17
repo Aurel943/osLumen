@@ -103,9 +103,42 @@ jobs:
           if-no-files-found: error
 
   # Publie les installateurs dans une version GitHub : la page « releases/latest » pointe toujours sur la dernière.
-  release:
+  # Image ISO de Lumen OS (mode essai + installateur), à partir du paquet .deb amd64.
+  iso:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: debian:trixie
+      options: --privileged
+    steps:
+      - name: Outils
+        run: apt-get update -q && apt-get install -y -q --no-install-recommends live-build debootstrap librsvg2-bin xorriso apt-utils ca-certificates git
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: iso
+      - uses: actions/download-artifact@v8
+        with:
+          name: lumen-os-linux
+          path: linuxpkg
+      - name: Construire l'ISO
+        run: |
+          DEB="$(find linuxpkg -name '*_amd64.deb' | head -1)"
+          test -n "$DEB"
+          ./iso/build.sh "$DEB" out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lumen-os-iso
+          path: |
+            out/lumen-os_amd64.iso
+            out/lumen-os_amd64.iso.sha256
+          compression-level: 0
+
+  release:
+    # L'ISO est ajoutée si elle a pu être construite ; sinon la version sort sans elle.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !cancelled() && needs.build.result == 'success'
+    needs: [build, iso]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -141,7 +174,8 @@ jobs:
           | Windows | `.msi` ou `-setup.exe` |
           | macOS (puces Apple) | `.dmg` |
           | Linux | `.AppImage` (toutes distributions) ou `.deb` (Debian, Ubuntu ; `amd64` ou `arm64`) |
-          | Machine virtuelle | `install.sh` : transforme une Debian ou Ubuntu sans bureau en machine Lumen OS (voir le guide `docs/installer-sur-une-vm.md`) |
+          | Machine virtuelle ou PC | `lumen-os_amd64.iso` : Lumen OS complet. Démarrez dessus pour l'essayer, puis « Installer Lumen OS » (processeur Intel ou AMD) |
+          | Debian ou Ubuntu déjà installée | `install.sh` : transforme une Debian ou Ubuntu sans bureau en machine Lumen OS (voir le guide `docs/installer-lumen-os.md`) |
 
           Les installateurs ne sont pas signés : Windows SmartScreen affiche « Informations complémentaires → Exécuter quand même », macOS demande un clic droit → « Ouvrir » la première fois.
           NOTES

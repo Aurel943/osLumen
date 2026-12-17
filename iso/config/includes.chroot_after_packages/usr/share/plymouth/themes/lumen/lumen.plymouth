@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Lumen OS
+Description=Écran de démarrage de Lumen OS
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/lumen
+ScriptFile=/usr/share/plymouth/themes/lumen/lumen.script

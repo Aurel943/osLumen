@@ -1,10 +1,29 @@
-# Installer Lumen OS sur une machine virtuelle
+# Installer Lumen OS
+
+Deux façons d'installer Lumen OS :
+
+- **L'image ISO (la plus simple)** : on démarre une machine virtuelle ou un PC sur `lumen-os_amd64.iso`, on essaie Lumen OS, puis on l'installe avec son installateur graphique en français. Pour processeur Intel ou AMD.
+- **Le script** : sur une Debian ou une Ubuntu déjà installée sans bureau, une commande installe Lumen OS. C'est la méthode pour les Mac à puce Apple (UTM, processeur ARM).
+
+## Méthode 1 : l'image ISO
+
+1. Téléchargez **`lumen-os_amd64.iso`** sur <https://github.com/Aurel943/osLumen/releases/latest> (environ 1,6 Go).
+2. Créez une machine virtuelle (VirtualBox : type « Linux », version « Debian (64-bit) ») avec **2 processeurs, 4 Go de mémoire et 25 Go de disque**, et mettez l'ISO dans son lecteur optique. Hyper-V : désactivez le démarrage sécurisé.
+3. Démarrez la machine. Le menu « Essayer ou installer Lumen OS » se lance tout seul après 5 secondes, puis le logo Lumen OS s'affiche et le bureau s'ouvre en **mode essai** : rien n'est écrit sur le disque.
+4. Double-cliquez sur **« Installer Lumen OS »** sur le bureau. L'installateur demande, en français : la langue, le fuseau horaire, le clavier, le disque (« Effacer le disque » dans une machine virtuelle), puis votre nom et votre mot de passe. Cochez « Se connecter automatiquement » si vous ne voulez pas taper le mot de passe à chaque démarrage.
+5. Cliquez sur « Installer » (environ 10 minutes), puis sur « Redémarrer maintenant », et retirez l'ISO du lecteur. La machine démarre ensuite directement sur Lumen OS.
+
+**Sur un vrai PC** : copiez l'ISO sur une clé USB (avec balenaEtcher, ou Rufus en mode « image DD »), démarrez le PC sur la clé (touche F12, F11 ou Échap au démarrage selon la marque), essayez Lumen OS, puis installez-le. Attention : « Effacer le disque » supprime tout ce qu'il contient ; pour garder le système déjà présent, choisissez « Installer à côté ».
+
+L'ISO contient déjà tout : programmes .exe (voir plus bas), Firefox, pilotes Wi-Fi et graphiques courants, outils pour les machines virtuelles.
+
+## Méthode 2 : le script, sur une Debian ou Ubuntu
 
 Lumen OS s'installe par-dessus un Linux minimal (Debian ou Ubuntu, sans bureau). Un script installe le serveur graphique, le son, le réseau et Lumen OS. À chaque démarrage, la machine ouvre ensuite directement le bureau Lumen OS, en plein écran.
 
 Il faut compter une vingtaine de minutes, surtout pour installer Debian.
 
-## 1. Ce qu'il vous faut
+### 1. Ce qu'il vous faut
 
 | Votre ordinateur | Logiciel de virtualisation (gratuit) | Image Debian à télécharger |
 | --- | --- | --- |
@@ -18,7 +37,7 @@ L'image Debian se télécharge sur <https://www.debian.org/distrib/netinst> (« 
 
 Debian 12, Ubuntu Server 22.04 et Ubuntu Server 24.04 marchent aussi.
 
-## 2. Créer la machine virtuelle
+### 2. Créer la machine virtuelle
 
 Réglages conseillés : **2 processeurs**, **4 Go de mémoire** (2 Go au minimum), **20 Go de disque**, réseau par défaut (NAT).
 
@@ -27,7 +46,7 @@ Réglages conseillés : **2 processeurs**, **4 Go de mémoire** (2 Go au minimum
 - **GNOME Boxes** : « + » → choisissez le fichier ISO → personnalisez la mémoire si besoin.
 - **Hyper-V** : Création rapide → source locale (l'ISO). Dans les paramètres de la machine, **désactivez le démarrage sécurisé** (ou choisissez le modèle « Autorité de certification UEFI Microsoft »), sinon Debian ne démarre pas.
 
-## 3. Installer Debian (sans bureau)
+### 3. Installer Debian (sans bureau)
 
 Démarrez la machine et choisissez **Install** (l'installation en mode texte suffit). Répondez aux questions :
 
@@ -42,7 +61,7 @@ Démarrez la machine et choisissez **Install** (l'installation en mode texte suf
 
 La machine démarre sur un écran noir en mode texte : connectez-vous avec votre compte.
 
-## 4. Installer Lumen OS
+### 4. Installer Lumen OS
 
 Tapez ces deux commandes (la première installe `curl`, souvent absent d'une Debian minimale) :
 
@@ -62,7 +81,7 @@ sudo reboot
 
 Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verrouillage : cliquez ou appuyez sur une touche.
 
-### Options du script
+#### Options du script
 
 À placer avant `bash`, par exemple `curl … | sudo LUMEN_AUTOLOGIN=0 bash` :
 
@@ -70,7 +89,7 @@ Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verroui
 - `LUMEN_USER=nom` : compte qui ouvrira la session, si ce n'est pas le vôtre.
 - `LUMEN_DEB=/chemin/lumen-os.deb` : installer un paquet déjà téléchargé.
 
-## 5. Ce qui marche dans la VM
+## Ce qui marche
 
 - **Volume** : le curseur des paramètres rapides et le bouton muet pilotent le vrai son de la machine (PipeWire). Les touches de volume du clavier marchent aussi.
 - **Réseau** : la VM passe par un câble virtuel. L'icône réseau indique la connexion, mais la liste Wi-Fi reste vide : c'est normal, une VM n'a pas de carte Wi-Fi. Sur un vrai PC installé de la même façon, la liste des réseaux et la connexion avec mot de passe marchent (NetworkManager).
@@ -98,17 +117,20 @@ Ce qui marche bien : la plupart des logiciels courants (Notepad++, 7-Zip, VLC, P
 
 Les programmes .exe demandent un processeur Intel ou AMD : ils ne marchent pas dans une VM arm64 (UTM sur Mac à puce Apple).
 
-## 6. En cas de problème
+## En cas de problème
 
 - **Écran noir ou retour à l'écran de connexion** : appuyez sur **Ctrl + Alt + F3**, connectez-vous, puis lisez `~/.xsession-errors`. Pour réessayer : `sudo systemctl restart lightdm`.
+- **Mode essai de l'ISO : l'écran de connexion demande un mot de passe** : le compte d'essai est `lumen`, mot de passe `live`.
+- **Écran blanc à l'ouverture de la session** : sans carte graphique accélérée, Lumen OS passe tout seul au rendu sans accélération dans une machine virtuelle. Sur un PC dont la carte graphique pose problème, choisissez « affichage de secours » au démarrage de l'ISO. À l'inverse, pour forcer l'accélération dans une VM qui la gère, ajoutez la ligne `export LUMEN_GPU=1` dans le fichier `~/.xsessionrc`.
 - **Image trop petite ou floue** : dans VirtualBox, mettez le contrôleur graphique sur VMSVGA et agrandissez la fenêtre ; dans UTM, passez en plein écran. La taille de l'écran suit la fenêtre grâce à `spice-vdagent` ou `open-vm-tools`, installés par le script.
 - **Pas de son** : vérifiez que la carte son de la VM est activée (VirtualBox : Configuration → Son ; UTM : « Sound » sur intel-hda ou virtio).
 - **« sudo : commande introuvable » ou « n'est pas dans le fichier sudoers »** : un mot de passe root a été défini à l'installation. Tapez `su -`, puis le mot de passe root, et lancez les commandes sans `sudo`, en ajoutant `LUMEN_USER=votre_nom` devant `bash`.
-- **Mettre à jour Lumen OS** : relancez la commande d'installation, elle installe la dernière version publiée.
+- **Mettre à jour Lumen OS** : relancez la commande d'installation du script, elle installe la dernière version publiée (aussi sur un Lumen OS installé depuis l'ISO, Intel/AMD).
 - **Un programme .exe ne démarre pas** : vérifiez sa compatibilité sur appdb.winehq.org. Lancez-le depuis le Terminal pour voir l'erreur : `wine chemin/vers/setup.exe` (par exemple `wine ~/Downloads/setup.exe`).
 - **Désinstaller** : `sudo apt remove lumen-os` puis `sudo rm /etc/lightdm/lightdm.conf.d/50-lumen-os.conf`.
 
 ## Limites
 
-- Lumen OS est un bureau qui tourne au-dessus de Linux, pas un système complet à part : le noyau, les pilotes et les applis viennent de Debian ou d'Ubuntu.
+- Comme SteamOS ou ChromeOS, Lumen OS s'appuie sur le noyau Linux et sur Debian, cachés sous son bureau : pilotes, sécurité et applis Linux viennent de là. Les programmes .exe passent par une couche de compatibilité : la plupart marchent, pas tous.
+- L'ISO a été construite et démarrée dans un émulateur ; elle n'a pas encore été essayée sur de vrais PC ni dans chaque logiciel de virtualisation.
 - Le script a été testé sur Debian dans un conteneur, et la session complète (Openbox, son, réseau simulé) sous un écran virtuel. Il n'a pas encore été essayé dans chacun des logiciels de virtualisation listés ci-dessus : signalez tout problème dans les [issues du dépôt](https://github.com/Aurel943/osLumen/issues).

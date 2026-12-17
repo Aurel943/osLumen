@@ -1,0 +1,7 @@
+#!/bin/sh
+# Programmes .exe en 32 bits : beaucoup d'installateurs le sont encore.
+set -e
+dpkg --add-architecture i386
+apt-get update
+apt-get install -y --no-install-recommends wine32:i386
+apt-get clean

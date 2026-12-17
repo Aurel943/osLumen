@@ -30,7 +30,7 @@ Volume et Wi-Fi sont réels dans l'appli : le curseur de volume et le bouton mue
 
 **Programmes .exe** : dans Lumen OS installé sur Linux (Intel/AMD), un double-clic sur un `.exe` ou un `.msi` dans Fichiers l'installe ou le lance grâce à la couche de compatibilité Wine, installée par le script ; les programmes installés apparaissent dans le menu Démarrer. La plupart des logiciels courants marchent, pas tous. Sur Windows, ils se lancent directement. Sur le site, ils ne peuvent pas s'exécuter.
 
-**Installer Lumen OS sur une machine virtuelle** (session complète qui démarre directement sur le bureau Lumen OS) : voir [docs/installer-sur-une-vm.md](docs/installer-sur-une-vm.md). En résumé, sur une Debian ou une Ubuntu sans bureau :
+**Installer Lumen OS comme système** (machine virtuelle ou PC, démarrage direct sur le bureau Lumen OS) : voir [docs/installer-lumen-os.md](docs/installer-lumen-os.md). Le plus simple : démarrer sur l'image **`lumen-os_amd64.iso`** des [versions publiées](https://github.com/Aurel943/osLumen/releases/latest), essayer Lumen OS puis double-cliquer sur « Installer Lumen OS » (installateur graphique en français). L'ISO est fabriquée par `iso/build.sh` (live-build). Autre possibilité, sur une Debian ou une Ubuntu sans bureau :
 
 ```bash
 curl -fsSL https://github.com/Aurel943/osLumen/releases/latest/download/install.sh | sudo bash

@@ -1,0 +1,3 @@
+# Chargeur de démarrage copié sur l'ISO pour l'installateur, même sans Internet.
+# Un fichier par variante : grub-pc (BIOS) et grub-efi (UEFI) ne peuvent pas être résolus ensemble.
+grub-pc

@@ -48,6 +48,13 @@ pub fn split_exec(exec: &str) -> Vec<String> {
     out.into_iter().filter(|s| !s.is_empty()).collect()
 }
 
+/// Programme présent : chemin absolu existant, ou nom trouvé dans le PATH.
+fn program_exists(p: &str) -> bool {
+    let path = Path::new(p);
+    if path.is_absolute() { return path.is_file(); }
+    std::env::var_os("PATH").is_some_and(|v| std::env::split_paths(&v).any(|d| d.join(p).is_file()))
+}
+
 /// Échappements des valeurs d'un fichier .desktop : \s, \n, \t, \r et \\.
 pub fn unescape_value(v: &str) -> String {
     let mut out = String::with_capacity(v.len());
@@ -69,7 +76,7 @@ pub fn unescape_value(v: &str) -> String {
 
 /// Lit la section [Desktop Entry] : nom (en français si fourni) et commande, ou None si l'entrée ne doit pas apparaître.
 pub fn parse_desktop(text: &str) -> Option<(String, Vec<String>)> {
-    let (mut in_entry, mut name, mut name_fr, mut exec) = (false, None, None, None);
+    let (mut in_entry, mut name, mut name_fr, mut exec, mut try_exec) = (false, None, None, None, None);
     let mut app = false;
     for line in text.lines() {
         let line = line.trim();
@@ -82,12 +89,15 @@ pub fn parse_desktop(text: &str) -> Option<(String, Vec<String>)> {
             "Name" => name = Some(v.to_string()),
             "Name[fr]" | "Name[fr_FR]" => name_fr = Some(v.to_string()),
             "Exec" => exec = Some(unescape_value(v)),
+            "TryExec" => try_exec = Some(unescape_value(v)),
             "NoDisplay" | "Hidden" | "Terminal" if v.eq_ignore_ascii_case("true") => return None,
             _ => {}
         }
     }
     let run = split_exec(&exec?);
     if !app || run.is_empty() { return None; }
+    // TryExec : l'entrée disparaît quand le programme indiqué n'est plus installé.
+    if let Some(t) = try_exec { if !program_exists(&t) { return None; } }
     Some((name_fr.or(name)?, run))
 }
 
@@ -257,5 +267,9 @@ Type=Application
         assert_eq!(parse_desktop("[Desktop Entry]\nType=Application\nName=X\nExec=x\nNoDisplay=true\n"), None);
         assert_eq!(parse_desktop("[Desktop Entry]\nType=Link\nName=X\nExec=x\n"), None);
         assert_eq!(parse_desktop("[Desktop Entry]\nType=Application\nName=T\nExec=htop\nTerminal=true\n"), None);
+        assert_eq!(parse_desktop("[Desktop Entry]\nType=Application\nName=I\nExec=i\nTryExec=programme-absent-xyz\n"), None);
+        // `sh` n'existe que sur Linux et macOS, là où les raccourcis .desktop servent.
+        #[cfg(unix)]
+        assert!(parse_desktop("[Desktop Entry]\nType=Application\nName=S\nExec=sh\nTryExec=sh\n").is_some());
     }
 }

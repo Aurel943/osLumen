@@ -1,0 +1,4 @@
+# Disque chiffré, si l'utilisateur le choisit dans l'installateur.
+cryptsetup
+cryptsetup-initramfs
+keyutils

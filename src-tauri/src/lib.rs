@@ -67,6 +67,7 @@ pub fn run() {
             ctl_cmd::session_info,
             ctl_cmd::power,
             ctl_cmd::open_path,
+            ctl_cmd::install_system,
             exe_cmd::exe_support,
             exe_cmd::exe_run,
             exe_cmd::exe_tool
