@@ -38,18 +38,27 @@ export function initFiles(w: Win, start?: unknown): void {
     grid.innerHTML = items.length
       ? items.map(e => `<button class="fi ${sel === e.name ? 'on' : ''} ${clip?.cut && same(clip.p, [...cur, e.name]) ? 'cut' : ''}" data-n="${esc(e.name)}" data-dir="${e.dir ? 1 : ''}" draggable="true">${fileIco(e, 48)}<span>${esc(e.name)}</span></button>`).join('')
       : '<p class="empty">Ce dossier est vide.</p>';
-    stat.textContent = `${items.length} élément${items.length > 1 ? 's' : ''}${sel ? ' · « ' + sel + ' » sélectionné' : ''}${clip ? ` · « ${clip.p.at(-1)} » ${clip.cut ? 'coupé' : 'copié'}` : ''}`;
+    status(items.length);
+    $<HTMLButtonElement>('[data-a=up]', B).disabled = cur.length <= 1 && !(fs().kind === 'tauri' && cur.length === 1);
+    w.title((cur.at(-1) ?? here?.label ?? 'Fichiers') + ' – Fichiers');
+  };
+  /** Barre d'état et boutons qui dépendent de la sélection. */
+  const status = (n: number) => {
+    stat.textContent = `${n} élément${n > 1 ? 's' : ''}${sel ? ' · « ' + sel + ' » sélectionné' : ''}${clip ? ` · « ${clip.p.at(-1)} » ${clip.cut ? 'coupé' : 'copié'}` : ''}`;
     const del = $<HTMLButtonElement>('[data-a=del]', B);
     del.textContent = sel && removalKind([...cur, sel]) === 'deleted' ? 'Supprimer définitivement' : 'Supprimer';
     $<HTMLButtonElement>('[data-a=ren]', B).disabled = del.disabled = !sel;
-    $<HTMLButtonElement>('[data-a=up]', B).disabled = cur.length <= 1 && !(fs().kind === 'tauri' && cur.length === 1);
-    w.title((cur.at(-1) ?? here?.label ?? 'Fichiers') + ' – Fichiers');
   };
   w.refresh = () => { r(); };
   const go = (p: Path) => { cur = p; sel = null; r(); };
   side.onclick = e => { const b = (e.target as Element).closest<HTMLElement>('[data-k]'); if (b) go([...places[+b.dataset.k!].path]); };
   crumb.onclick = e => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b) go(cur.slice(0, +b.dataset.i! + 1)); };
-  grid.onclick = e => { const b = (e.target as Element).closest<HTMLElement>('.fi'); sel = b ? b.dataset.n! : null; r(); };
+  // La sélection change sur place : reconstruire la grille casserait le double-clic.
+  grid.onclick = e => {
+    const b = (e.target as Element).closest<HTMLElement>('.fi'); sel = b ? b.dataset.n! : null;
+    grid.querySelectorAll('.fi').forEach(x => x.classList.toggle('on', x === b));
+    status(names.length);
+  };
   grid.ondblclick = e => { const b = (e.target as Element).closest<HTMLElement>('.fi'); if (b) open(b.dataset.n!); };
   const del = () => { if (sel) confirmRemove(w.el, [...cur, sel], () => { sel = null; }); };
   const rename = () => {
