@@ -30,6 +30,8 @@ Volume et Wi-Fi sont réels dans l'appli : le curseur de volume et le bouton mue
 
 **Programmes .exe** : dans Lumen OS installé sur Linux (Intel/AMD), un double-clic sur un `.exe` ou un `.msi` dans Fichiers l'installe ou le lance grâce à la couche de compatibilité Wine, installée par le script ; les programmes installés apparaissent dans le menu Démarrer. La plupart des logiciels courants marchent, pas tous. Sur Windows, ils se lancent directement. Sur le site, ils ne peuvent pas s'exécuter.
 
+**Boutique et mises à jour** : dans Lumen OS installé sur Linux, la Boutique installe en un clic les applis de Flathub (Flatpak, pour l'utilisateur, sans mot de passe), et Paramètres → Mises à jour installe les mises à jour du système et la dernière version de Lumen OS (empreinte SHA-256 vérifiée). Sur le site, la Boutique est une démo.
+
 **Installer Lumen OS comme système** (machine virtuelle ou PC, démarrage direct sur le bureau Lumen OS) : voir [docs/installer-lumen-os.md](docs/installer-lumen-os.md). Le plus simple : démarrer sur l'image **`lumen-os_amd64.iso`** des [versions publiées](https://github.com/Aurel943/osLumen/releases/latest), essayer Lumen OS puis double-cliquer sur « Installer Lumen OS » (installateur graphique en français). L'ISO est fabriquée par `iso/build.sh` (live-build). Autre possibilité, sur une Debian ou une Ubuntu sans bureau :
 
 ```bash

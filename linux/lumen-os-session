@@ -16,6 +16,9 @@ command -v spice-vdagent >/dev/null 2>&1 && spice-vdagent >/dev/null 2>&1
 # Dossiers personnels dans la langue du système (Téléchargements, Images…).
 command -v xdg-user-dirs-update >/dev/null 2>&1 && xdg-user-dirs-update
 
+# Fenêtre de mot de passe pour les actions d'administration (mises à jour du système…).
+if command -v lxpolkit >/dev/null 2>&1; then lxpolkit >/dev/null 2>&1 & fi
+
 if command -v openbox >/dev/null 2>&1; then
   openbox --config-file /usr/share/lumen-os/openbox-rc.xml &
   sleep 0.5

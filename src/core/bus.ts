@@ -12,6 +12,8 @@ export interface Events {
   'wm:opening': [];
   /** Une notification vient d'être ajoutée. */
   'notif': [];
+  /** L'état des mises à jour a changé (recherche, installation). */
+  'updates': [];
 }
 type Any = (...a: never[]) => void;
 const L = new Map<keyof Events, Any[]>();

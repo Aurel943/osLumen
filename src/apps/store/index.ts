@@ -1,0 +1,132 @@
+import './store.css';
+import { esc } from '../../core/dom';
+import { inTauri } from '../../core/env';
+import type { Win } from '../../wm/wm';
+import { ask } from '../../wm/dialog';
+import { toast } from '../../shell/toast';
+import { letterIco, forgetInstalled } from '../../system/launcher';
+import { DOWNLOAD_URL } from '../../system/download';
+import { errText, storeInstall, storeInstalled, storeLaunch, storeRemove, storeSearch, storeStatus, type StoreApp, type StoreStatus } from '../../system/controls';
+import { CATS, PICKS, iconURL } from './catalog';
+
+type Tab = 'home' | 'installed';
+
+/** Boutique : applis Linux de Flathub, installées en un clic pour l'utilisateur (sans mot de passe). */
+export function initStore(w: Win): void {
+  const app = inTauri();
+  let tab: Tab = 'home', cat = '', query = '', results: StoreApp[] | null = null, searching = false;
+  let status: StoreStatus | null = null, installed = new Map<string, string>();
+  const busy = new Map<string, 'install' | 'remove'>();
+  const real = () => !!status?.available;
+
+  const picks = (): StoreApp[] => PICKS.filter(p => !cat || p.cat === cat).map(p => ({ id: p.id, name: p.name, summary: p.summary, icon: iconURL(p.id) }));
+  const card = (a: StoreApp) => {
+    const b = busy.get(a.id), has = installed.has(a.id);
+    const btn = b ? `<button class="pri" disabled>${b === 'install' ? 'Installation…' : 'Retrait…'}</button>`
+      : has ? `<button class="pri" data-open="${esc(a.id)}">Ouvrir</button><button data-rm="${esc(a.id)}" aria-label="Désinstaller ${esc(a.name)}">Désinstaller</button>`
+        : `<button class="pri" data-get="${esc(a.id)}" data-n="${esc(a.name)}">Installer</button>`;
+    return `<div class="sapp"><span class="sico" data-letter="${esc(a.name)}">${a.icon ? `<img src="${esc(a.icon)}" alt="" loading="lazy">` : letterIco(a.name, 48)}</span>
+<div class="sinfo"><b>${esc(a.name)}</b><small>${esc(a.summary)}</small></div><div class="sbtn">${btn}</div></div>`;
+  };
+
+  const list = (): string => {
+    if (tab === 'installed') {
+      if (!real()) return '<p class="mut">Les applis installées depuis la Boutique apparaissent ici.</p>';
+      const v = [...installed].map(([id, name]) => PICKS.find(p => p.id === id) ? { ...PICKS.find(p => p.id === id)!, icon: iconURL(id) } : { id, name, summary: '', icon: iconURL(id) });
+      return v.length ? v.map(card).join('') : '<p class="mut">Aucune appli installée depuis la Boutique pour l’instant.</p>';
+    }
+    if (query) {
+      if (searching) return '<p class="mut">Recherche…</p>';
+      const v = results ?? [];
+      return v.length ? v.map(card).join('') : `<p class="mut">Aucune appli trouvée pour « ${esc(query)} ».</p>`;
+    }
+    return picks().map(card).join('');
+  };
+
+  const notice = () => {
+    if (!app) return `<p class="note">Démo : dans <a href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Lumen OS installé</a>, la Boutique installe vraiment ces applis et des milliers d’autres.</p>`;
+    if (status && !status.available) return `<p class="note">${esc(status.reason ?? '')}</p>`;
+    return '';
+  };
+
+  const r = () => {
+    const y = w.body.querySelector('.sgrid')?.scrollTop ?? 0;
+    const focused = document.activeElement?.matches('.shop input') ?? false;
+    w.body.innerHTML = `<div class="shop">
+<header><div><h2>Boutique</h2><small class="mut">Applis Linux de Flathub, installées pour vous seul, sans mot de passe</small></div>
+<input type="search" placeholder="Rechercher une appli" value="${esc(query)}" aria-label="Rechercher une appli" data-q></header>
+<nav><div class="seg"><button data-tab="home" class="${tab === 'home' ? 'on' : ''}">À découvrir</button><button data-tab="installed" class="${tab === 'installed' ? 'on' : ''}">Installées${installed.size ? ` (${installed.size})` : ''}</button></div>
+${tab === 'home' && !query ? `<div class="cats"><button data-cat="" class="${cat ? '' : 'on'}">Tout</button>${CATS.map(c => `<button data-cat="${c}" class="${cat === c ? 'on' : ''}">${c}</button>`).join('')}</div>` : ''}</nav>
+${notice()}<div class="sgrid">${list()}</div></div>`;
+    w.body.querySelector('.sgrid')!.scrollTop = y;
+    if (focused) { const i = w.body.querySelector<HTMLInputElement>('[data-q]')!; i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  };
+  w.refresh = r;
+
+  const loadInstalled = async () => {
+    if (!real()) return;
+    const v = await storeInstalled().catch(() => [] as StoreApp[]);
+    installed = new Map(v.map(a => [a.id, a.name]));
+    if (w.el.isConnected) r();
+  };
+
+  let timer = 0, seq = 0;
+  const search = () => {
+    clearTimeout(timer);
+    if (!query) { results = null; r(); return; }
+    timer = window.setTimeout(async () => {
+      const q = query, n = ++seq;
+      if (!real()) { // Démo : recherche dans la sélection.
+        const k = q.toLowerCase();
+        results = PICKS.filter(p => (p.name + ' ' + p.summary + ' ' + p.cat).toLowerCase().includes(k)).map(p => ({ ...p, icon: iconURL(p.id) }));
+        r(); return;
+      }
+      searching = true; r();
+      const v = await storeSearch(q).catch(e => { toast('Recherche impossible', errText(e), 'error'); return [] as StoreApp[]; });
+      if (n !== seq) return;
+      searching = false; results = v; if (w.el.isConnected) r();
+    }, 300);
+  };
+
+  w.body.addEventListener('input', e => {
+    const t = e.target as HTMLInputElement; if (!('q' in t.dataset)) return;
+    query = t.value.trim(); if (query) tab = 'home'; search();
+  });
+  // Icône introuvable sur Flathub : initiale du nom à la place.
+  w.body.addEventListener('error', e => {
+    const img = e.target as HTMLElement; if (img.tagName !== 'IMG') return;
+    const s = img.closest<HTMLElement>('[data-letter]'); if (s) s.innerHTML = letterIco(s.dataset.letter!, 48);
+  }, true);
+
+  w.body.onclick = e => {
+    const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
+    const d = t.dataset;
+    if (d.tab) { tab = d.tab as Tab; if (tab === 'installed') { query = ''; results = null; } r(); return; }
+    if (d.cat !== undefined) { cat = d.cat; r(); return; }
+    if (d.get) {
+      const id = d.get, name = d.n ?? id;
+      if (!real()) { toast(`« ${name} »`, app ? (status?.reason ?? '') : 'Dans Lumen OS installé, ce bouton installe vraiment l’appli.'); return; }
+      busy.set(id, 'install'); r();
+      toast(`Installation de « ${name} »`, 'Cela peut prendre quelques minutes. Vous pouvez continuer à utiliser Lumen OS.', null);
+      storeInstall(id).then(() => {
+        installed.set(id, name); forgetInstalled();
+        toast(`« ${name} » est installée`, 'Elle est aussi dans le menu Démarrer.', 'notif', () => storeLaunch(id).catch(err => toast('Ouverture impossible', errText(err), 'error')));
+      }, err => toast(`« ${name} » n’a pas pu être installée`, errText(err), 'error'))
+        .finally(() => { busy.delete(id); if (w.el.isConnected) r(); });
+      return;
+    }
+    if (d.open) { storeLaunch(d.open).catch(err => toast('Ouverture impossible', errText(err), 'error')); return; }
+    if (d.rm) {
+      const id = d.rm, name = installed.get(id) ?? id;
+      ask(w.el, `Désinstaller « ${name} » ? Ses réglages sont conservés.`, null, () => {
+        busy.set(id, 'remove'); r();
+        storeRemove(id).then(() => { installed.delete(id); forgetInstalled(); toast(`« ${name} » est désinstallée`); },
+          err => toast('Désinstallation impossible', errText(err), 'error'))
+          .finally(() => { busy.delete(id); if (w.el.isConnected) r(); });
+      });
+    }
+  };
+
+  r();
+  storeStatus().then(s => { status = s; if (w.el.isConnected) { r(); loadInstalled(); } });
+}

@@ -29,7 +29,7 @@ pub fn kind_of(name: &str) -> Option<Kind> {
 }
 
 /// Programme trouvé dans le PATH.
-fn which(prog: &str) -> Option<PathBuf> {
+pub(crate) fn which(prog: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path).map(|d| d.join(prog)).find(|p| p.is_file())
 }
@@ -62,7 +62,7 @@ pub fn support_for(home: &Path) -> ExeSupport {
 }
 
 /// Lance la commande sans attendre, sans fenêtre de console, et récupère le processus quand il se termine.
-fn spawn(mut c: Command) -> Result<(), String> {
+pub(crate) fn spawn(mut c: Command) -> Result<(), String> {
     c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     {

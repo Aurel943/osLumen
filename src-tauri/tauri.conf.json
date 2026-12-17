@@ -22,7 +22,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://dl.flathub.org"
     }
   },
   "bundle": {
@@ -42,12 +42,17 @@
         "recommends": [
           "openbox",
           "xdg-utils",
-          "x11-xserver-utils"
+          "x11-xserver-utils",
+          "flatpak",
+          "lxpolkit",
+          "curl"
         ],
         "files": {
           "/usr/bin/lumen-os-session": "../linux/lumen-os-session",
           "/usr/share/xsessions/lumen-os.desktop": "../linux/lumen-os.desktop",
-          "/usr/share/lumen-os/openbox-rc.xml": "../linux/openbox-rc.xml"
+          "/usr/share/lumen-os/openbox-rc.xml": "../linux/openbox-rc.xml",
+          "/usr/libexec/lumen-os/lumen-maj": "../linux/lumen-maj",
+          "/usr/share/polkit-1/actions/org.lumenos.maj.policy": "../linux/org.lumenos.maj.policy"
         }
       }
     }

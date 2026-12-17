@@ -8,7 +8,7 @@ use tauri::Manager;
 
 /// Lance un programme du système, sorties en anglais (les analyses en dépendent), sans fenêtre console sous Windows.
 /// Arrêté au bout de `secs` secondes : certains outils attendent indéfiniment un service absent (bluetoothctl sans bluetoothd).
-fn run_for(prog: &str, args: &[&str], secs: u64) -> Result<Output, String> {
+pub(crate) fn run_for(prog: &str, args: &[&str], secs: u64) -> Result<Output, String> {
     use std::io::Read;
     use std::time::{Duration, Instant};
     let mut c = Command::new(prog);
@@ -40,7 +40,7 @@ fn run_for(prog: &str, args: &[&str], secs: u64) -> Result<Output, String> {
 /// Comme run, mais échoue si le programme renvoie une erreur ; renvoie la sortie standard.
 fn ok(prog: &str, args: &[&str]) -> Result<String, String> { ok_for(prog, args, 5) }
 
-fn ok_for(prog: &str, args: &[&str], secs: u64) -> Result<String, String> {
+pub(crate) fn ok_for(prog: &str, args: &[&str], secs: u64) -> Result<String, String> {
     let o = run_for(prog, args, secs)?;
     if !o.status.success() {
         let err = String::from_utf8_lossy(&o.stderr).trim().to_string();

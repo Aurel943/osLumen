@@ -4,7 +4,7 @@ import { W, getActive, getApps, ico, openApp, minimize, restore, close, winsOf }
 import { menu, type MenuItem } from './contextmenu';
 
 /** Applis toujours présentes dans la barre des tâches. */
-export const PINNED = ['files', 'notes', 'calc', 'paint', 'term', 'settings'];
+export const PINNED = ['files', 'store', 'notes', 'calc', 'paint', 'term', 'settings'];
 
 /** Boutons de la barre : épinglés puis applis ouvertes ; point sous les applis lancées, trait sous l'active. */
 export function renderBar(): void {

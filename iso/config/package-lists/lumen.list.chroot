@@ -75,3 +75,5 @@ firmware-amd-graphics
 firmware-sof-signed
 intel-microcode
 amd64-microcode
+flatpak
+lxpolkit
