@@ -12,14 +12,15 @@ import { changeVolume } from '../../shell/quick';
 import { clearPin, hasPin, pinSupported, setPin } from '../../shell/pin';
 import { inTauri } from '../../core/env';
 import { DOWNLOAD_URL } from '../../system/download';
+import { errText, exeSupport, exeTool, type ExeSupport } from '../../system/controls';
 import { getAutostart, isFullscreen, setAutostart, setFullscreen, setShellMode } from '../../system/window';
 
 /** Paramètres : thème, accent, fond d'écran, luminosité, volume, mode nuit, nom, réinitialisation. */
 export function initSettings(w: Win): void {
   const app = inTauri();
-  let full = false, auto: boolean | null = null, pinEdit = false;
+  let full = false, auto: boolean | null = null, pinEdit = false, exe: ExeSupport | null = null;
   const sync = async () => {
-    [full, auto] = await Promise.all([isFullscreen().catch(() => false), getAutostart()]);
+    [full, auto, exe] = await Promise.all([isFullscreen().catch(() => false), getAutostart(), exeSupport()]);
     if (w.el.isConnected) w.refresh!();
   };
   const tg = (k: string, on: boolean, label: string, sub: string) =>
@@ -36,6 +37,7 @@ export function initSettings(w: Win): void {
   <h3>Système</h3>
   ${tg('full', full, 'Plein écran', 'Aussi avec la touche F11')}
   ${app ? tg('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : tg('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session')) : `<div class="card"><span>Appli de bureau<br><small style="color:var(--mut)">Vos vrais fichiers, un vrai terminal, vos applis installées et les vraies mesures du système (Windows, macOS, Linux)</small></span><a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a></div>`}
+  ${exe && !exe.native ? `<div class="card"><span>Programmes .exe<br><small style="color:var(--mut)">${exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? '')}</small></span>${exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : ''}</div>` : ''}
   <h3>Compte</h3><div class="card"><span>Nom affiché</span><input type="text" value="${esc(S.user)}" data-name maxlength="30" aria-label="Nom affiché"></div>
   <div class="card"><span>Code de verrouillage<br><small style="color:var(--mut)">${hasPin() ? 'Demandé pour déverrouiller l’écran (Ctrl + Alt + L pour verrouiller)' : 'Aucun : un clic suffit pour déverrouiller'}</small></span>${!pinSupported() ? '<small style="color:var(--mut)">Indisponible ici</small>' : pinEdit
     ? `<form class="pinf" data-pinf><input type="password" name="a" placeholder="Nouveau code" minlength="4" maxlength="64" required aria-label="Nouveau code"><input type="password" name="b" placeholder="Confirmer" required aria-label="Confirmer le code"><button type="button" data-pincancel>Annuler</button><button class="pri">Enregistrer</button></form>`
@@ -49,6 +51,7 @@ export function initSettings(w: Win): void {
     if (d.th) S.theme = d.th as Theme;
     else if (d.ac) S.accent = d.ac;
     else if (d.wl) S.wall = +d.wl;
+    else if (d.exe) { exeTool(d.exe as 'uninstaller' | 'winecfg').catch(err => toast('Ouverture impossible', errText(err), 'error')); return; }
     else if ('pinset' in d) { pinEdit = true; w.refresh!(); setTimeout(() => w.body.querySelector<HTMLInputElement>('[data-pinf] input')?.focus(), 20); return; }
     else if ('pincancel' in d) { pinEdit = false; w.refresh!(); return; }
     else if ('pinoff' in d) { return ask(w.el, 'Retirer le code de verrouillage ?', null, () => { clearPin(); w.refresh!(); toast('Code de verrouillage retiré'); }); }

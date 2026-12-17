@@ -7,6 +7,8 @@ import { inTauri } from '../core/env';
 export interface Volume { level: number; muted: boolean; backend: string }
 export interface Radios { wifi: boolean | null; ssid: string | null; bluetooth: boolean | null; canToggleWifi: boolean; canScan: boolean; backend: string }
 export interface Network { ssid: string; signal: number; secure: boolean; active: boolean }
+/** Programmes .exe / .msi : natifs (Windows) ou via la couche de compatibilité (Linux). */
+export interface ExeSupport { available: boolean; native: boolean; firstRun: boolean; reason: string | null }
 export type PowerAction = 'shutdown' | 'reboot' | 'suspend' | 'logout';
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -34,6 +36,9 @@ export const isSession = async (): Promise<boolean> => (await info())?.isSession
 export const isLive = async (): Promise<boolean> => (await info())?.live ?? false;
 export const installSystem = (): Promise<void> => call('install_system');
 /** Ouvre un fichier (chemin relatif au dossier personnel) avec l'appli par défaut de l'ordinateur. */
+export const exeSupport = (): Promise<ExeSupport | null> => (inTauri() ? orNull(call<ExeSupport>('exe_support')) : Promise.resolve(null));
+export const runExe = (path: string): Promise<void> => call('exe_run', { path });
+export const exeTool = (tool: 'uninstaller' | 'winecfg'): Promise<void> => call('exe_tool', { tool });
 export const openExternal = (path: string): Promise<void> => call('open_path', { path });
 
 /** Message d'erreur lisible, venu de Rust (texte) ou du navigateur (Error). */
