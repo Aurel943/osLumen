@@ -14,6 +14,8 @@ export interface Events {
   'notif': [];
   /** L'état des mises à jour a changé (recherche, installation). */
   'updates': [];
+  /** Les fenêtres des autres applis ont changé (session Lumen OS sur Linux). */
+  'ext:change': [];
 }
 type Any = (...a: never[]) => void;
 const L = new Map<keyof Events, Any[]>();

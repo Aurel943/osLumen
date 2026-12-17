@@ -6,6 +6,8 @@
   <placement><policy>Smart</policy><center>yes</center></placement>
   <theme><name>Clearlooks</name><titleLayout>NLIMC</titleLayout></theme>
   <desktops><number>1</number></desktops>
+  <!-- Les fenêtres agrandies laissent visible la barre des tâches de Lumen OS (48 pixels en bas). -->
+  <margins><top>0</top><bottom>48</bottom><left>0</left><right>0</right></margins>
   <keyboard>
     <keybind key="A-Tab"><action name="NextWindow"/></keybind>
     <keybind key="A-F4"><action name="Close"/></keybind>
