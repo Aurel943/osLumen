@@ -5,8 +5,7 @@ import { getApps, ico, openApp } from '../wm/wm';
 import { openFile } from '../apps/openFile';
 import { fileIco } from '../apps/fileIcon';
 import { closePanels } from './panelBase';
-import { menu } from './contextmenu';
-import { lock, sleep, reboot } from './session';
+import { powerMenu } from './session';
 import { installedApps, launchInstalled, letterIco } from '../system/launcher';
 import { toast } from './toast';
 import { inTauri } from '../core/env';
@@ -71,6 +70,6 @@ export function initStartMenu(): void {
   $('#usr').onclick = () => openApp('settings');
   $('#pw').onclick = e => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    menu(r.left - 150, r.top - 140, [['Verrouiller', lock], ['Mettre en veille', sleep], ['Redémarrer', reboot]]);
+    powerMenu(r.left - 150, r.top - 6);
   };
 }

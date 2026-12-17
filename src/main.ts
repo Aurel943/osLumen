@@ -24,7 +24,7 @@ import { initClock, clockTick } from './shell/clock';
 import { initTray } from './shell/tray';
 import { initShortcuts } from './shell/shortcuts';
 import { initSysLive } from './system/live';
-import { setShellMode } from './system/window';
+import { focusOnClick, setShellMode } from './system/window';
 import { inTauri } from './core/env';
 import { S, loadSettings } from './settings/state';
 
@@ -46,6 +46,7 @@ initClock();
 initTray();
 initSysLive();
 initShortcuts();
+focusOnClick();
 if (inTauri() && S.shell) setShellMode(true).catch(() => { /* fenêtre non modifiable */ });
 
 apply(); renderDesk(); renderBar(); clockTick();

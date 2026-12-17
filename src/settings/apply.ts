@@ -12,12 +12,16 @@ export function apply(): void {
   const u = wallURL(S.wall); $('#desk').style.backgroundImage = u; $('#lock').style.backgroundImage = u;
   $('#dim').style.opacity = ((100 - S.bright) / 100 * .75).toFixed(2);
   $('#night').classList.toggle('on', S.night);
-  $('#tVol').style.opacity = S.vol ? '1' : '.4';
-  $('#tVol .w1').style.display = S.vol > 0 ? '' : 'none';
-  $('#tVol .w2').style.display = S.vol > 50 ? '' : 'none';
-  $('#tWifi').classList.toggle('off', !Q.wifi || !navigator.onLine);
+  const silent = Q.mute || !S.vol;
+  $('#tVol').style.opacity = silent ? '.55' : '1';
+  $('#tVol .w1').style.display = !silent ? '' : 'none';
+  $('#tVol .w2').style.display = !silent && S.vol > 50 ? '' : 'none';
+  $('#tVol .x').style.display = silent ? '' : 'none';
+  document.body.classList.toggle('eco', Q.eco);
+  $('#tWifi').classList.toggle('off', !navigator.onLine);
   $('#usrN').textContent = S.user; $('#avL').textContent = (S.user.trim()[0] || 'U').toUpperCase();
   $<HTMLInputElement>('#qb').value = String(S.bright); $<HTMLInputElement>('#qv').value = String(S.vol);
+  $('#trayL').setAttribute('aria-label', `Paramètres rapides · volume ${Q.mute ? 'coupé' : S.vol + ' %'}`);
 }
 
 /** Suit le thème du système et celui imposé par la page hôte (attribut data-theme). */

@@ -1,6 +1,6 @@
 import { store } from '../core/store';
 import { emit } from '../core/bus';
-import { DEF, dir, getNode, txt, uniq, walk, type DirNode, type FNode } from './tree';
+import { DEF, copyName, dir, getNode, txt, uniq, walk, type DirNode, type FNode } from './tree';
 import { FsError, sameOrInside, type Entry, type FileSystem, type Path, type Place } from './types';
 
 const TRASH = 'Corbeille';
@@ -64,6 +64,15 @@ export function createBrowserFS(): FileSystem {
       if (!d.c[old]) throw new FsError('not-found', old);
       if (d.c[name]) throw new FsError('exists', name);
       d.c[name] = d.c[old]; delete d.c[old]; commit();
+    },
+    async copy(p, to) {
+      const [d, name] = parentOf(p), dest = getDir(to);
+      const n = d.c[name];
+      if (!n) throw new FsError('not-found', name);
+      if (n.t === 'dir' && sameOrInside(to, p)) throw new FsError('denied', name);
+      const nn = copyName(Object.keys(dest.c), name);
+      dest.c[nn] = structuredClone(n); commit();
+      return nn;
     },
     async move(p, to) {
       const [d, name] = parentOf(p), dest = getDir(to);

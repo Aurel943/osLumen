@@ -18,8 +18,9 @@ export function renderTray(): void {
   $('#tBatF').setAttribute('width', String(b ? Math.max(1, 11 * b.level / 100) : 11));
   $('#tBatF').style.opacity = b && b.charging ? '.35' : '';
   $('#tBatC').hidden = !(b && b.charging);
-  $('#tWifi').classList.toggle('off', !Q.wifi || !i.online);
-  const net = !i.online ? 'Hors ligne' : Q.wifi ? 'Connecté' + (i.link ? ` (${i.link})` : '') : 'Wi-Fi désactivé';
+  // L'icône suit l'accès au réseau (Wi-Fi ou câble) : barrée seulement hors ligne.
+  $('#tWifi').classList.toggle('off', !i.online);
+  const net = !i.online ? 'Hors ligne' : 'Connecté' + (i.link ? ` (${i.link})` : '');
   $('#trayL').title = `${net} · ${battText()}`;
   const bt = $('#batt'); if (bt) bt.textContent = battText();
 }

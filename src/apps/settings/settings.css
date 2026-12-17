@@ -18,3 +18,9 @@
 .set input[type=text]{font-size:16px;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win)}
 .danger{padding:7px 14px;border-radius:6px;background:#d93f3f;color:#fff;font-weight:600}
 .set .dl{background:var(--ac);color:#fff;border-radius:6px;padding:7px 14px;text-decoration:none;font-weight:500}
+.set .btns{display:flex;gap:8px}
+.set .btns button,.set .pinf button{padding:6px 14px;border-radius:6px;border:1px solid var(--line);background:var(--win)}
+.set .btns button:hover,.set .pinf button:hover{background:var(--hov)}
+.set .pinf{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;flex:1 1 260px}
+.set .pinf input{flex:1 1 120px;min-width:0;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font-size:14px}
+.set .pinf .pri{background:var(--ac);color:#fff;border-color:transparent}

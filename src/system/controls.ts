@@ -1,0 +1,35 @@
+/**
+ * Pilotage du vrai système (appli de bureau) : volume, Wi-Fi, Bluetooth, alimentation, ouverture de fichiers.
+ * Dans un navigateur, chaque fonction renvoie null ou rejette : le navigateur n'a pas accès à ces réglages.
+ */
+import { inTauri } from '../core/env';
+
+export interface Volume { level: number; muted: boolean; backend: string }
+export interface Radios { wifi: boolean | null; ssid: string | null; bluetooth: boolean | null; canToggleWifi: boolean; canScan: boolean; backend: string }
+export interface Network { ssid: string; signal: number; secure: boolean; active: boolean }
+export type PowerAction = 'shutdown' | 'reboot' | 'suspend' | 'logout';
+
+async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (!inTauri()) throw new Error('Disponible seulement dans l’appli de bureau');
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(cmd, args);
+}
+const orNull = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
+
+export const getVolume = (): Promise<Volume | null> => (inTauri() ? orNull(call<Volume>('volume_get')) : Promise.resolve(null));
+export const setVolume = (level?: number, muted?: boolean): Promise<Volume> => call('volume_set', { level: level === undefined ? null : Math.round(level), muted: muted ?? null });
+
+export const getRadios = (): Promise<Radios | null> => (inTauri() ? orNull(call<Radios>('radios')) : Promise.resolve(null));
+export const setWifi = (on: boolean): Promise<Radios> => call('wifi_set', { on });
+export const scanWifi = (): Promise<Network[]> => call('wifi_scan');
+export const connectWifi = (ssid: string, password?: string): Promise<Radios> => call('wifi_connect', { ssid, password: password || null });
+export const disconnectWifi = (): Promise<Radios> => call('wifi_disconnect');
+export const setBluetooth = (on: boolean): Promise<Radios> => call('bluetooth_set', { on });
+
+export const power = (action: PowerAction): Promise<void> => call('power', { action });
+export const isSession = async (): Promise<boolean> => (inTauri() ? (await orNull(call<{ isSession: boolean }>('session_info')))?.isSession ?? false : false);
+/** Ouvre un fichier (chemin relatif au dossier personnel) avec l'appli par défaut de l'ordinateur. */
+export const openExternal = (path: string): Promise<void> => call('open_path', { path });
+
+/** Message d'erreur lisible, venu de Rust (texte) ou du navigateur (Error). */
+export const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));

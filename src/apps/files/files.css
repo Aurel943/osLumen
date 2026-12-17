@@ -17,3 +17,5 @@
 .fi.on{background:color-mix(in srgb,var(--ac) 20%,transparent)}
 .empty{grid-column:1/-1;color:var(--mut);text-align:center;margin-top:40px}
 @media(max-width:620px){.fside{display:none}}
+.fi.cut{opacity:.5}
+.fi.drop,.fside .drop,.crumb .drop{outline:2px solid var(--ac);outline-offset:-2px;background:var(--hov)}

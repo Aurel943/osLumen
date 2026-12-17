@@ -41,3 +41,11 @@ export async function onSummon(f: () => void): Promise<void> {
   const { listen } = await import('@tauri-apps/api/event');
   await listen('lumen:summon', f);
 }
+
+/** Session Lumen OS : un clic sur le bureau reprend le focus clavier à une autre appli ouverte. */
+export function focusOnClick(): void {
+  if (!inTauri()) return;
+  document.addEventListener('pointerdown', () => {
+    if (!document.hasFocus()) win().then(w => w.setFocus()).catch(() => {});
+  }, true);
+}
