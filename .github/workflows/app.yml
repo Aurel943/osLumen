@@ -235,7 +235,7 @@ jobs:
           | Machine virtuelle ou PC | `lumen-os_amd64.iso` : Lumen OS complet. Démarrez dessus pour l'essayer, puis « Installer Lumen OS » (processeur Intel ou AMD) |
           | Debian ou Ubuntu déjà installée | `install.sh` : transforme une Debian ou Ubuntu sans bureau en machine Lumen OS (voir le guide `docs/installer-lumen-os.md`) |
 
-          Les installateurs ne sont pas signés : Windows SmartScreen affiche « Informations complémentaires → Exécuter quand même », macOS demande un clic droit → « Ouvrir » la première fois.
+          Les installateurs ne sont pas signés par un éditeur reconnu : Windows SmartScreen affiche « Informations complémentaires → Exécuter quand même ». Sur Mac, la première ouverture est refusée : Réglages Système → Confidentialité et sécurité → « Ouvrir quand même ». Si macOS dit que l’app est « endommagée », dans le Terminal : `xattr -cr "/Applications/Lumen OS.app"`.
           NOTES
           # Relançable : si la version existe déjà (essai précédent interrompu), on remplace ses fichiers.
           if gh release view "build-$N" >/dev/null 2>&1; then

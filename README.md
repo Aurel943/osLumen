@@ -22,7 +22,7 @@ npm run app:dev     # lance l'appli de bureau en développement
 npm run app:build   # fabrique l'installateur
 ```
 
-**Télécharger l'appli** : https://github.com/Aurel943/osLumen/releases/latest (Windows `.msi`/`.exe`, macOS `.dmg`, Linux `.AppImage`/`.deb`). Les installateurs sont refaits et publiés automatiquement à chaque mise à jour de `main`. Ils ne sont pas signés : Windows demande « Informations complémentaires → Exécuter quand même », macOS un clic droit → « Ouvrir » la première fois.
+**Télécharger l'appli** : https://github.com/Aurel943/osLumen/releases/latest (Windows `.msi`/`.exe`, macOS `.dmg`, Linux `.AppImage`/`.deb`). Les installateurs sont refaits et publiés automatiquement à chaque mise à jour de `main`. Ils ne sont pas signés par un éditeur reconnu : Windows demande « Informations complémentaires → Exécuter quand même ». Sur Mac, à la première ouverture : Réglages Système → Confidentialité et sécurité → « Ouvrir quand même » ; si macOS dit que l'app est « endommagée », lancez dans le Terminal `xattr -cr "/Applications/Lumen OS.app"`.
 
 Dans l'appli : vrais fichiers du dossier personnel, vrai shell dans le Terminal, Moniteur système avec les vraies mesures, applis de l'ordinateur dans le menu Démarrer (« Toutes les applis »), réglages enregistrés dans un fichier, mode shell plein écran et lancement avec la session (Paramètres › Système). Ctrl + Alt + Espace ramène Lumen OS depuis n'importe quelle appli.
 
