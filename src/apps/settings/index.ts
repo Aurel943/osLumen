@@ -1,7 +1,7 @@
 import './settings.css';
 import { esc } from '../../core/dom';
 import { store } from '../../core/store';
-import { S, ACC, WALLS, wallURL, saveS, resetSettings, type Theme } from '../../settings/state';
+import { S, ACC, WALLS, wallURL, saveS, resetSettings, loadSettings, type Fx, type Theme } from '../../settings/state';
 import { apply } from '../../settings/apply';
 import { fs } from '../../fs';
 import { resetRecent } from '../../fs/recent';
@@ -19,6 +19,9 @@ import { U, installAll, pending, refreshUpdates } from '../../system/updates';
 import { on } from '../../core/bus';
 import { setBrightness } from '../../system/brightness';
 import { hwChange, hwClick, hwLoad, hwSection } from './hardware';
+import { backupNow, listBackups, restoreSettings } from '../../system/backup';
+import { menu } from '../../shell/contextmenu';
+import { openApp } from '../../wm/wm';
 
 /** Paramètres : thème, accent, fond d'écran, luminosité, volume, mode nuit, nom, réinitialisation. */
 /** Section « Mises à jour » : version installée, nouveautés, bouton d'installation. */
@@ -47,7 +50,7 @@ function updatesCard(app: boolean): string {
 
 export function initSettings(w: Win, arg?: unknown): void {
   const app = inTauri();
-  let full = false, auto: boolean | null = null, pinEdit = false, exe: ExeSupport | null = null;
+  let full = false, auto: boolean | null = null, pinEdit = false, busyBk = false, exe: ExeSupport | null = null;
   const sync = async () => {
     [full, auto, exe] = await Promise.all([isFullscreen().catch(() => false), getAutostart(), exeSupport()]);
     if (w.el.isConnected) w.refresh!();
@@ -65,6 +68,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   <div class="card"><span>Mode nuit<br><small style="color:var(--mut)">Teinte plus chaude, plus douce pour les yeux le soir</small></span><button class="tg ${S.night ? 'on' : ''}" data-tg="night" aria-label="Mode nuit" aria-pressed="${S.night}"></button></div>
   ${hwSection()}
   <h3>Système</h3>
+  <div class="card"><span>Effets visuels<br><small style="color:var(--mut)">Allégés : sans flou ni animation, plus fluide sur un petit PC ou une machine virtuelle</small></span><div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
   ${tg('full', full, 'Plein écran', 'Aussi avec la touche F11')}
   ${app ? tg('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : tg('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session')) : `<div class="card"><span>Appli de bureau<br><small style="color:var(--mut)">Vos vrais fichiers, un vrai terminal, vos applis installées et les vraies mesures du système (Windows, macOS, Linux)</small></span><a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a></div>`}
   ${exe && !exe.native ? `<div class="card"><span>Programmes .exe<br><small style="color:var(--mut)">${exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? '')}</small></span>${exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : ''}</div>` : ''}
@@ -73,14 +77,37 @@ export function initSettings(w: Win, arg?: unknown): void {
   <div class="card"><span>Code de verrouillage<br><small style="color:var(--mut)">${hasPin() ? 'Demandé pour déverrouiller l’écran (Ctrl + Alt + L pour verrouiller)' : 'Aucun : un clic suffit pour déverrouiller'}</small></span>${!pinSupported() ? '<small style="color:var(--mut)">Indisponible ici</small>' : pinEdit
     ? `<form class="pinf" data-pinf><input type="password" name="a" placeholder="Nouveau code" minlength="4" maxlength="64" required aria-label="Nouveau code"><input type="password" name="b" placeholder="Confirmer" required aria-label="Confirmer le code"><button type="button" data-pincancel>Annuler</button><button class="pri">Enregistrer</button></form>`
     : `<span class="btns">${hasPin() ? '<button data-pinoff>Retirer</button>' : ''}<button data-pinset>${hasPin() ? 'Changer' : 'Définir un code'}</button></span>`}</div>
-  <h3>Données</h3><div class="card"><span>${fs().reset ? 'Effacer fichiers, dessins et réglages, et revenir à l’état de départ' : 'Revenir aux réglages de départ (vos fichiers ne sont pas touchés)'}</span><button class="danger" data-reset>Réinitialiser</button></div></div>`;
+  <div class="card"><span>Verrouillage automatique<br><small style="color:var(--mut)">${hasPin() ? 'Après un moment sans toucher au clavier ni à la souris (jamais pendant une vidéo)' : 'Définissez d’abord un code de verrouillage'}</small></span><select data-lockafter aria-label="Verrouillage automatique" ${hasPin() ? '' : 'disabled'}>${[0, 5, 10, 15, 30].map(m => `<option value="${m}" ${S.lockAfter === m ? 'selected' : ''}>${m ? `Après ${m} min` : 'Jamais'}</option>`).join('')}</select></div>
+  <h3>Données</h3><div class="card"><span>Sauvegarde<br><small style="color:var(--mut)">Bureau, Documents, Images, Musique et réglages, dans une archive du dossier « Sauvegardes ». Copiez-la sur une clé USB pour la garder à l’abri.</small></span><span class="btns"><button data-bkr>Restaurer les réglages…</button><button class="pri" data-bk ${busyBk ? 'disabled' : ''}>${busyBk ? 'Sauvegarde…' : 'Sauvegarder'}</button></span></div><div class="card"><span>${fs().reset ? 'Effacer fichiers, dessins et réglages, et revenir à l’état de départ' : 'Revenir aux réglages de départ (vos fichiers ne sont pas touchés)'}</span><button class="danger" data-reset>Réinitialiser</button></div></div>`;
   };
   w.refresh = () => { const y = w.body.scrollTop; r(); w.body.scrollTop = y; };
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     if (hwClick(w, t)) return;
     const d = t.dataset;
-    if (d.th) S.theme = d.th as Theme;
+    if (d.fx) S.fx = d.fx as Fx;
+    else if ('bk' in d) {
+      busyBk = true; w.refresh!();
+      backupNow().then(
+        n => toast('Sauvegarde terminée', `« ${n} », dans le dossier Sauvegardes. Cliquez pour l’afficher.`, 'notif', () => openApp('files', ['Sauvegardes'])),
+        err => toast('Sauvegarde impossible', errText(err), 'error')
+      ).finally(() => { busyBk = false; if (w.el.isConnected) w.refresh!(); });
+      return;
+    }
+    else if ('bkr' in d) {
+      const b = t.getBoundingClientRect();
+      listBackups().then(list => {
+        if (!list.length) { toast('Aucune sauvegarde', 'Cliquez d’abord sur « Sauvegarder ».'); return; }
+        menu(b.left, b.bottom + 4, list.slice(0, 12).map(n => [n.replace(/\.zip$/i, ''), () => ask(w.el, `Remplacer vos réglages par ceux de « ${n.replace(/\.zip$/i, '')} » ? Vos fichiers ne changent pas.`, null, () => {
+          restoreSettings(n).then(() => {
+            loadSettings(); apply(); w.refresh!();
+            toast('Réglages restaurés', 'Pour récupérer des fichiers, ouvrez la sauvegarde dans Fichiers puis « Extraire ici ».');
+          }, err => toast('Restauration impossible', errText(err), 'error'));
+        })]));
+      }, err => toast('Sauvegardes illisibles', errText(err), 'error'));
+      return;
+    }
+    else if (d.th) S.theme = d.th as Theme;
     else if (d.ac) S.accent = d.ac;
     else if (d.wl) S.wall = +d.wl;
     else if ('chk' in d) { refreshUpdates(); return; }
@@ -120,7 +147,11 @@ export function initSettings(w: Win, arg?: unknown): void {
     if (a !== b) { toast('Les deux codes sont différents', '', 'error'); return; }
     await setPin(a); pinEdit = false; w.refresh!(); toast('Code de verrouillage enregistré', 'Il sera demandé au prochain déverrouillage.');
   });
-  w.body.addEventListener('change', e => { hwChange(w, e.target as HTMLElement); });
+  w.body.addEventListener('change', e => {
+    const t = e.target as HTMLSelectElement;
+    if ('lockafter' in t.dataset) { S.lockAfter = +t.value; saveS(); return; }
+    hwChange(w, t);
+  });
   r();
   sync();
   hwLoad(w);

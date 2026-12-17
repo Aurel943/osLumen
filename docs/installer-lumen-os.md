@@ -8,12 +8,14 @@ Deux façons d'installer Lumen OS :
 ## Méthode 1 : l'image ISO
 
 1. Téléchargez **`lumen-os_amd64.iso`** sur <https://github.com/Aurel943/osLumen/releases/latest> (environ 1,6 Go).
-2. Créez une machine virtuelle (VirtualBox : type « Linux », version « Debian (64-bit) ») avec **2 processeurs, 4 Go de mémoire et 25 Go de disque**, et mettez l'ISO dans son lecteur optique. Hyper-V : désactivez le démarrage sécurisé.
+2. Créez une machine virtuelle (VirtualBox : type « Linux », version « Debian (64-bit) ») avec **2 processeurs, 4 Go de mémoire et 25 Go de disque**, et mettez l'ISO dans son lecteur optique. Hyper-V : dans les réglages de sécurité de la VM, choisissez le modèle « Microsoft UEFI Certificate Authority », ou désactivez le démarrage sécurisé.
 3. Démarrez la machine. Le menu « Essayer ou installer Lumen OS » se lance tout seul après 5 secondes, puis le logo Lumen OS s'affiche et le bureau s'ouvre en **mode essai** : rien n'est écrit sur le disque.
 4. Double-cliquez sur **« Installer Lumen OS »** sur le bureau. L'installateur demande, en français : la langue, le fuseau horaire, le clavier, le disque (« Effacer le disque » dans une machine virtuelle), puis votre nom et votre mot de passe. Cochez « Se connecter automatiquement » si vous ne voulez pas taper le mot de passe à chaque démarrage.
 5. Cliquez sur « Installer » (environ 10 minutes), puis sur « Redémarrer maintenant », et retirez l'ISO du lecteur. La machine démarre ensuite directement sur Lumen OS.
 
 **Sur un vrai PC** : copiez l'ISO sur une clé USB (avec balenaEtcher, ou Rufus en mode « image DD »), démarrez le PC sur la clé (touche F12, F11 ou Échap au démarrage selon la marque), essayez Lumen OS, puis installez-le. Attention : « Effacer le disque » supprime tout ce qu'il contient ; pour garder le système déjà présent, choisissez « Installer à côté ».
+
+**Démarrage sécurisé (Secure Boot)** : inutile de le couper dans le BIOS. L'ISO et le système installé démarrent avec un chargeur signé, reconnu par les PC du commerce.
 
 L'ISO contient déjà tout : programmes .exe (voir plus bas), Firefox, pilotes Wi-Fi et graphiques courants, outils pour les machines virtuelles.
 
@@ -104,7 +106,10 @@ Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verroui
 - **Boutique** (icône de sac dans la barre des tâches) : des milliers d'applis Linux de Flathub (LibreOffice, VLC, GIMP, Spotify, Discord, Steam…), installées en un clic pour votre compte, sans mot de passe. Elles apparaissent ensuite dans le menu Démarrer.
 - **Mises à jour** : Paramètres → Mises à jour. Lumen OS vérifie seul quelques minutes après l'ouverture de session, puis toutes les 6 heures. « Tout installer » met à jour le système, les applis de la Boutique et Lumen OS lui-même (le paquet téléchargé est vérifié avant l'installation), avec une seule demande de mot de passe.
 - **Arrêt** : le bouton d'alimentation du menu Démarrer éteint, redémarre ou met en veille la VM. « Fermer la session » quitte Lumen OS : avec l'ouverture automatique, la session se rouvre aussitôt ; avec `LUMEN_AUTOLOGIN=0`, on revient à l'écran de connexion.
-- **Code de verrouillage** : Paramètres → Compte → « Code de verrouillage » ; **Ctrl + Alt + L** verrouille l'écran.
+- **Code de verrouillage** : Paramètres → Compte → « Code de verrouillage » ; **Ctrl + Alt + L** verrouille l'écran. Avec un code, l'écran se verrouille aussi seul après 10 minutes sans activité (réglable ; jamais pendant une vidéo).
+- **Pare-feu** : actif d'office (connexions entrantes refusées). `sudo ufw allow <port>` ouvre un port, par exemple pour un serveur.
+- **Sauvegarde** : Paramètres → Données → « Sauvegarder » range Bureau, Documents, Images, Musique et vos réglages dans une archive du dossier Sauvegardes (jusqu'à 1 Go ; au-delà, copiez vos dossiers sur une clé USB avec Fichiers). « Restaurer les réglages… » les remet ; pour les fichiers, ouvrez l'archive dans Fichiers puis « Extraire ici ».
+- **Fluidité** : sans carte graphique (machine virtuelle), Lumen OS allège seul ses effets (flou, animations). Paramètres → Système → « Effets visuels » pour choisir.
 
 Raccourcis utiles : **Alt + Tab** passe d'une appli à l'autre, **Alt + F4** ferme l'appli active, **Ctrl + Alt + Espace** ramène le bureau Lumen OS devant.
 
@@ -138,5 +143,6 @@ Les programmes .exe demandent un processeur Intel ou AMD : ils ne marchent pas d
 ## Limites
 
 - Comme SteamOS ou ChromeOS, Lumen OS s'appuie sur le noyau Linux et sur Debian, cachés sous son bureau : pilotes, sécurité et applis Linux viennent de là. Les programmes .exe passent par une couche de compatibilité : la plupart marchent, pas tous.
-- L'ISO a été construite et démarrée dans un émulateur ; elle n'a pas encore été essayée sur de vrais PC ni dans chaque logiciel de virtualisation.
+- L'ISO est démarrée automatiquement à chaque version dans une machine virtuelle UEFI avec le démarrage sécurisé actif, jusqu'au bureau ; elle n'a pas encore été essayée sur de vrais PC ni dans chaque logiciel de virtualisation.
+- L'ISO est pour les processeurs Intel et AMD (64 bits). Sur ARM (Mac à puce Apple, Raspberry Pi…), installez une Debian arm64 puis Lumen OS avec le script (méthode 2) ; les programmes .exe n'y marchent pas.
 - Le script a été testé sur Debian dans un conteneur, et la session complète (Openbox, son, réseau simulé) sous un écran virtuel. Il n'a pas encore été essayé dans chacun des logiciels de virtualisation listés ci-dessus : signalez tout problème dans les [issues du dépôt](https://github.com/Aurel943/osLumen/issues).

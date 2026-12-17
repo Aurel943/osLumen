@@ -198,6 +198,11 @@ mod x {
             Ok(super::bgrx_to_rgba(w as u32, h as u32, &img.data))
         }).unwrap_or_else(|| Err("affichage X11 indisponible".into()))
     }
+    /// Temps écoulé depuis la dernière action au clavier ou à la souris, dans n'importe quelle appli.
+    pub fn idle_ms() -> Option<u64> {
+        use x11rb::protocol::screensaver::ConnectionExt as _;
+        with(|x| x.c.screensaver_query_info(x.root).ok()?.reply().ok().map(|r| r.ms_since_user_input as u64)).flatten()
+    }
     pub fn act(id: u32, action: &str) -> Result<(), String> {
         with(|x| match action {
             // Source 2 : demande venue d'une barre des tâches (Openbox l'honore toujours).
@@ -225,6 +230,19 @@ pub async fn screen_capture() -> Result<tauri::ipc::Response, String> {
     { tauri::async_runtime::spawn_blocking(x::capture).await.map_err(|e| e.to_string())?.map(tauri::ipc::Response::new) }
     #[cfg(not(target_os = "linux"))]
     { Err("non pris en charge sur ce système".into()) }
+}
+
+/// Inactivité de l'utilisateur (ms), pour le verrouillage automatique ; 0 si une appli l'empêche (vidéo en cours).
+/// None hors de la session Lumen OS : l'interface mesure alors l'activité elle-même.
+#[tauri::command]
+pub async fn idle_ms() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    {
+        if crate::notif_srv::inhibited() { return Some(0); }
+        tauri::async_runtime::spawn_blocking(x::idle_ms).await.ok().flatten()
+    }
+    #[cfg(not(target_os = "linux"))]
+    { None }
 }
 
 #[tauri::command]

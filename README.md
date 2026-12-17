@@ -34,6 +34,8 @@ Volume et Wi-Fi sont réels dans l'appli : le curseur de volume et le bouton mue
 
 **Applis de base et matériel** : Lecteur (musique et vidéo), Lecteur PDF, Capture d’écran (touche Impr. écran), archives `.zip` dans Fichiers. Dans Lumen OS installé sur Linux, Paramètres règle aussi les écrans (résolution, deuxième écran), le Bluetooth, les imprimantes et la vraie luminosité ; l'écran se verrouille à la mise en veille.
 
+**Sécurité et sauvegarde** : pare-feu actif, démarrage sécurisé (Secure Boot) pris en charge par l'ISO, verrouillage automatique avec un code, sauvegarde des dossiers et des réglages en un clic (Paramètres → Données). L'ISO est démarrée jusqu'au bureau dans une machine virtuelle à chaque version.
+
 **Installer Lumen OS comme système** (machine virtuelle ou PC, démarrage direct sur le bureau Lumen OS) : voir [docs/installer-lumen-os.md](docs/installer-lumen-os.md). Le plus simple : démarrer sur l'image **`lumen-os_amd64.iso`** des [versions publiées](https://github.com/Aurel943/osLumen/releases/latest), essayer Lumen OS puis double-cliquer sur « Installer Lumen OS » (installateur graphique en français). L'ISO est fabriquée par `iso/build.sh` (live-build). Autre possibilité, sur une Debian ou une Ubuntu sans bureau :
 
 ```bash

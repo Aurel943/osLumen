@@ -49,8 +49,8 @@ export async function extractZip(p: Path): Promise<Path> {
   return dest;
 }
 
-/** Compresse un fichier ou un dossier en « nom.zip » dans le même dossier ; renvoie le nom de l'archive. */
-export async function compressZip(p: Path): Promise<string> {
+/** Ajoute fichiers et dossiers à une archive en mémoire, dans les limites de sécurité. */
+function packer() {
   let count = 0, total = 0;
   const add = async (src: Path, into: Zippable, name: string): Promise<void> => {
     if (++count > MAX_FILES) throw new FsError('full', 'trop de fichiers à compresser');
@@ -63,15 +63,38 @@ export async function compressZip(p: Path): Promise<string> {
     } else {
       const b = await fs().readBytes(src);
       total += b.length;
-      if (total > MAX_BYTES) throw new FsError('full', 'trop volumineux pour une archive');
+      if (total > MAX_BYTES) throw new FsError('full', 'trop volumineux pour une archive (plus de 1 Go)');
       // Déjà compressés : stockés tels quels, c'est bien plus rapide.
       into[name] = /\.(zip|png|jpe?g|gif|webp|mp[34]|m4a|ogg|webm|mkv|pdf|gz|7z|rar)$/i.test(name) ? [b, { level: 0 }] : b;
     }
   };
+  return add;
+}
+
+/** Compresse un fichier ou un dossier en « nom.zip » dans le même dossier ; renvoie le nom de l'archive. */
+export async function compressZip(p: Path): Promise<string> {
   const root: Zippable = {};
-  await add(p, root, p.at(-1)!);
+  await packer()(p, root, p.at(-1)!);
   const parent = p.slice(0, -1);
   const zipName = uniqName(await names(parent), p.at(-1)!.replace(/\.[^.]+$/, '') || 'Archive', '.zip');
   await fs().writeBytes([...parent, zipName], zipSync(root));
   return zipName;
+}
+
+/**
+ * Archive plusieurs dossiers (chacun sous le nom donné) et des fichiers en mémoire dans dir/base.zip ;
+ * crée dir au besoin et renvoie le nom de l'archive.
+ */
+export async function zipTo(dir: Path, base: string, items: [Path, string][], extra: Record<string, Uint8Array> = {}): Promise<string> {
+  const root: Zippable = { ...extra }, add = packer();
+  for (const [src, name] of items) await add(src, root, name);
+  if (!(await fs().stat(dir))) await fs().mkdir(dir);
+  const zipName = uniqName(await names(dir), base, '.zip');
+  await fs().writeBytes([...dir, zipName], zipSync(root));
+  return zipName;
+}
+
+/** Lit un seul fichier d'une archive (null s'il n'y est pas). */
+export async function readFromZip(p: Path, name: string): Promise<Uint8Array | null> {
+  return unzipSync(await fs().readBytes(p), { filter: f => f.name === name })[name] ?? null;
 }
