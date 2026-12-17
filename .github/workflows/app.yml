@@ -33,13 +33,14 @@ jobs:
       - run: cargo test
         working-directory: src-tauri
 
-  # Le code propre à Windows et à macOS (son, Wi-Fi) doit compiler avant la fusion.
+  # Le code propre à Windows (son, Wi-Fi) doit compiler avant la fusion.
+  # macOS n'est pas testé ici (machines GitHub souvent indisponibles) : le build de main le compile après la fusion.
   check:
     if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
