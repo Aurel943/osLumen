@@ -85,7 +85,8 @@ pub fn run() {
             store_cmd::store_remove,
             store_cmd::store_launch,
             xwin_cmd::ext_windows,
-            xwin_cmd::ext_window_action
+            xwin_cmd::ext_window_action,
+            xwin_cmd::screen_capture
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer Lumen OS");

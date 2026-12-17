@@ -52,6 +52,12 @@ export interface FileSystem {
   writeText(p: Path, text: string): Promise<void>;
   /** Enregistre une image fournie en data: URL (PNG). */
   writeImage(p: Path, dataURL: string): Promise<void>;
+  /** Contenu brut d'un fichier (archives, PDF…). */
+  readBytes(p: Path): Promise<Uint8Array>;
+  /** Écrit un contenu brut (crée ou remplace le fichier). */
+  writeBytes(p: Path, data: Uint8Array): Promise<void>;
+  /** Adresse lisible par une balise <video> ou <audio> (lecture en continu dans l'appli de bureau). */
+  mediaURL(p: Path): Promise<string>;
   mkdir(p: Path): Promise<void>;
   /** Renomme dans le même dossier ; FsError('exists') si le nom est pris. */
   rename(p: Path, name: string): Promise<void>;
@@ -69,5 +75,29 @@ export interface FileSystem {
 
 const IMG = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
 export const isImageName = (n: string): boolean => IMG.test(n);
+
+/** Type MIME d'après l'extension (images, sons, vidéos, PDF). */
+export const MIME: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml',
+  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', mov: 'video/quicktime', mkv: 'video/x-matroska', avi: 'video/x-msvideo',
+  mp3: 'audio/mpeg', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac',
+  pdf: 'application/pdf', zip: 'application/zip'
+};
+export const mimeOf = (name: string): string => MIME[(name.split('.').pop() || '').toLowerCase()] || 'application/octet-stream';
+const MEDIA = /\.(mp4|m4v|webm|ogv|mov|mkv|avi|mp3|ogg|oga|opus|wav|flac|m4a|aac)$/i;
+export const isMediaName = (n: string): boolean => MEDIA.test(n);
+export const isAudioName = (n: string): boolean => /^audio\//.test(mimeOf(n));
+
+/** Octets ↔ base64 (sans limite de taille de pile). */
+export function bytesToB64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+export function b64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
 
 export const sameOrInside = (p: Path, base: Path): boolean => base.length <= p.length && base.every((s, i) => p[i] === s);
