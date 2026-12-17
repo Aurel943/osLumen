@@ -17,3 +17,8 @@
 #clk{flex-direction:column;align-items:flex-end;justify-content:center;gap:0;font-size:13px;line-height:1.25;text-align:right}
 #trayL .off{opacity:.35}
 @media(max-width:620px){#clk small{display:none}#srch{display:none}#mid{justify-content:flex-start}}
+/* Fenêtres des autres applis (session Lumen OS) : séparées des applis de Lumen par un trait. */
+.tsep{flex:none;width:1px;height:24px;margin:0 4px;background:var(--line)}
+.ico.ext{background:none;box-shadow:none}
+.ico.ext img{width:26px;height:26px;display:block}
+.tbtn.hid .ico{opacity:.75}

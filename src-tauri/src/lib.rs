@@ -3,10 +3,12 @@ mod config_cmd;
 mod ctl_cmd;
 mod exe_cmd;
 mod maj_cmd;
+mod notif_srv;
 mod pty_cmd;
 mod store_cmd;
 mod sysinfo_cmd;
 mod trash_cmd;
+mod xwin_cmd;
 
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -38,6 +40,7 @@ pub fn run() {
         .setup(move |app| {
             // Le raccourci peut être déjà pris par une autre appli : Lumen OS démarre quand même.
             let _ = app.global_shortcut().register(summon);
+            notif_srv::start(app.handle());
             // Lancé avec la session (--shell) : plein écran sans bordure, comme un vrai bureau.
             if std::env::args().any(|a| a == "--shell") {
                 if let Some(w) = app.get_webview_window("main") {
@@ -80,7 +83,9 @@ pub fn run() {
             store_cmd::store_installed,
             store_cmd::store_install,
             store_cmd::store_remove,
-            store_cmd::store_launch
+            store_cmd::store_launch,
+            xwin_cmd::ext_windows,
+            xwin_cmd::ext_window_action
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer Lumen OS");

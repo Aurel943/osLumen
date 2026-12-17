@@ -2,6 +2,9 @@ import { $ } from '../core/dom';
 import { on } from '../core/bus';
 import { W, getActive, getApps, ico, openApp, minimize, restore, close, winsOf } from '../wm/wm';
 import { menu, type MenuItem } from './contextmenu';
+import { esc } from '../core/dom';
+import { EXT, extAction, lastExt } from '../system/extwin';
+import { letterIco } from '../system/launcher';
 
 /** Applis toujours présentes dans la barre des tâches. */
 export const PINNED = ['files', 'store', 'notes', 'calc', 'paint', 'term', 'settings'];
@@ -14,6 +17,17 @@ export function renderBar(): void {
     const mine = ws.filter(w => w.app === a);
     const cls = mine.length ? (active && mine.includes(active) ? 'run act' : 'run') : '';
     return `<button class="tbtn ${cls}" data-app="${a}" title="${APPS[a].n}" aria-label="${APPS[a].n}">${ico(a, 26)}<i></i></button>`;
+  }).join('') + extButtons();
+}
+
+/** Fenêtres des autres applis (session Lumen OS sur Linux), après celles de Lumen. */
+function extButtons(): string {
+  if (!EXT.length) return '';
+  const anyActive = EXT.some(w => w.active);
+  return '<span class="tsep" aria-hidden="true"></span>' + EXT.map(w => {
+    const act = !w.hidden && (w.active || (!anyActive && w.id === lastExt()));
+    const ico = w.icon ? `<span class="ico ext"><img src="${esc(w.icon)}" alt=""></span>` : letterIco(w.class || w.title, 26);
+    return `<button class="tbtn run ${act ? 'act' : ''} ${w.hidden ? 'hid' : ''}" data-ext="${w.id}" title="${esc(w.title)}" aria-label="${esc(w.title)}">${ico}<i></i></button>`;
   }).join('');
 }
 
@@ -21,6 +35,12 @@ export function initTaskbar(): void {
   const apps = $('#apps');
   // Clic : ouvrir, réduire/ramener, ou passer à la fenêtre suivante de l'appli.
   apps.onclick = e => {
+    const x = (e.target as Element).closest<HTMLElement>('[data-ext]');
+    if (x) {
+      const w = EXT.find(v => v.id === +x.dataset.ext!); if (!w) return;
+      extAction(w, !w.hidden && w.id === lastExt() ? 'minimize' : 'activate');
+      return;
+    }
     const b = (e.target as Element).closest<HTMLElement>('[data-app]'); if (!b) return;
     const a = b.dataset.app!, ws = winsOf(a), active = getActive();
     if (!ws.length) { openApp(a); return; }
@@ -28,6 +48,13 @@ export function initTaskbar(): void {
     restore(ws[(ws.indexOf(active!) + 1) % ws.length]);
   };
   apps.oncontextmenu = e => {
+    const x = (e.target as Element).closest<HTMLElement>('[data-ext]');
+    if (x) {
+      e.preventDefault();
+      const w = EXT.find(v => v.id === +x.dataset.ext!); if (!w) return;
+      menu(e.clientX, e.clientY, [[w.hidden ? 'Afficher' : 'Mettre au premier plan', () => extAction(w, 'activate')], ['Réduire', () => extAction(w, 'minimize')], '-', ['Fermer la fenêtre', () => extAction(w, 'close')]]);
+      return;
+    }
     const b = (e.target as Element).closest<HTMLElement>('[data-app]'); if (!b) return;
     e.preventDefault();
     const a = b.dataset.app!, ws = winsOf(a), APPS = getApps();
@@ -41,4 +68,5 @@ export function initTaskbar(): void {
     menu(e.clientX, e.clientY, [['Réduire toutes les fenêtres', () => Object.values(W).forEach(minimize)], ['Paramètres', () => openApp('settings')]]);
   });
   on('wm:change', renderBar);
+  on('ext:change', renderBar);
 }
