@@ -3,6 +3,8 @@ import { W, close, getActive, minimize, openApp, restore, snapHalf, toggleMax } 
 import { togglePanel } from './panels';
 import { lock } from './session';
 import { toggleFullscreen, onSummon } from '../system/window';
+import { screenshot } from '../system/screenshot';
+import { openFile } from '../apps/openFile';
 
 type Action = () => void;
 
@@ -23,6 +25,7 @@ export const SHORTCUTS: [string, string, string, Action][] = [
 
 /** Traite un raccourci ; renvoie vrai s'il a été reconnu. Appelée par la session, écran déverrouillé. */
 export function handleShortcut(e: KeyboardEvent): boolean {
+  if (e.key === 'PrintScreen') { e.preventDefault(); screenshot(openFile); return true; }
   if (e.key === 'F11') { e.preventDefault(); toggleFullscreen().catch(() => { /* refusé par le navigateur */ }); return true; }
   // AltGr (Ctrl + Alt sur les claviers français) sert à taper €, @, # : jamais un raccourci.
   if (!(e.ctrlKey && e.altKey) || e.shiftKey || e.metaKey || e.getModifierState?.('AltGraph')) return false;

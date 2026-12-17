@@ -1,12 +1,11 @@
 import { BaseDirectory, copyFile, exists, mkdir as fsMkdir, readDir, readFile, readTextFile, rename as fsRename, stat as fsStat, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
 import { audioDir, desktopDir, documentDir, downloadDir, homeDir, pictureDir } from '@tauri-apps/api/path';
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { emit } from '../core/bus';
 import { copyName } from './tree';
-import { FsError, isImageName, sameOrInside, type Entry, type FileSystem, type Path, type Place } from './types';
+import { FsError, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place } from './types';
 
 const Home = { baseDir: BaseDirectory.Home };
-const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml' };
 /** Dossiers ignorés par la recherche (lourds ou techniques). */
 const SKIP = new Set(['node_modules', 'Library', 'AppData', 'target']);
 
@@ -88,11 +87,14 @@ export async function createTauriFS(): Promise<FileSystem> {
     readText: p => guard(() => { check(p); return readTextFile(rel(p), Home); }),
     readImage: p => guard(async () => {
       check(p);
-      const ext = (p.at(-1)!.split('.').pop() || '').toLowerCase();
-      return bytesToDataURL(await readFile(rel(p), Home), MIME[ext] || 'application/octet-stream');
+      return bytesToDataURL(await readFile(rel(p), Home), mimeOf(p.at(-1)!));
     }),
     writeText: (p, text) => guard(async () => { check(p); await writeTextFile(rel(p), text, Home); changed(); }),
     writeImage: (p, u) => guard(async () => { check(p); await writeFile(rel(p), dataURLToBytes(u), Home); changed(); }),
+    readBytes: p => guard(() => { check(p); return readFile(rel(p), Home); }),
+    writeBytes: (p, data) => guard(async () => { check(p); await writeFile(rel(p), data, Home); changed(); }),
+    // Lecture en continu par le protocole « asset » (portée : dossier personnel, fichiers cachés exclus).
+    mediaURL: async p => { check(p); return convertFileSrc(`${home.replace(/[\\/]+$/, '')}/${rel(p)}`); },
     mkdir: p => guard(async () => {
       check(p);
       if (await has(p)) throw new FsError('exists', p.at(-1));

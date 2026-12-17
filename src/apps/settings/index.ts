@@ -17,6 +17,8 @@ import { getAutostart, isFullscreen, setAutostart, setFullscreen, setShellMode }
 import { lumenOutdated } from '../../system/controls';
 import { U, installAll, pending, refreshUpdates } from '../../system/updates';
 import { on } from '../../core/bus';
+import { setBrightness } from '../../system/brightness';
+import { hwChange, hwClick, hwLoad, hwSection } from './hardware';
 
 /** Paramètres : thème, accent, fond d'écran, luminosité, volume, mode nuit, nom, réinitialisation. */
 /** Section « Mises à jour » : version installée, nouveautés, bouton d'installation. */
@@ -61,6 +63,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   <div class="card"><span>Luminosité</span><input type="range" min="30" max="100" value="${S.bright}" data-r="bright" aria-label="Luminosité"></div>
   <div class="card"><span>Volume</span><input type="range" min="0" max="100" value="${S.vol}" data-r="vol" aria-label="Volume"></div>
   <div class="card"><span>Mode nuit<br><small style="color:var(--mut)">Teinte plus chaude, plus douce pour les yeux le soir</small></span><button class="tg ${S.night ? 'on' : ''}" data-tg="night" aria-label="Mode nuit" aria-pressed="${S.night}"></button></div>
+  ${hwSection()}
   <h3>Système</h3>
   ${tg('full', full, 'Plein écran', 'Aussi avec la touche F11')}
   ${app ? tg('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : tg('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session')) : `<div class="card"><span>Appli de bureau<br><small style="color:var(--mut)">Vos vrais fichiers, un vrai terminal, vos applis installées et les vraies mesures du système (Windows, macOS, Linux)</small></span><a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a></div>`}
@@ -75,6 +78,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.refresh = () => { const y = w.body.scrollTop; r(); w.body.scrollTop = y; };
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
+    if (hwClick(w, t)) return;
     const d = t.dataset;
     if (d.th) S.theme = d.th as Theme;
     else if (d.ac) S.accent = d.ac;
@@ -104,6 +108,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.oninput = e => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.r === 'vol') { changeVolume(+t.value); saveS(); }
+    else if (t.dataset.r === 'bright') { setBrightness(+t.value); apply(); }
     else if (t.dataset.r) { (S as unknown as Record<string, number>)[t.dataset.r] = +t.value; saveS(); apply(); }
     if ('name' in t.dataset) { S.user = t.value.trim() || 'Utilisateur'; saveS(); apply(); }
   };
@@ -115,8 +120,10 @@ export function initSettings(w: Win, arg?: unknown): void {
     if (a !== b) { toast('Les deux codes sont différents', '', 'error'); return; }
     await setPin(a); pinEdit = false; w.refresh!(); toast('Code de verrouillage enregistré', 'Il sera demandé au prochain déverrouillage.');
   });
+  w.body.addEventListener('change', e => { hwChange(w, e.target as HTMLElement); });
   r();
   sync();
+  hwLoad(w);
   on('updates', () => { if (w.el.isConnected) w.refresh!(); });
   if (app && !U.info && !U.checking) refreshUpdates();
   if (arg === 'maj') setTimeout(() => w.body.querySelector('#maj')?.scrollIntoView({ block: 'center' }), 50);

@@ -6,6 +6,7 @@ import { emit } from '../core/bus';
 import { inTauri } from '../core/env';
 import { toast } from '../shell/toast';
 import { isSession } from './controls';
+import { lock } from '../shell/session';
 
 export interface ExtWin { id: number; title: string; class: string; active: boolean; hidden: boolean; icon: string | null }
 
@@ -41,4 +42,6 @@ export async function initExtWindows(): Promise<void> {
     const n = e.payload;
     toast(n.summary || n.app, n.summary ? n.body : n.body || '');
   });
+  // Mise en veille (capot fermé…) : écran verrouillé au réveil.
+  await listen('lumen:sleep', () => lock());
 }

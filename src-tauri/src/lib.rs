@@ -2,6 +2,7 @@ mod apps_cmd;
 mod config_cmd;
 mod ctl_cmd;
 mod exe_cmd;
+mod hw_cmd;
 mod maj_cmd;
 mod notif_srv;
 mod pty_cmd;
@@ -85,7 +86,17 @@ pub fn run() {
             store_cmd::store_remove,
             store_cmd::store_launch,
             xwin_cmd::ext_windows,
-            xwin_cmd::ext_window_action
+            xwin_cmd::ext_window_action,
+            xwin_cmd::screen_capture,
+            hw_cmd::brightness_get,
+            hw_cmd::brightness_set,
+            hw_cmd::bt_list,
+            hw_cmd::bt_scan,
+            hw_cmd::bt_action,
+            hw_cmd::displays,
+            hw_cmd::display_set,
+            hw_cmd::printers,
+            hw_cmd::printer_setup
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer Lumen OS");

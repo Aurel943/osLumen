@@ -1369,6 +1369,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "http-range"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2149c4b4b83390c71fab669730347d578ec6bdf759f2160c581ad8b8819733b4"
+
+[[package]]
 name = "httparse"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1849,6 +1855,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "lumen-os"
 version = "1.1.0"
 dependencies = [
+ "futures-util",
  "portable-pty",
  "serde",
  "serde_json",
@@ -3289,6 +3296,7 @@ dependencies = [
  "gtk",
  "heck",
  "http",
+ "http-range",
  "jni",
  "libc",
  "log",

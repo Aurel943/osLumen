@@ -1,7 +1,8 @@
 import { store } from '../core/store';
 import { emit } from '../core/bus';
 import { DEF, copyName, dir, getNode, txt, uniq, walk, type DirNode, type FNode } from './tree';
-import { FsError, sameOrInside, type Entry, type FileSystem, type Path, type Place } from './types';
+import { FsError, b64ToBytes, bytesToB64, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place } from './types';
+import { isTextName } from './textNames';
 
 const TRASH = 'Corbeille';
 const entry = (name: string, n: FNode): Entry => ({ name, dir: n.t === 'dir', image: n.t === 'img' });
@@ -53,6 +54,22 @@ export function createBrowserFS(): FileSystem {
       if (ex && ex.t === 'txt') { ex.c = text; commit(); } else put(p, txt(text));
     },
     async writeImage(p, dataURL) { put(p, { t: 'img', c: dataURL }); },
+    async readBytes(p) {
+      const n = get(p); if (!n) throw new FsError('not-found', p.join('/'));
+      if (n.t === 'dir') throw new FsError('not-dir', p.join('/'));
+      if (n.t === 'txt') return new TextEncoder().encode(n.c);
+      return b64ToBytes(n.t === 'img' ? n.c.slice(n.c.indexOf(',') + 1) : n.c);
+    },
+    async writeBytes(p, data) {
+      // Texte et images gardent leur forme lisible par le Bloc-notes et la Visionneuse.
+      const name = p.at(-1)!;
+      if (isImageName(name)) put(p, { t: 'img', c: `data:${mimeOf(name)};base64,${bytesToB64(data)}` });
+      else if (isTextName(name)) put(p, txt(new TextDecoder().decode(data)));
+      else put(p, { t: 'bin', c: bytesToB64(data) });
+    },
+    async mediaURL(p) {
+      return URL.createObjectURL(new Blob([(await this.readBytes(p)) as BlobPart], { type: mimeOf(p.at(-1)!) }));
+    },
     async mkdir(p) {
       const [d, name] = parentOf(p);
       if (d.c[name]) throw new FsError('exists', name);

@@ -1,17 +1,12 @@
-import { fs, type Path } from '../fs';
+import { fs, isMediaName, type Path } from '../fs';
 import { addRecent } from '../fs/recent';
 import { openApp } from '../wm/wm';
 import { toast } from '../shell/toast';
 import { ask } from '../wm/dialog';
 import { errText, exeSupport, openExternal, runExe } from '../system/controls';
 
-/** Extensions ouvertes dans le Bloc-notes ; dans l'appli de bureau, les autres partent vers l'appli par défaut. */
-const TEXT = new Set(['txt', 'md', 'markdown', 'json', 'csv', 'tsv', 'log', 'xml', 'yml', 'yaml', 'ini', 'cfg', 'conf', 'toml', 'env',
-  'html', 'htm', 'css', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'py', 'rs', 'go', 'c', 'h', 'cpp', 'hpp', 'java', 'kt', 'sh', 'bash', 'zsh', 'ps1', 'bat', 'sql', 'svg', 'srt', 'tex']);
-export const isTextName = (n: string): boolean => {
-  const i = n.lastIndexOf('.');
-  return i < 0 || TEXT.has(n.slice(i + 1).toLowerCase());
-};
+export { isTextName } from '../fs/textNames';
+import { isTextName } from '../fs/textNames';
 
 /** Programme à installer ou lancer (.exe, .msi). */
 export const isProgramName = (n: string): boolean => /\.(exe|msi)$/i.test(n);
@@ -38,12 +33,29 @@ export async function openWithSystem(p: Path): Promise<void> {
   catch (e) { toast('Ouverture impossible', errText(e), 'error'); }
 }
 
+/** Extrait une archive .zip après confirmation, puis montre le dossier obtenu. */
+export function unzipAsk(p: Path, host: HTMLElement = document.body): void {
+  ask(host, `Extraire « ${p.at(-1)} » dans un nouveau dossier ?`, null, async () => {
+    toast('Extraction en cours…', p.at(-1), null);
+    try {
+      const { extractZip } = await import('../fs/archive');
+      const d = await extractZip(p);
+      toast('Archive extraite', `Dans le dossier « ${d.at(-1)} ».`);
+      openApp('files', d);
+    } catch (e) { toast('Extraction impossible', errText(e), 'error'); }
+  });
+}
+
 /** Ouvre un chemin : dossier dans Fichiers, image dans la Visionneuse, texte dans le Bloc-notes, le reste avec l'appli de l'ordinateur. */
 export async function openFile(p: Path): Promise<void> {
   const e = await fs().stat(p);
   if (!e) return toast('Fichier introuvable', p.at(-1), 'error');
   if (e.dir) { openApp('files', p); return; }
-  if (isProgramName(p.at(-1)!)) return runProgram(p);
+  const name = p.at(-1)!;
+  if (isProgramName(name)) return runProgram(p);
+  if (/\.zip$/i.test(name)) return unzipAsk(p);
+  if (isMediaName(name)) { addRecent(p); openApp('media', p); return; }
+  if (/\.pdf$/i.test(name)) { addRecent(p); openApp('pdf', p); return; }
   if (!e.image && fs().kind === 'tauri' && !isTextName(p.at(-1)!)) return openWithSystem(p);
   addRecent(p);
   openApp(e.image ? 'viewer' : 'notes', p);

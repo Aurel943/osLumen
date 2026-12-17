@@ -185,6 +185,19 @@ mod x {
     }
 
     pub fn list() -> Vec<ExtWin> { with(|x| x.list()).unwrap_or_default() }
+
+    /// Image de tout l'écran : largeur et hauteur (u32 petit-boutiste) puis les pixels RGBA.
+    pub fn capture() -> Result<Vec<u8>, String> {
+        use x11rb::protocol::xproto::ImageFormat;
+        with(|x| {
+            let s = &x.c.setup().roots[0];
+            let (w, h) = (s.width_in_pixels, s.height_in_pixels);
+            let bpp = x.c.setup().pixmap_formats.iter().find(|f| f.depth == s.root_depth).map(|f| f.bits_per_pixel).unwrap_or(0);
+            if bpp != 32 { return Err(format!("format d'écran non pris en charge ({bpp} bits)")); }
+            let img = x.c.get_image(ImageFormat::Z_PIXMAP, x.root, 0, 0, w, h, !0).map_err(|e| e.to_string())?.reply().map_err(|e| e.to_string())?;
+            Ok(super::bgrx_to_rgba(w as u32, h as u32, &img.data))
+        }).unwrap_or_else(|| Err("affichage X11 indisponible".into()))
+    }
     pub fn act(id: u32, action: &str) -> Result<(), String> {
         with(|x| match action {
             // Source 2 : demande venue d'une barre des tâches (Openbox l'honore toujours).
@@ -194,6 +207,24 @@ mod x {
             _ => Err("action inconnue".into()),
         }).unwrap_or_else(|| Err("affichage X11 indisponible".into()))
     }
+}
+
+/// Pixels BGRX (X11, 32 bits) → en-tête largeur/hauteur + RGBA opaque.
+pub fn bgrx_to_rgba(w: u32, h: u32, data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(8 + data.len());
+    out.extend(w.to_le_bytes());
+    out.extend(h.to_le_bytes());
+    for p in data.chunks_exact(4) { out.extend([p[2], p[1], p[0], 255]); }
+    out
+}
+
+/// Capture d'écran de la session Lumen OS (Linux) ; ailleurs, l'interface passe par le partage d'écran du navigateur.
+#[tauri::command]
+pub async fn screen_capture() -> Result<tauri::ipc::Response, String> {
+    #[cfg(target_os = "linux")]
+    { tauri::async_runtime::spawn_blocking(x::capture).await.map_err(|e| e.to_string())?.map(tauri::ipc::Response::new) }
+    #[cfg(not(target_os = "linux"))]
+    { Err("non pris en charge sur ce système".into()) }
 }
 
 #[tauri::command]
@@ -226,6 +257,11 @@ mod tests {
     }
 
     #[test]
+    fn pixels_rgba() {
+        assert_eq!(bgrx_to_rgba(1, 1, &[10, 20, 30, 0]), vec![1, 0, 0, 0, 1, 0, 0, 0, 30, 20, 10, 255]);
+    }
+
+    #[test]
     fn base64_standard() {
         assert_eq!(base64(b"Lumen"), "THVtZW4=");
         assert_eq!(base64(b"ab"), "YWI=");
@@ -250,6 +286,8 @@ mod tests {
 fn fenetres_reelles() {
     let v = x::list();
     for w in &v { println!("{} {:?} {:?} actif={} réduit={} icône={}", w.id, w.title, w.class, w.active, w.hidden, w.icon.as_ref().map_or(0, |i| i.len())); }
+    let shot = x::capture().unwrap();
+    assert_eq!(shot.len(), 8 + 1280 * 800 * 4);
     if let Some(w) = v.first() {
         x::act(w.id, "minimize").unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));

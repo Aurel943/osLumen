@@ -1,3 +1,4 @@
+import { hwBrightness } from '../system/brightness';
 import { $ } from '../core/dom';
 import { S, Q, wallURL } from './state';
 
@@ -10,7 +11,7 @@ export function apply(): void {
   document.body.dataset.mode = mode;
   document.body.style.setProperty('--ac', S.accent);
   const u = wallURL(S.wall); $('#desk').style.backgroundImage = u; $('#lock').style.backgroundImage = u;
-  $('#dim').style.opacity = ((100 - S.bright) / 100 * .75).toFixed(2);
+  $('#dim').style.opacity = hwBrightness() ? '0' : ((100 - S.bright) / 100 * .75).toFixed(2);
   $('#night').classList.toggle('on', S.night);
   const silent = Q.mute || !S.vol;
   $('#tVol').style.opacity = silent ? '.55' : '1';

@@ -5,7 +5,8 @@ import { fs, freeName, removalKind, sameOrInside, type Entry, type Path, type Pl
 import type { Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
-import { openFile, openWithSystem } from '../openFile';
+import { errText } from '../../system/controls';
+import { openFile, openWithSystem, unzipAsk } from '../openFile';
 import { menu, type MenuItem } from '../../shell/contextmenu';
 import { fileIco } from '../fileIcon';
 import { confirmRemove, fsFail } from '../remove';
@@ -101,6 +102,11 @@ export function initFiles(w: Win, start?: unknown): void {
     else return;
     e.preventDefault();
   };
+  const zip = async (p: Path) => {
+    toast('Compression en cours…', p.at(-1), null);
+    try { const { compressZip } = await import('../../fs/archive'); const n = await compressZip(p); sel = n; r(); toast('Archive créée', n); }
+    catch (err) { toast('Compression impossible', errText(err), 'error'); }
+  };
   // Menu contextuel : sur un élément, ou dans le vide du dossier.
   grid.oncontextmenu = e => {
     e.preventDefault();
@@ -110,6 +116,8 @@ export function initFiles(w: Win, start?: unknown): void {
     const it: MenuItem[] = b
       ? [['Ouvrir', () => open(sel!)],
         ...(fs().kind === 'tauri' && !b.dataset.dir ? [['Ouvrir avec l’appli de l’ordinateur', () => openWithSystem([...d, b.dataset.n!])] as MenuItem] : []),
+        ...(/\.zip$/i.test(b.dataset.n!) ? [['Extraire ici', () => unzipAsk([...d, b.dataset.n!], w.el)] as MenuItem] : []),
+        ['Compresser en .zip', () => zip([...d, b.dataset.n!])],
         '-', ['Couper', () => take(true)], ['Copier', () => take(false)], '-', ['Renommer', rename], [removalKind([...d, b.dataset.n!]) === 'deleted' ? 'Supprimer définitivement' : 'Supprimer', del]]
       : [...(clip ? [[`Coller « ${clip.p.at(-1)} »`, paste] as MenuItem, '-' as const] : []), ['Nouveau dossier', () => ($('[data-a=dir]', B) as HTMLElement).click()], ['Nouveau texte', () => ($('[data-a=txt]', B) as HTMLElement).click()]];
     menu(e.clientX, e.clientY, it);

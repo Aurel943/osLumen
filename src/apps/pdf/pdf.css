@@ -1,0 +1,12 @@
+.pdfv{display:flex;flex-direction:column;height:100%;min-height:0;background:var(--win2)}
+.pdfv .bar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--win)}
+.pdfv .bar .sp{flex:1}
+.pdfv .bar button{min-width:32px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win)}
+.pdfv .bar button:hover{background:var(--hov)}
+.pdfv .pg{font-size:13px;color:var(--mut)}
+.pdfv .pages{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:14px;padding:20px}
+.pdfv canvas{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18);flex:none}
+.pdfv .empty{margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.pdfv .empty svg{width:72px;height:72px;fill:none;stroke:#d93f3f;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.pdfv .pick{background:var(--ac);color:#fff;padding:8px 16px;border-radius:6px;cursor:pointer}
+.pdfv .msg{margin:auto;color:var(--mut)}

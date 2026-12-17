@@ -5,7 +5,9 @@ export type { Path } from './types';
 export interface DirNode { t: 'dir'; c: Record<string, FNode> }
 export interface TxtNode { t: 'txt'; c: string }
 export interface ImgNode { t: 'img'; c: string }
-export type FNode = DirNode | TxtNode | ImgNode;
+/** Autre fichier (archive, PDF, son…) : contenu en base64. */
+export interface BinNode { t: 'bin'; c: string }
+export type FNode = DirNode | TxtNode | ImgNode | BinNode;
 
 export const txt = (c: string): TxtNode => ({ t: 'txt', c });
 export const dir = (c?: Record<string, FNode>): DirNode => ({ t: 'dir', c: c || {} });

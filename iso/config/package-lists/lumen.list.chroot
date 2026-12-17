@@ -75,5 +75,15 @@ firmware-amd-graphics
 firmware-sof-signed
 intel-microcode
 amd64-microcode
+
+# Boutique d'applis, mot de passe des mises à jour
 flatpak
 lxpolkit
+
+# Luminosité, imprimantes, codecs du Lecteur
+brightnessctl
+cups
+system-config-printer
+gstreamer1.0-plugins-good
+gstreamer1.0-plugins-bad
+gstreamer1.0-libav

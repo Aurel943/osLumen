@@ -16,3 +16,13 @@
 /* Panneau rapide ou calendrier ouvert : les notifications s'affichent à côté plutôt que par-dessus. */
 #quick:not([hidden])~#toasts,#cal:not([hidden])~#toasts{right:380px}
 @media (max-width:760px){#quick:not([hidden])~#toasts,#cal:not([hidden])~#toasts{right:12px;bottom:auto;top:12px}}
+/* Capture d'écran : bref éclair blanc. */
+.flash{position:fixed;inset:0;z-index:99999;background:#fff;pointer-events:none;animation:flash .4s ease-out forwards}
+@keyframes flash{from{opacity:.8}to{opacity:0}}
+.shot{display:flex;flex-direction:column;align-items:center;gap:12px;padding:22px;text-align:center}
+.shot>svg{width:56px;height:56px;fill:none;stroke:var(--ac);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.shot p{margin:0;font-size:14px;line-height:1.5}.shot small{color:var(--mut)}
+.shot .row{display:flex;gap:8px}
+.shot button{padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:var(--win2)}
+.shot button:hover{background:var(--hov)}
+.shot .pri{background:var(--ac);color:#fff;border-color:transparent}

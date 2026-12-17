@@ -1,3 +1,4 @@
+import { setBrightness } from '../system/brightness';
 import { $, esc } from '../core/dom';
 import { G } from '../core/glyphs';
 import { inTauri } from '../core/env';
@@ -203,7 +204,7 @@ export function initQuick(): void {
     }
     busy = ''; sync(); renderTray(); loadNets();
   });
-  $<HTMLInputElement>('#qb').oninput = e => { S.bright = +(e.target as HTMLInputElement).value; apply(); saveS(); };
+  $<HTMLInputElement>('#qb').oninput = e => { setBrightness(+(e.target as HTMLInputElement).value); apply(); };
   const qv = $<HTMLInputElement>('#qv');
   qv.oninput = () => { changeVolume(+qv.value); $('#qvN').textContent = S.vol + ' %'; };
   qv.onchange = () => { saveS(); renderQuick(); play('tick'); };
