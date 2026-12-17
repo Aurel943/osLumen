@@ -25,7 +25,17 @@
       "csp": "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: asset: http://asset.localhost https://dl.flathub.org; media-src 'self' blob: asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost",
       "assetProtocol": {
         "enable": true,
-        "scope": { "allow": ["$HOME/**"], "deny": ["$HOME/.*", "$HOME/.*/**", "$HOME/**/.*", "$HOME/**/.*/**"] }
+        "scope": {
+          "allow": [
+            "$HOME/**"
+          ],
+          "deny": [
+            "$HOME/.*",
+            "$HOME/.*/**",
+            "$HOME/**/.*",
+            "$HOME/**/.*/**"
+          ]
+        }
       }
     }
   },
@@ -66,6 +76,17 @@
           "/usr/libexec/lumen-os/lumen-maj": "../linux/lumen-maj",
           "/usr/share/polkit-1/actions/org.lumenos.maj.policy": "../linux/org.lumenos.maj.policy"
         }
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUzRTE0NDU0MEE1NEU2RTgKUldUbzVsUUtWRVRoVTFMTGswSWpXZEtoUmFCUXpoajVTdUZYdmxBRmtpNFNhRjdKSUlaQmRQaWYK",
+      "endpoints": [
+        "https://github.com/Aurel943/osLumen/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

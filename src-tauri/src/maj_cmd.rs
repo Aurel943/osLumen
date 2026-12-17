@@ -1,6 +1,8 @@
 //! Mises à jour : nouvelle version de Lumen OS (versions publiées sur GitHub) et paquets du système (apt).
 //! Sur Linux, l'installation passe par un petit programme lancé avec pkexec : une seule demande de mot de passe,
 //! avec le message en français de /usr/share/polkit-1/actions/org.lumenos.maj.policy.
+//! Sur Windows, macOS et en AppImage, Lumen OS se remplace lui-même (module de mise à jour de Tauri) :
+//! la nouvelle version est téléchargée depuis la dernière version publiée, sa signature vérifiée, puis installée.
 
 use crate::ctl_cmd::{ok_for, run_for};
 use crate::exe_cmd::which;
@@ -60,6 +62,8 @@ pub struct Updates {
     pub page: String,
     /// Lumen OS peut se mettre à jour lui-même (paquet .deb sur Linux) ; sinon, lien de téléchargement.
     pub self_update: bool,
+    /// Nouvelle version installable par le module de mise à jour (Windows, macOS, AppImage).
+    pub app_update: bool,
     /// Paquets du système à mettre à jour (None : pas géré ici, par exemple sur Windows ou macOS).
     pub system: Option<Vec<String>>,
     pub error: Option<String>,
@@ -72,12 +76,38 @@ fn check() -> Updates {
     };
     let system = (cfg!(target_os = "linux") && which("apt").is_some())
         .then(|| run_for("apt", &["list", "--upgradable"], 30).ok().map(|o| parse_apt_upgradable(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default());
-    Updates { build: build_number(), latest, page, self_update: installed_by_deb() && Path::new(HELPER).exists() && which("pkexec").is_some(), system, error }
+    Updates { build: build_number(), latest, page, self_update: installed_by_deb() && Path::new(HELPER).exists() && which("pkexec").is_some(), app_update: false, system, error }
+}
+
+/// Lumen OS peut se remplacer lui-même : installateur Windows, appli macOS ou AppImage (pas le paquet .deb, mis à jour par apt).
+fn app_updatable() -> bool {
+    cfg!(any(target_os = "windows", target_os = "macos"))
+        || (cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some() && !installed_by_deb())
 }
 
 #[tauri::command]
-pub async fn updates_check() -> Result<Updates, String> {
-    tauri::async_runtime::spawn_blocking(check).await.map_err(|e| e.to_string())
+pub async fn updates_check(app: tauri::AppHandle) -> Result<Updates, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let mut u = tauri::async_runtime::spawn_blocking(check).await.map_err(|e| e.to_string())?;
+    if !u.self_update && app_updatable() {
+        if let Ok(Some(_)) = async { app.updater()?.check().await }.await {
+            u.app_update = true;
+            u.self_update = true;
+        }
+    }
+    Ok(u)
+}
+
+/// Télécharge, vérifie (signature) et installe la nouvelle version, puis relance Lumen OS.
+/// Sous Windows, l'installateur ferme Lumen OS et le rouvre lui-même.
+async fn app_update(app: &tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let up = app.updater().map_err(|e| e.to_string())?.check().await
+        .map_err(|_| "pas de connexion Internet, ou le serveur des versions ne répond pas".to_string())?
+        .ok_or("Lumen OS est déjà à jour")?;
+    up.download_and_install(|_, _| {}, || {}).await
+        .map_err(|e| format!("installation de la nouvelle version impossible ({e})"))?;
+    app.restart()
 }
 
 /// Empreinte SHA-256 d'un fichier (sha256sum sur Linux).
@@ -108,6 +138,7 @@ fn download_lumen(dir: &Path) -> Result<PathBuf, String> {
 #[tauri::command]
 pub async fn updates_install(app: tauri::AppHandle, lumen: bool) -> Result<(), String> {
     use tauri::Manager;
+    if lumen && app_updatable() && !Path::new(HELPER).exists() { return app_update(&app).await; }
     if !cfg!(target_os = "linux") || !Path::new(HELPER).exists() { return Err("les mises à jour se font dans les réglages de l’ordinateur".into()); }
     let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {

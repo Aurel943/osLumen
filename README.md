@@ -30,7 +30,7 @@ Volume et Wi-Fi sont réels dans l'appli : le curseur de volume et le bouton mue
 
 **Programmes .exe** : dans Lumen OS installé sur Linux (Intel/AMD), un double-clic sur un `.exe` ou un `.msi` dans Fichiers l'installe ou le lance grâce à la couche de compatibilité Wine, installée par le script ; les programmes installés apparaissent dans le menu Démarrer. La plupart des logiciels courants marchent, pas tous. Sur Windows, ils se lancent directement. Sur le site, ils ne peuvent pas s'exécuter.
 
-**Boutique et mises à jour** : dans Lumen OS installé sur Linux, la Boutique installe en un clic les applis de Flathub (Flatpak, pour l'utilisateur, sans mot de passe), et Paramètres → Mises à jour installe les mises à jour du système et la dernière version de Lumen OS (empreinte SHA-256 vérifiée). Sur le site, la Boutique est une démo.
+**Boutique et mises à jour** : dans Lumen OS installé sur Linux, la Boutique installe en un clic les applis de Flathub (Flatpak, pour l'utilisateur, sans mot de passe), et Paramètres → Mises à jour installe les mises à jour du système et la dernière version de Lumen OS (empreinte SHA-256 vérifiée). Les applis Windows, macOS et AppImage se mettent aussi à jour seules : Paramètres → Mises à jour → « Installer et redémarrer » (version signée, vérifiée avant l'installation). Sur le site, la Boutique est une démo.
 
 **Applis de base et matériel** : Lecteur (musique et vidéo), Lecteur PDF, Capture d’écran (touche Impr. écran), archives `.zip` dans Fichiers. Dans Lumen OS installé sur Linux, Paramètres règle aussi les écrans (résolution, deuxième écran), le Bluetooth, les imprimantes et la vraie luminosité ; l'écran se verrouille à la mise en veille.
 

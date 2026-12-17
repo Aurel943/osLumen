@@ -21,7 +21,9 @@ export async function installAll(): Promise<void> {
   if (!u || U.installing) return;
   const lumen = lumenOutdated(u) && u.selfUpdate;
   U.installing = true; emit('updates');
-  toast('Installation des mises à jour', 'Saisissez votre mot de passe si demandé, puis laissez l’ordinateur allumé.', null);
+  toast('Installation des mises à jour', u.appUpdate
+    ? 'Téléchargement de la nouvelle version de Lumen OS. Il redémarrera tout seul dans un instant.'
+    : 'Saisissez votre mot de passe si demandé, puis laissez l’ordinateur allumé.', null);
   try {
     await installUpdates(lumen);
     toast('Mises à jour installées', lumen ? 'La nouvelle version de Lumen OS s’ouvrira à la prochaine ouverture de session.' : 'L’ordinateur est à jour.');
