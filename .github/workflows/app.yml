@@ -122,8 +122,9 @@ jobs:
           if-no-files-found: error
 
   # Image ISO de Lumen OS (mode essai + installateur), à partir du paquet .deb amd64.
+  # ISO et publication : à chaque push sur main, ou à la demande (Actions → Appli de bureau → Run workflow).
   iso:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -185,7 +186,7 @@ jobs:
   # Publie les installateurs dans une version GitHub : la page « releases/latest » pointe toujours sur la dernière.
   release:
     # L'ISO est ajoutée si elle a été construite et a démarré jusqu'au bureau ; sinon la version sort sans elle.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !cancelled() && needs.build.result == 'success'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !cancelled() && needs.build.result == 'success'
     needs: [build, iso, iso-test]
     runs-on: ubuntu-latest
     permissions:
