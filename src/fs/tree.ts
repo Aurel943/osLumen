@@ -37,6 +37,13 @@ export function uniqName(names: Iterable<string>, base: string, ext: string): st
   while (taken.has(n)) n = `${base} (${i++})${ext}`;
   return n;
 }
+/** Nom d'une copie dans un dossier : le nom d'origine s'il est libre, sinon « nom - Copie.ext », « nom - Copie (2).ext »… */
+export function copyName(names: Iterable<string>, name: string): string {
+  const taken = new Set(names);
+  if (!taken.has(name)) return name;
+  const m = /^(.+?)(\.[^.]+)?$/.exec(name)!;
+  return uniqName(taken, `${m[1]} - Copie`, m[2] ?? '');
+}
 export const uniq = (d: DirNode, base: string, ext: string): string => uniqName(Object.keys(d.c), base, ext);
 
 /** Nettoie un nom saisi : pas de séparateur de chemin, espaces rognés, 80 caractères au plus. */

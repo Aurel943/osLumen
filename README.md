@@ -26,6 +26,14 @@ npm run app:build   # fabrique l'installateur
 
 Dans l'appli : vrais fichiers du dossier personnel, vrai shell dans le Terminal, Moniteur système avec les vraies mesures, applis de l'ordinateur dans le menu Démarrer (« Toutes les applis »), réglages enregistrés dans un fichier, mode shell plein écran et lancement avec la session (Paramètres › Système). Ctrl + Alt + Espace ramène Lumen OS depuis n'importe quelle appli.
 
+Volume et Wi-Fi sont réels dans l'appli : le curseur de volume et le bouton muet pilotent le son du système (PipeWire, PulseAudio ou ALSA sous Linux, macOS, Windows) ; la vue Wi-Fi des paramètres rapides liste les réseaux, s'y connecte avec mot de passe et coupe le Wi-Fi (NetworkManager sous Linux, `netsh` sous Windows ; sous macOS, connexion seulement). Bluetooth et mode avion : Linux uniquement. Sur le site, ces réglages restent simulés car un navigateur ne peut pas les piloter.
+
+**Installer Lumen OS sur une machine virtuelle** (session complète qui démarre directement sur le bureau Lumen OS) : voir [docs/installer-sur-une-vm.md](docs/installer-sur-une-vm.md). En résumé, sur une Debian ou une Ubuntu sans bureau :
+
+```bash
+curl -fsSL https://github.com/Aurel943/osLumen/releases/latest/download/install.sh | sudo bash
+```
+
 Dans l'appli de bureau, Fichiers, Bloc-notes, Dessin et Terminal travaillent sur les vrais fichiers de votre dossier personnel (fichiers cachés exclus), et les suppressions passent par la corbeille du système. Sur le site, tout reste dans le navigateur.
 
 Le code est en TypeScript dans `src/` (gestion des fenêtres, shell, applis, système de fichiers, réglages). `CLAUDE.md` décrit l'organisation, la feuille de route (vers une appli de bureau Tauri 2) et les règles du projet.

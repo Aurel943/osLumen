@@ -1,0 +1,22 @@
+#!/bin/sh
+# Session Lumen OS : lancée par l'écran de connexion (fichier /usr/share/xsessions/lumen-os.desktop).
+# Openbox gère les fenêtres des applis de l'ordinateur ; Lumen OS occupe tout l'écran, en dessous d'elles.
+# Quand Lumen OS se ferme (« Fermer la session »), la session se termine.
+
+export LUMEN_SESSION=1
+export XDG_CURRENT_DESKTOP=Lumen
+export XDG_SESSION_DESKTOP=lumen-os
+export DESKTOP_SESSION=lumen-os
+
+# Pas d'économiseur d'écran X ni d'extinction de l'écran par X (Lumen a son propre écran de verrouillage).
+command -v xset >/dev/null 2>&1 && xset s off -dpms
+
+# Presse-papiers et redimensionnement automatique dans les machines virtuelles SPICE (QEMU, UTM, GNOME Boxes).
+command -v spice-vdagent >/dev/null 2>&1 && spice-vdagent >/dev/null 2>&1
+
+if command -v openbox >/dev/null 2>&1; then
+  openbox --config-file /usr/share/lumen-os/openbox-rc.xml &
+  sleep 0.5
+fi
+
+exec /usr/bin/lumen-os --shell

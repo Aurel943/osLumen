@@ -33,6 +33,31 @@ jobs:
       - run: cargo test
         working-directory: src-tauri
 
+  # Le code propre à Windows et à macOS (son, Wi-Fi) doit compiler avant la fusion.
+  check:
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run build
+      - run: cargo check
+        working-directory: src-tauri
+      - run: cargo test
+        working-directory: src-tauri
+
   # Installateurs Windows, macOS et Linux : à chaque push sur main (ou à la demande).
   build:
     if: github.event_name != 'pull_request'
@@ -47,6 +72,10 @@ jobs:
             name: macos
           - os: ubuntu-22.04
             name: linux
+          # Linux ARM (machines virtuelles sur Mac à puce Apple, Raspberry Pi…) : paquet .deb seulement.
+          - os: ubuntu-22.04-arm
+            name: linux-arm
+            args: --bundles deb
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -58,10 +87,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-      - if: matrix.name == 'linux'
+      - if: startsWith(matrix.name, 'linux')
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: npm ci
-      - run: npx tauri build
+      - run: npx tauri build ${{ matrix.args }}
       - uses: actions/upload-artifact@v7
         with:
           name: lumen-os-${{ matrix.name }}
@@ -81,6 +110,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: linux
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -91,8 +123,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
           N: ${{ github.run_number }}
         run: |
+          # Noms fixes pour le script d'installation : …/releases/latest/download/lumen-os_amd64.deb
+          mkdir -p fixed
+          for a in amd64 arm64; do
+            f="$(find dist -name "*_${a}.deb" | head -1)"
+            if [ -n "$f" ]; then cp "$f" "fixed/lumen-os_${a}.deb"; fi
+          done
+          cp linux/install.sh fixed/install.sh
           # Les artefacts arrivent rangés en sous-dossiers (deb/, dmg/, msi/…) : on prend tous les fichiers.
-          mapfile -t FILES < <(find dist -type f)
+          mapfile -t FILES < <(find dist fixed -type f)
           printf '%s\n' "${FILES[@]}"
           cat > notes.md <<'NOTES'
           Installateurs de l'appli de bureau Lumen OS, construits automatiquement depuis `main`.
@@ -101,7 +140,8 @@ jobs:
           |---|---|
           | Windows | `.msi` ou `-setup.exe` |
           | macOS (puces Apple) | `.dmg` |
-          | Linux | `.AppImage` (toutes distributions) ou `.deb` (Debian, Ubuntu) |
+          | Linux | `.AppImage` (toutes distributions) ou `.deb` (Debian, Ubuntu ; `amd64` ou `arm64`) |
+          | Machine virtuelle | `install.sh` : transforme une Debian ou Ubuntu sans bureau en machine Lumen OS (voir le guide `docs/installer-sur-une-vm.md`) |
 
           Les installateurs ne sont pas signés : Windows SmartScreen affiche « Informations complémentaires → Exécuter quand même », macOS demande un clic droit → « Ouvrir » la première fois.
           NOTES

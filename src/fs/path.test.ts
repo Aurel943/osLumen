@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { resolvePath } from './path';
-import { DEF, clean, dir, getNode, txt, uniq, walk } from './tree';
+import { DEF, clean, copyName, dir, getNode, txt, uniq, walk } from './tree';
 
 describe('resolvePath', () => {
   const cwd = ['Documents', 'Projets'];
@@ -54,5 +54,15 @@ describe('arborescence', () => {
     expect(paths).toContain('Documents/Projets/Idées.txt');
     expect(paths).toContain('Images');
     expect(paths).toHaveLength(11);
+  });
+});
+
+describe('nom de copie', () => {
+  it('garde le nom libre, sinon ajoute « - Copie »', () => {
+    expect(copyName(['a.txt'], 'b.txt')).toBe('b.txt');
+    expect(copyName(['a.txt'], 'a.txt')).toBe('a - Copie.txt');
+    expect(copyName(['a.txt', 'a - Copie.txt'], 'a.txt')).toBe('a - Copie (2).txt');
+    expect(copyName(['Projets'], 'Projets')).toBe('Projets - Copie');
+    expect(copyName(['.bashrc'], '.bashrc')).toBe('.bashrc - Copie');
   });
 });

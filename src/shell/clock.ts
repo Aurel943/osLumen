@@ -8,7 +8,7 @@ export function clockTick(): void {
   const t = n.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   $('#cT').textContent = t; $('#cD').textContent = n.toLocaleDateString('fr-FR'); $('#lkT').textContent = t;
   $('#lkD').textContent = n.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase());
-  if (timer.end && Date.now() >= timer.end) { timer.end = 0; toast('Minuteur terminé', 'Le temps est écoulé.'); }
+  if (timer.end && Date.now() >= timer.end) { timer.end = 0; toast('Minuteur terminé', 'Le temps est écoulé.', 'alarm'); }
 }
 
 export function initClock(): void { setInterval(clockTick, 1000); }

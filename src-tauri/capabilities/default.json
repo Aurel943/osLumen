@@ -10,6 +10,7 @@
     "core:window:allow-set-fullscreen",
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-decorations",
+    "core:window:allow-set-focus",
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
@@ -20,6 +21,7 @@
     "fs:allow-write-text-file",
     "fs:allow-mkdir",
     "fs:allow-rename",
+    "fs:allow-copy-file",
     "fs:allow-stat",
     "fs:allow-exists",
     {

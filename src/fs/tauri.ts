@@ -1,7 +1,8 @@
-import { BaseDirectory, exists, mkdir as fsMkdir, readDir, readFile, readTextFile, rename as fsRename, stat as fsStat, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
+import { BaseDirectory, copyFile, exists, mkdir as fsMkdir, readDir, readFile, readTextFile, rename as fsRename, stat as fsStat, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
 import { audioDir, desktopDir, documentDir, downloadDir, homeDir, pictureDir } from '@tauri-apps/api/path';
 import { invoke } from '@tauri-apps/api/core';
 import { emit } from '../core/bus';
+import { copyName } from './tree';
 import { FsError, isImageName, sameOrInside, type Entry, type FileSystem, type Path, type Place } from './types';
 
 const Home = { baseDir: BaseDirectory.Home };
@@ -103,6 +104,28 @@ export async function createTauriFS(): Promise<FileSystem> {
       const to = [...p.slice(0, -1), name];
       if (await has(to)) throw new FsError('exists', name);
       await fsRename(rel(p), rel(to), { oldPathBaseDir: BaseDirectory.Home, newPathBaseDir: BaseDirectory.Home }); changed();
+    }),
+    copy: (p, dir) => guard(async () => {
+      check(p); check(dir);
+      if (!p.length) throw new FsError('denied');
+      const st = await fsStat(rel(p), Home);
+      if (st.isDirectory && sameOrInside(dir, p)) throw new FsError('denied', p.at(-1));
+      const names = (await readDir(rel(dir), Home)).map(e => e.name);
+      const nn = copyName(names, p.at(-1)!);
+      // Copie récursive bornée : au plus 5000 éléments, fichiers cachés ignorés.
+      let budget = 5000;
+      const rec = async (from: Path, to: Path, isDir: boolean): Promise<void> => {
+        if (--budget < 0) throw new FsError('full', 'trop d’éléments à copier');
+        if (!isDir) { await copyFile(rel(from), rel(to), { fromPathBaseDir: BaseDirectory.Home, toPathBaseDir: BaseDirectory.Home }); return; }
+        await fsMkdir(rel(to), Home);
+        for (const e of await readDir(rel(from), Home)) {
+          if (hidden(e.name) || e.isSymlink) continue;
+          await rec([...from, e.name], [...to, e.name], e.isDirectory);
+        }
+      };
+      await rec(p, [...dir, nn], st.isDirectory);
+      changed();
+      return nn;
     }),
     move: (p, dir) => guard(async () => {
       check(p); check(dir);

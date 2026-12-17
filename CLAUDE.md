@@ -5,21 +5,22 @@ Environnement de bureau original (nom, logo, icônes et fonds d'écran propres, 
 ## État actuel
 - Projet Vite + TypeScript (étape 1 faite). `index.html` ne contient que le balisage ; le code est dans `src/` :
   - `core/` : utilitaires DOM, stockage (`store.ts` : localStorage, ou fichier de config dans l'appli via `config.ts`), bus d'événements, glyphes, `env.ts` (`inTauri()`).
-  - `system/` : infos système (`info.ts` : vraies mesures Rust dans l'appli, API du navigateur sinon ; `live.ts` les relève toutes les 2 s), applis installées (`launcher.ts`), fenêtre (`window.ts` : plein écran, mode shell, lancement avec la session), lien de téléchargement (`download.ts`).
+  - `system/` : infos système (`info.ts` : vraies mesures Rust dans l'appli, API du navigateur sinon ; `live.ts` les relève toutes les 2 s, 10 s en mode économiseur), contrôles du système (`controls.ts` : volume, Wi-Fi, Bluetooth, alimentation, ouverture avec l'appli du système ; null ou erreur dans un navigateur), applis installées (`launcher.ts`), fenêtre (`window.ts` : plein écran, mode shell, lancement avec la session), lien de téléchargement (`download.ts`).
   - `settings/` : réglages (`state.ts`) et leur application à l'interface (`apply.ts`).
   - `fs/` : interface `FileSystem` (`types.ts`, accès via `fs()` de `fs/index.ts`) avec deux implémentations : `browser.ts` (arbre JSON dans le localStorage, corbeille = dossier « Corbeille ») et `tauri.ts` (vrais fichiers du dossier personnel). Aussi l'arbre en mémoire (`tree.ts`), le résolveur de chemins (`path.ts`) et les récents.
   - `wm/` : gestionnaire de fenêtres (`wm.ts`) et boîte de dialogue (`dialog.ts`).
-  - `shell/` : bureau, barre des tâches, menu Démarrer, panneaux, notifications, menu contextuel, session, horloge.
+  - `shell/` : bureau, barre des tâches, menu Démarrer, panneaux, paramètres rapides (`quick.ts` : vraies tuiles et vue Wi-Fi dans l'appli), notifications et sons (`sound.ts`, WebAudio), menu contextuel, session (`session.ts` : verrouillage, menu d'alimentation ; `pin.ts` : code de verrouillage haché), horloge.
   - `apps/<nom>/` : une appli par dossier, avec son CSS ; `apps/registry.ts` les déclare.
   - Les modules communiquent par `core/bus.ts` plutôt que par imports croisés.
-- `src-tauri/` : appli de bureau Tauri 2. Accès disque limité au dossier personnel, fichiers cachés exclus (`capabilities/default.json`). Commandes Rust : `move_to_trash` (corbeille du système), `system_info` (sysinfo + starship-battery), `pty_*` (vrai shell via portable-pty), `list_apps` / `launch_app` (applis installées : fichiers .desktop, /Applications, menu Démarrer ; l'interface ne passe que des numéros), `config_read` / `config_write` (`app_config_dir/config.json`). Plugins : fs, autostart (argument `--shell`), global-shortcut (Ctrl + Alt + Espace).
+- `src-tauri/` : appli de bureau Tauri 2. Accès disque limité au dossier personnel, fichiers cachés exclus (`capabilities/default.json`). Commandes Rust : `move_to_trash` (corbeille du système), `system_info` (sysinfo + starship-battery), `pty_*` (vrai shell via portable-pty), `list_apps` / `launch_app` (applis installées : fichiers .desktop, /Applications, menu Démarrer ; l'interface ne passe que des numéros), `config_read` / `config_write` (`app_config_dir/config.json`), `ctl_cmd.rs` (`volume_get` / `volume_set` : wpctl, pactl ou amixer sous Linux, osascript sous macOS, Core Audio sous Windows ; `radios`, `wifi_*`, `bluetooth_set` : nmcli et bluetoothctl sous Linux, networksetup sous macOS, netsh sous Windows ; `power`, `session_info`, `open_path`). Chaque commande système a un délai maximal (`run_for`). Plugins : fs, autostart (argument `--shell`), global-shortcut (Ctrl + Alt + Espace).
 - Commandes : `npm run dev` (développement web), `npm test` (Vitest), `npm run build` (types + build dans `dist/`), `npm run app:dev` / `npm run app:build` (appli de bureau, demande Rust), `cargo test` dans `src-tauri/`.
 - Gestionnaire de fenêtres : déplacer, redimensionner, réduire, agrandir, ancrage sur une moitié d'écran, z-index et focus.
 - Barre des tâches centrée, menu Démarrer avec recherche, paramètres rapides, calendrier, notifications, menus contextuels.
 - Applis : Fichiers, Bloc-notes, Calculatrice, Dessin, Terminal, Moniteur système, Horloge, Morpion, Paramètres, À propos, Visionneuse.
 - Raccourcis : Ctrl + Alt + touche (`shell/shortcuts.ts`, AltGr ignoré) et F11 ; Ctrl + Alt + Espace est global dans l'appli.
 - Site web : tout tourne dans le navigateur (fichiers dans le localStorage, terminal aux commandes de Lumen, mesures limitées à ce que le navigateur donne). Appli de bureau : vrais fichiers, vrai shell, vraies mesures, applis installées.
-- Limites restantes : les tuiles Wi-Fi / Bluetooth / mode avion et le curseur de volume ne pilotent pas le système ; la copie de dossiers n'existe pas dans le terminal du site.
+- Session Linux complète (`linux/`) : `lumen-os-session` (Openbox + `lumen-os --shell`, variable `LUMEN_SESSION=1`), entrée de session X `lumen-os.desktop`, config Openbox `openbox-rc.xml` (le focus suit la souris : une capture des clics par Openbox bloquait la vue web), tous trois livrés dans le .deb. `install.sh` transforme une Debian/Ubuntu sans bureau en machine Lumen OS (LightDM, ouverture automatique). Guide : `docs/installer-sur-une-vm.md`.
+- Limites restantes : sur le site, volume, Wi-Fi, Bluetooth et alimentation restent simulés (un navigateur ne peut pas les piloter) ; Bluetooth et mode avion seulement sous Linux ; sous macOS, pas de liste des réseaux Wi-Fi ; sous Windows, le Wi-Fi ne se coupe pas (connexion et déconnexion seulement) ; la copie de dossiers n'existe pas dans le terminal du site.
 
 ## Objectif : passer d'une façade à une vraie appli de bureau
 Cible recommandée : une **appli de bureau Tauri 2** (Rust + webview), qui réutilise l'interface web et tourne en plein écran comme un « shell ».
@@ -29,12 +30,12 @@ Cible recommandée : une **appli de bureau Tauri 2** (Rust + webview), qui réut
 - Garder exactement le même rendu visuel et les mêmes comportements.
 - Ajouter des tests (Vitest) pour la calculatrice, le résolveur de chemins et le gestionnaire de fenêtres.
 
-### Étape 2 — Brancher le vrai système (faite, sauf le volume)
+### Étape 2 — Brancher le vrai système (faite)
 - **Fichiers** (fait) : remplacer le FS JSON par une interface `FileSystem` dont l'implémentation Tauri utilise `@tauri-apps/plugin-fs`, limitée au dossier personnel de l'utilisateur. L'implémentation localStorage reste disponible en mode navigateur.
 - **Terminal** (fait ; le site garde un terminal enrichi : Tab, mv, cp, arbre, systeme…) : un vrai shell via un pseudo-terminal (crate `portable-pty` côté Rust) et `xterm.js` côté interface.
 - **Bloc-notes, Visionneuse et Dessin** (fait, via `FileSystem`) : ouvrir et enregistrer de vrais fichiers (txt, md, png, jpg).
 - **Lanceur** (fait, menu Démarrer › Toutes les applis et recherche) : lister et lancer les applications installées sur la machine.
-- **Infos système** (fait : zone de notification et appli Moniteur système) : batterie, réseau, CPU et RAM réels via des commandes Rust ; le volume système si l'OS le permet (pas fait).
+- **Infos système** (fait : zone de notification et appli Moniteur système) : batterie, réseau, CPU et RAM réels via des commandes Rust ; le volume système si l'OS le permet (fait, ainsi que le Wi-Fi : paramètres rapides).
 - **Paramètres** (fait, repris du localStorage au premier lancement) : persistance dans un fichier de config (`app_config_dir`) au lieu du localStorage.
 
 ### Étape 3 — Mode shell (faite)
@@ -49,5 +50,5 @@ Cible recommandée : une **appli de bureau Tauri 2** (Rust + webview), qui réut
 
 ## Publication
 - Le site de démo est construit et publié par GitHub Actions (`.github/workflows/pages.yml`) à chaque push sur `main` du dépôt `Aurel943/osLumen` : https://aurel943.github.io/osLumen/ (source Pages : « GitHub Actions »). Les PR lancent les tests et le build.
-- `.github/workflows/app.yml` : tests Rust sur chaque PR ; installateurs Windows, macOS et Linux à chaque push sur `main`, publiés dans une version GitHub (`build-N`). Le site renvoie vers https://github.com/Aurel943/osLumen/releases/latest (À propos, Paramètres, Moniteur).
+- `.github/workflows/app.yml` : tests Rust sur chaque PR ; installateurs Windows, macOS et Linux (amd64, et .deb arm64) à chaque push sur `main`, publiés dans une version GitHub (`build-N`), avec des copies à nom fixe `lumen-os_amd64.deb`, `lumen-os_arm64.deb` et `install.sh` (utilisées par le script d'installation). Sur les PR, `cargo check` et `cargo test` tournent aussi sous Windows et macOS. Le site renvoie vers https://github.com/Aurel943/osLumen/releases/latest (À propos, Paramètres, Moniteur).
 - Toute pull request ouverte est ensuite fusionnée sur `main` (demande du propriétaire du projet).

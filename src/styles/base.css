@@ -14,3 +14,5 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .pri:hover{filter:brightness(1.08)}
 .sp{flex:1}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Économiseur : ni animations, ni flou, ni transitions (moins de calculs graphiques). */
+body.eco *,body.eco *::before,body.eco *::after{animation-duration:0s!important;transition:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}

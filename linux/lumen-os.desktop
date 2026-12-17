@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Lumen OS
+Comment=Ouvrir une session sur le bureau Lumen OS
+Exec=/usr/bin/lumen-os-session
+TryExec=/usr/bin/lumen-os
+Type=Application
+DesktopNames=Lumen

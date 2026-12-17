@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Transforme une Debian 12/13 ou une Ubuntu 22.04/24.04 fraîchement installée (sans bureau) en machine Lumen OS :
+# serveur graphique, son, réseau, Lumen OS, et ouverture de session automatique sur Lumen OS.
+#
+#   curl -fsSL https://github.com/Aurel943/osLumen/releases/latest/download/install.sh | sudo bash
+#
+# Variables facultatives :
+#   LUMEN_USER=nom        compte qui ouvrira la session (par défaut : celui qui lance sudo)
+#   LUMEN_AUTOLOGIN=0     garder l'écran de connexion (sinon la session s'ouvre toute seule)
+#   LUMEN_DEB=/chemin.deb installer ce paquet au lieu de télécharger la dernière version
+set -euo pipefail
+
+REPO="Aurel943/osLumen"
+say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
+die() { printf '\n\033[1;31mErreur : %s\033[0m\n' "$*" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || die "lancez ce script avec sudo (sudo bash install.sh)."
+[ -r /etc/os-release ] || die "système non reconnu."
+# shellcheck source=/dev/null
+. /etc/os-release
+case " ${ID:-} ${ID_LIKE:-} " in *" debian "*|*" ubuntu "*) ;; *) die "Debian 12/13 ou Ubuntu 22.04/24.04 nécessaire (système trouvé : ${PRETTY_NAME:-inconnu})." ;; esac
+
+ARCH="$(dpkg --print-architecture)"
+case "$ARCH" in amd64|arm64) ;; *) die "architecture $ARCH non prise en charge (amd64 ou arm64)." ;; esac
+
+# Compte qui utilisera Lumen OS.
+USER_NAME="${LUMEN_USER:-${SUDO_USER:-}}"
+if [ -z "$USER_NAME" ] || [ "$USER_NAME" = root ]; then
+  # Premier vrai compte : dossier dans /home et shell de connexion.
+  USER_NAME="$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $6 ~ /^\/home\// && $7 !~ /(nologin|false)$/ { print $1; exit }')"
+fi
+if [ -z "$USER_NAME" ] || ! id "$USER_NAME" >/dev/null 2>&1; then
+  die "aucun compte utilisateur trouvé : créez-en un (adduser prenom) puis relancez."
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+say "Mise à jour de la liste des paquets"
+apt-get update -q
+
+# Paquet réellement installable (une simple mention dans les dépôts ne suffit pas).
+have() { LC_ALL=C apt-cache policy "$1" 2>/dev/null | grep -q "Candidate: [^(]"; }
+first() { for p in "$@"; do if have "$p"; then echo "$p"; return; fi; done; }
+
+PKGS=(xserver-xorg xinit x11-xserver-utils dbus-x11 lightdm lightdm-gtk-greeter openbox xdg-utils
+      network-manager pipewire pipewire-pulse wireplumber
+      fonts-noto-core fonts-noto-color-emoji curl ca-certificates)
+PKGS+=("$(first polkitd policykit-1)")
+# Navigateur web : Firefox ESR sur Debian, GNOME Web ailleurs (le Firefox d'Ubuntu passe par snap).
+PKGS+=("$(first firefox-esr epiphany-browser)")
+# Confort dans une machine virtuelle : presse-papiers et taille d'écran automatique (SPICE, VMware).
+for p in spice-vdagent open-vm-tools-desktop; do have "$p" && PKGS+=("$p"); done
+
+say "Installation du bureau de base (Xorg, son, réseau, navigateur)"
+apt-get install -y -q --no-install-recommends "${PKGS[@]}"
+
+DEB="${LUMEN_DEB:-}"
+if [ -z "$DEB" ]; then
+  DEB="$(mktemp --suffix=.deb)"
+  say "Téléchargement de Lumen OS ($ARCH)"
+  curl -fL --retry 3 -o "$DEB" "https://github.com/$REPO/releases/latest/download/lumen-os_${ARCH}.deb" \
+    || die "téléchargement impossible. Vérifiez la connexion Internet de la machine."
+  chmod 644 "$DEB"
+fi
+say "Installation de Lumen OS"
+apt-get install -y -q "$DEB"
+
+[ -f /usr/share/xsessions/lumen-os.desktop ] || die "la session Lumen OS n'a pas été installée (paquet trop ancien ?)."
+
+say "Ouverture de session sur Lumen OS"
+mkdir -p /etc/lightdm/lightdm.conf.d
+{
+  echo "[Seat:*]"
+  echo "user-session=lumen-os"
+  if [ "${LUMEN_AUTOLOGIN:-1}" != 0 ]; then
+    echo "autologin-user=$USER_NAME"
+    echo "autologin-session=lumen-os"
+    echo "autologin-user-timeout=0"
+  fi
+} > /etc/lightdm/lightdm.conf.d/50-lumen-os.conf
+groupadd -f autologin
+usermod -aG autologin,audio,video,netdev "$USER_NAME" 2>/dev/null || usermod -aG autologin,audio,video "$USER_NAME"
+echo /usr/sbin/lightdm > /etc/X11/default-display-manager
+
+if [ -d /run/systemd/system ]; then
+  systemctl set-default graphical.target >/dev/null
+  systemctl enable lightdm >/dev/null 2>&1 || true
+  systemctl enable NetworkManager >/dev/null 2>&1 || true
+fi
+
+say "Lumen OS est installé pour « $USER_NAME »."
+echo "Redémarrez la machine pour l'ouvrir :  sudo reboot"

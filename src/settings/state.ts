@@ -29,6 +29,6 @@ export function loadSettings(): void { Object.assign(S, DEFAULTS, store.get<Part
 export const saveS = (): boolean => store.set('set', S);
 export function resetSettings(): void { Object.assign(S, DEFAULTS); saveS(); }
 
-/** Bascules des paramètres rapides (non persistées, simulées). */
-export const Q = { wifi: true, bt: true, air: false, eco: false, dnd: false };
+/** Bascules des paramètres rapides (non persistées). Wi-Fi, Bluetooth et sourdine reflètent le système dans l'appli. */
+export const Q = { wifi: true, bt: true, air: false, eco: false, dnd: false, mute: false };
 export type QuickKey = keyof typeof Q;

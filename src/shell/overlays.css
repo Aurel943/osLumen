@@ -12,3 +12,6 @@
 #dim{background:#000;opacity:0}
 #night{background:#ff9a3c;mix-blend-mode:multiply;opacity:0;transition:opacity .4s}
 #night.on{opacity:.25}
+/* Panneau rapide ou calendrier ouvert : les notifications s'affichent à côté plutôt que par-dessus. */
+#quick:not([hidden])~#toasts,#cal:not([hidden])~#toasts{right:380px}
+@media (max-width:760px){#quick:not([hidden])~#toasts,#cal:not([hidden])~#toasts{right:12px;bottom:auto;top:12px}}

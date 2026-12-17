@@ -36,6 +36,20 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "linux": {
+      "deb": {
+        "recommends": [
+          "openbox",
+          "xdg-utils",
+          "x11-xserver-utils"
+        ],
+        "files": {
+          "/usr/bin/lumen-os-session": "../linux/lumen-os-session",
+          "/usr/share/xsessions/lumen-os.desktop": "../linux/lumen-os.desktop",
+          "/usr/share/lumen-os/openbox-rc.xml": "../linux/openbox-rc.xml"
+        }
+      }
+    }
   }
 }

@@ -2,7 +2,7 @@ import { $, $$ } from '../core/dom';
 import { on } from '../core/bus';
 import { closePanels } from './panelBase';
 import { renderMenu } from './startmenu';
-import { renderQuick } from './quick';
+import { openQuick } from './quick';
 import { openCal } from './calendar';
 
 /** Ouvre ou ferme un panneau ; un seul est ouvert à la fois. */
@@ -12,7 +12,7 @@ export function togglePanel(id: string): void {
   if (was) return;
   p.hidden = false;
   if (id === 'menu') { $<HTMLInputElement>('#q').value = ''; $('#all').hidden = true; renderMenu(); setTimeout(() => $('#q').focus(), 30); }
-  if (id === 'quick') renderQuick();
+  if (id === 'quick') openQuick();
   if (id === 'cal') openCal();
 }
 

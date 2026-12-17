@@ -57,6 +57,8 @@ export interface FileSystem {
   rename(p: Path, name: string): Promise<void>;
   /** Déplace p dans le dossier dir (même nom) ; FsError('exists') si le nom y est pris. */
   move(p: Path, dir: Path): Promise<void>;
+  /** Copie p (fichier ou dossier) dans dir ; renvoie le nom de la copie (« nom - Copie » si le nom est pris). */
+  copy(p: Path, dir: Path): Promise<string>;
   /** Envoie à la corbeille quand c'est possible ; sinon supprime définitivement. */
   remove(p: Path): Promise<'trash' | 'deleted'>;
   /** Chemins dont le nom contient q (sans casse), au plus limit. */

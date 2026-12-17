@@ -56,6 +56,16 @@ describe('système de fichiers du navigateur', () => {
     await expect(f.move(['Documents'], ['Documents', 'A'])).rejects.toMatchObject({ code: 'denied' });
     await expect(f.move(['Documents', 'A'], ['Nulle'])).rejects.toMatchObject({ code: 'not-found' });
   });
+  it('copy duplique fichiers et dossiers, avec « - Copie » si le nom est pris', async () => {
+    expect(await f.copy(['Documents', 'Bienvenue.txt'], ['Documents'])).toBe('Bienvenue - Copie.txt');
+    expect(await f.copy(['Documents', 'Bienvenue.txt'], ['Documents'])).toBe('Bienvenue - Copie (2).txt');
+    expect(await f.readText(['Documents', 'Bienvenue - Copie.txt'])).toBe(await f.readText(['Documents', 'Bienvenue.txt']));
+    expect(await f.copy(['Documents'], ['Bureau'])).toBe('Documents');
+    expect(await f.stat(['Bureau', 'Documents', 'Bienvenue.txt'])).not.toBeNull();
+    await f.writeText(['Bureau', 'Documents', 'Bienvenue.txt'], 'modifié');
+    expect(await f.readText(['Documents', 'Bienvenue.txt'])).not.toBe('modifié');
+    await expect(f.copy(['Documents'], ['Documents', 'Nouveau'])).rejects.toBeInstanceOf(FsError);
+  });
   it('supprimer envoie à la corbeille, sans écraser, puis supprime définitivement depuis la corbeille', async () => {
     expect(await f.remove(['Documents', 'Bienvenue.txt'])).toBe('trash');
     await f.writeText(['Documents', 'Bienvenue.txt'], 'bis');
