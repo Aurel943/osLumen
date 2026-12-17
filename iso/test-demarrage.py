@@ -6,6 +6,8 @@ Usage : test-demarrage.py lumen-os_amd64.iso [dossier des captures]
 
 Toutes les 15 secondes, une capture de l'écran est prise ; le test réussit quand on y voit
 la barre des tâches claire en bas, sous le fond d'écran (ni écran noir, ni écran blanc).
+Sinon un clic est envoyé : il ouvre l'écran de verrouillage par lequel Lumen OS démarre
+(un clic, contrairement à une touche, n'arrête pas le compte à rebours du menu de démarrage).
 Il échoue au bout de 12 minutes avec KVM (40 sans). La dernière capture est gardée.
 Besoins : qemu-system-x86, ovmf, python3-pil.
 """
@@ -25,13 +27,14 @@ def bureau_visible(png: str) -> bool:
     return barre.mean[0] > 170 and barre.stddev[0] < 35 and barre.mean[0] - fond.mean[0] > 50
 
 
-def moniteur(sock: str, cmd: str) -> None:
+def moniteur(sock: str, *cmds: str) -> None:
     with socket.socket(socket.AF_UNIX) as s:
         s.connect(sock)
         s.settimeout(10)
         s.recv(4096)  # bannière
-        s.sendall((cmd + '\n').encode())
-        time.sleep(1)
+        for cmd in cmds:
+            s.sendall((cmd + '\n').encode())
+            time.sleep(1)
 
 
 def main() -> int:
@@ -72,6 +75,10 @@ def main() -> int:
             if bureau_visible(capture):
                 print(f'Bureau Lumen OS affiché après {round(time.time() - debut)} s', flush=True)
                 return 0
+            try:
+                moniteur(sock, 'mouse_button 1', 'mouse_button 0')
+            except (OSError, socket.error):
+                pass
         print('Le bureau ne s’est pas affiché à temps : voir la dernière capture', file=sys.stderr)
         return 1
     finally:
