@@ -90,10 +90,24 @@ jobs:
       - if: startsWith(matrix.name, 'linux')
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: npm ci
-      - run: npx tauri build ${{ matrix.args }}
+      - name: Construire
+        shell: bash
         env:
           # Numéro de version comparé par Paramètres > Mises à jour (« build-N » des versions publiées).
           LUMEN_BUILD: ${{ github.run_number }}
+          # Clé qui signe les mises à jour automatiques (Windows, macOS, AppImage). Sans elle, pas de mise à jour automatique.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          # Version 1.1.N : le module de mise à jour compare ce numéro avec celui de latest.json.
+          CONF="{\"version\":\"1.1.${LUMEN_BUILD}\"}"
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            CONF="{\"version\":\"1.1.${LUMEN_BUILD}\",\"bundle\":{\"createUpdaterArtifacts\":true}}"
+          else
+            echo "::warning::Secret TAURI_SIGNING_PRIVATE_KEY absent : pas de mise à jour automatique pour cette version."
+            unset TAURI_SIGNING_PRIVATE_KEY
+          fi
+          npx tauri build ${{ matrix.args }} --config "$CONF"
       - uses: actions/upload-artifact@v7
         with:
           name: lumen-os-${{ matrix.name }}
@@ -103,6 +117,8 @@ jobs:
             src-tauri/target/release/bundle/dmg/*.dmg
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/*/*.sig
+            src-tauri/target/release/bundle/macos/*.app.tar.gz
           if-no-files-found: error
 
   # Image ISO de Lumen OS (mode essai + installateur), à partir du paquet .deb amd64.
@@ -199,6 +215,10 @@ jobs:
             if [ -n "$f" ]; then cp "$f" "fixed/lumen-os_${a}.deb"; fi
           done
           cp linux/install.sh fixed/install.sh
+          # latest.json : ce que lit le module de mise à jour de l'appli (Windows, macOS, AppImage).
+          # Les fichiers .sig ne sont pas publiés à part : leur contenu va dans latest.json.
+          python3 linux/latest-json.py dist "https://github.com/$GH_REPO/releases/download/build-$N/" "1.1.$N" fixed/latest.json
+          find dist -name '*.sig' -delete
           # Les artefacts arrivent rangés en sous-dossiers (deb/, dmg/, msi/…) : on prend tous les fichiers.
           mapfile -t FILES < <(find dist fixed -type f)
           printf '%s\n' "${FILES[@]}"

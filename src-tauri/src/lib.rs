@@ -20,6 +20,7 @@ pub fn run() {
     let summon = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
     tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::Builder::new().args(["--shell"]).build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()

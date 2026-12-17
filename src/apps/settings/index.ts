@@ -39,7 +39,7 @@ function updatesCard(app: boolean): string {
     if (u.system?.length) parts.push(`${u.system.length} mise${u.system.length > 1 ? 's' : ''} à jour du système`);
     sub = parts.length ? 'Disponible : ' + parts.join(' et ') + '.' : u.error ? 'Vérification impossible : ' + esc(u.error) + '.' : 'Tout est à jour.';
     if (u.error && parts.length) sub += ' (Version de Lumen OS non vérifiée : ' + esc(u.error) + '.)';
-    if (n && u.selfUpdate) btn = '<button class="pri" data-upd>Tout installer</button>';
+    if (n && u.selfUpdate) btn = `<button class="pri" data-upd>${u.appUpdate ? 'Installer et redémarrer' : 'Tout installer'}</button>`;
     else if (lumenOutdated(u) && u.page) btn = `<a class="dl" href="${esc(u.page)}" target="_blank" rel="noopener">Télécharger</a>`;
     if (!u.selfUpdate && u.system?.length) sub += ' Dans le Terminal : sudo apt full-upgrade';
     if (u.system === null && !lumenOutdated(u)) sub += ' Les mises à jour du système se font dans les réglages de l’ordinateur.';
@@ -111,7 +111,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     else if (d.ac) S.accent = d.ac;
     else if (d.wl) S.wall = +d.wl;
     else if ('chk' in d) { refreshUpdates(); return; }
-    else if ('upd' in d) { ask(w.el, 'Installer toutes les mises à jour maintenant ?', null, () => installAll()); return; }
+    else if ('upd' in d) { ask(w.el, U.info?.appUpdate ? 'Installer la nouvelle version ? Lumen OS redémarrera : enregistrez d’abord vos documents ouverts.' : 'Installer toutes les mises à jour maintenant ?', null, () => installAll()); return; }
     else if (d.exe) { exeTool(d.exe as 'uninstaller' | 'winecfg').catch(err => toast('Ouverture impossible', errText(err), 'error')); return; }
     else if ('pinset' in d) { pinEdit = true; w.refresh!(); setTimeout(() => w.body.querySelector<HTMLInputElement>('[data-pinf] input')?.focus(), 20); return; }
     else if ('pincancel' in d) { pinEdit = false; w.refresh!(); return; }

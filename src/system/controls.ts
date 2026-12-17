@@ -49,7 +49,7 @@ export const openExternal = (path: string): Promise<void> => call('open_path', {
 export const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** Mises à jour : version installée et publiée, paquets du système à mettre à jour (Linux). */
-export interface Updates { build: number | null; latest: number | null; page: string; selfUpdate: boolean; system: string[] | null; error: string | null }
+export interface Updates { build: number | null; latest: number | null; page: string; selfUpdate: boolean; /** Mise à jour par remplacement de l'appli (Windows, macOS, AppImage). */ appUpdate?: boolean; system: string[] | null; error: string | null }
 export const checkUpdates = (): Promise<Updates | null> => (inTauri() ? orNull(call<Updates>('updates_check')) : Promise.resolve(null));
 export const installUpdates = (lumen: boolean): Promise<void> => call('updates_install', { lumen });
 /** Nouvelle version de Lumen OS publiée (pas pour une version de développement, sans numéro). */
