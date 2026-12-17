@@ -1,6 +1,7 @@
 mod apps_cmd;
 mod config_cmd;
 mod ctl_cmd;
+mod exe_cmd;
 mod pty_cmd;
 mod sysinfo_cmd;
 mod trash_cmd;
@@ -65,7 +66,10 @@ pub fn run() {
             ctl_cmd::bluetooth_set,
             ctl_cmd::session_info,
             ctl_cmd::power,
-            ctl_cmd::open_path
+            ctl_cmd::open_path,
+            exe_cmd::exe_support,
+            exe_cmd::exe_run,
+            exe_cmd::exe_tool
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer Lumen OS");

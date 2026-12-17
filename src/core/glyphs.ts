@@ -8,6 +8,7 @@ export const G = {
   paint: '<path d="M4 20c3 0 4.5-1.5 4.5-3.5L18 7a2.1 2.1 0 0 0-3-3l-9.5 9.5C3.5 13.5 4 16 4 20z"/>',
   term: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.5 10l3 2.2-3 2.2M12.5 15h4"/>',
   monitor: '<path d="M3 12.5h4l2.5-6 4 11 2.5-5H21"/>',
+  exe: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 8.5h17M7 13l2.5 2L7 17M12 17h4"/>',
   apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/>',
   ttt: '<path d="M9 4v16M15 4v16M4 9h16M4 15h16"/>',
