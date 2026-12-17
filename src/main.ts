@@ -12,7 +12,7 @@ import './shell/session.css';
 import { initFS } from './fs';
 import { setApps, initWM } from './wm/wm';
 import { APPS } from './apps/registry';
-import { apply, initApply } from './settings/apply';
+import { apply, initApply, setSoftRender } from './settings/apply';
 import { initDesktop, renderDesk } from './shell/desktop';
 import { initTaskbar, renderBar } from './shell/taskbar';
 import { initPanels } from './shell/panels';
@@ -52,6 +52,7 @@ initShortcuts();
 watchUpdates(() => openApp('settings', 'maj'));
 initExtWindows();
 import('./system/brightness').then(m => m.initBrightness()).then(ok => { if (ok) apply(); });
+if (inTauri()) import('./system/controls').then(m => m.isSoftRender()).then(v => { if (v) setSoftRender(true); });
 focusOnClick();
 if (inTauri() && S.shell) setShellMode(true).catch(() => { /* fenêtre non modifiable */ });
 

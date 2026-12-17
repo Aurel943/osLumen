@@ -80,7 +80,8 @@ amd64-microcode
 flatpak
 lxpolkit
 
-# Luminosité, imprimantes, codecs du Lecteur
+# Pare-feu ; luminosité, imprimantes, codecs du Lecteur
+ufw
 brightnessctl
 cups
 system-config-printer

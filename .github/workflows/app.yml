@@ -137,11 +137,40 @@ jobs:
             out/lumen-os_amd64.iso.sha256
           compression-level: 0
 
+  # Démarre l'ISO dans une machine virtuelle (UEFI, démarrage sécurisé actif) et vérifie que le bureau s'affiche.
+  iso-test:
+    needs: iso
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: iso
+      - uses: actions/download-artifact@v8
+        with:
+          name: lumen-os-iso
+          path: iso-out
+      - name: Outils
+        run: |
+          # KVM accélère beaucoup la machine virtuelle quand le serveur le permet.
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+            sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          fi
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-x86 ovmf python3-pil
+      - name: Démarrer l'ISO
+        run: /usr/bin/python3 iso/test-demarrage.py iso-out/lumen-os_amd64.iso captures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: demarrage-iso
+          path: captures
+
   # Publie les installateurs dans une version GitHub : la page « releases/latest » pointe toujours sur la dernière.
   release:
-    # L'ISO est ajoutée si elle a pu être construite ; sinon la version sort sans elle.
+    # L'ISO est ajoutée si elle a été construite et a démarré jusqu'au bureau ; sinon la version sort sans elle.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !cancelled() && needs.build.result == 'success'
-    needs: [build, iso]
+    needs: [build, iso, iso-test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -152,7 +181,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: lumen-os-*
           merge-multiple: true
+      - name: Écarter l'ISO si elle n'a pas démarré
+        if: needs.iso-test.result != 'success'
+        run: rm -f dist/lumen-os_amd64.iso dist/lumen-os_amd64.iso.sha256
       - name: Créer la version
         env:
           GH_TOKEN: ${{ github.token }}

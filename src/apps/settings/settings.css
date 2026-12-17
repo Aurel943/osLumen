@@ -26,3 +26,5 @@
 .set .pinf{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;flex:1 1 260px}
 .set .pinf input{flex:1 1 120px;min-width:0;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font-size:14px}
 .set .pinf .pri{background:var(--ac);color:#fff;border-color:transparent}
+.set select{padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit;max-width:240px}
+.set select:disabled{opacity:.6}

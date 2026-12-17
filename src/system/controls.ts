@@ -29,11 +29,15 @@ export const disconnectWifi = (): Promise<Radios> => call('wifi_disconnect');
 export const setBluetooth = (on: boolean): Promise<Radios> => call('bluetooth_set', { on });
 
 export const power = (action: PowerAction): Promise<void> => call('power', { action });
-interface SessionInfo { isSession: boolean; live: boolean }
+interface SessionInfo { isSession: boolean; live: boolean; softRender?: boolean }
 const info = (): Promise<SessionInfo | null> => (inTauri() ? orNull(call<SessionInfo>('session_info')) : Promise.resolve(null));
 export const isSession = async (): Promise<boolean> => (await info())?.isSession ?? false;
 /** Mode essai : Lumen OS démarré depuis l'image ISO, installateur disponible. */
 export const isLive = async (): Promise<boolean> => (await info())?.live ?? false;
+/** Affichage sans accélération graphique (machine virtuelle…) : effets allégés par défaut. */
+export const isSoftRender = async (): Promise<boolean> => (await info())?.softRender ?? false;
+/** Inactivité au clavier et à la souris dans toute la session (ms) ; null hors de la session Lumen OS. */
+export const idleMs = (): Promise<number | null> => (inTauri() ? call<number | null>('idle_ms').catch(() => null) : Promise.resolve(null));
 export const installSystem = (): Promise<void> => call('install_system');
 /** Ouvre un fichier (chemin relatif au dossier personnel) avec l'appli par défaut de l'ordinateur. */
 export const exeSupport = (): Promise<ExeSupport | null> => (inTauri() ? orNull(call<ExeSupport>('exe_support')) : Promise.resolve(null));

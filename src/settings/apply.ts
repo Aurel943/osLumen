@@ -3,6 +3,12 @@ import { $ } from '../core/dom';
 import { S, Q, wallURL } from './state';
 
 const mq = matchMedia('(prefers-color-scheme: dark)');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let soft = false;
+/** Affichage sans carte graphique : les effets automatiques sont allégés. */
+export function setSoftRender(v: boolean): void { soft = v; apply(); }
+/** Effets allégés : pas de flou, pas d'animation (plus fluide sur un petit PC ou une machine virtuelle). */
+export const lightFx = (): boolean => S.fx === 'light' || (S.fx === 'auto' && (soft || calm.matches));
 
 /** Applique les réglages à l'interface : thème, accent, fond d'écran, luminosité, icônes de la zone de notification. */
 export function apply(): void {
@@ -18,7 +24,7 @@ export function apply(): void {
   $('#tVol .w1').style.display = !silent ? '' : 'none';
   $('#tVol .w2').style.display = !silent && S.vol > 50 ? '' : 'none';
   $('#tVol .x').style.display = silent ? '' : 'none';
-  document.body.classList.toggle('eco', Q.eco);
+  document.body.classList.toggle('eco', Q.eco || lightFx());
   $('#tWifi').classList.toggle('off', !navigator.onLine);
   $('#usrN').textContent = S.user; $('#avL').textContent = (S.user.trim()[0] || 'U').toUpperCase();
   $<HTMLInputElement>('#qb').value = String(S.bright); $<HTMLInputElement>('#qv').value = String(S.vol);
@@ -28,5 +34,6 @@ export function apply(): void {
 /** Suit le thème du système et celui imposé par la page hôte (attribut data-theme). */
 export function initApply(): void {
   mq.addEventListener?.('change', apply);
+  calm.addEventListener?.('change', apply);
   new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }

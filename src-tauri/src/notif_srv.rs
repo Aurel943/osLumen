@@ -1,9 +1,23 @@
 //! Notifications des autres applis (Firefox, Boutique, Discord…) : Lumen OS fait office de serveur
 //! org.freedesktop.Notifications sur le bus D-Bus de la session et les affiche comme les siennes.
 //! Seulement dans la session Lumen OS sur Linux ; ailleurs, le système garde son propre centre de notifications.
-//! Aussi : verrouillage de l'écran juste avant la mise en veille (signal PrepareForSleep de logind).
+//! Aussi : verrouillage de l'écran juste avant la mise en veille (signal PrepareForSleep de logind), et
+//! service org.freedesktop.ScreenSaver, par lequel un lecteur vidéo (Firefox, VLC…) empêche le verrouillage automatique.
 
 use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+/// Demandes en cours d'empêcher le verrouillage automatique : numéro → nom D-Bus de l'appli qui l'a demandé.
+static INHIBIT: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
+
+/// Vrai si une appli (vidéo en cours…) demande de ne pas verrouiller l'écran.
+pub fn inhibited() -> bool { INHIBIT.lock().map(|m| m.as_ref().is_some_and(|m| !m.is_empty())).unwrap_or(false) }
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn inhibit_add(cookie: u32, owner: String) { if let Ok(mut m) = INHIBIT.lock() { m.get_or_insert_with(HashMap::new).insert(cookie, owner); } }
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn inhibit_del(f: impl Fn(u32, &str) -> bool) { if let Ok(mut m) = INHIBIT.lock() { if let Some(m) = m.as_mut() { m.retain(|c, o| !f(*c, o)); } } }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct ExtNotif { pub id: u32, pub app: String, pub summary: String, pub body: String }
@@ -45,6 +59,39 @@ mod srv {
         async fn close_notification(&self, _id: u32) {}
     }
 
+    /// org.freedesktop.ScreenSaver : Inhibit / UnInhibit, utilisés par les lecteurs vidéo et les navigateurs.
+    struct Saver { next: AtomicU32 }
+
+    #[zbus::interface(name = "org.freedesktop.ScreenSaver")]
+    impl Saver {
+        fn inhibit(&self, _app: String, _reason: String, #[zbus(header)] h: zbus::message::Header<'_>) -> u32 {
+            let c = self.next.fetch_add(1, Ordering::Relaxed);
+            super::inhibit_add(c, h.sender().map(|s| s.to_string()).unwrap_or_default());
+            c
+        }
+        fn un_inhibit(&self, cookie: u32) { super::inhibit_del(|c, _| c == cookie); }
+        fn get_active(&self) -> bool { false }
+    }
+
+    /// Une appli qui quitte sans lever sa demande (plantage) ne bloque pas le verrouillage pour toujours.
+    async fn watch_owners(conn: &zbus::Connection) -> zbus::Result<()> {
+        use futures_util::StreamExt;
+        let mut s = zbus::fdo::DBusProxy::new(conn).await?.receive_name_owner_changed().await?;
+        while let Some(sig) = s.next().await {
+            if let Ok(a) = sig.args() {
+                if a.new_owner.is_none() { let gone = a.name.to_string(); super::inhibit_del(|_, o| o == gone); }
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn run_saver() -> zbus::Result<()> {
+        let mut b = zbus::connection::Builder::session()?.name("org.freedesktop.ScreenSaver")?;
+        for path in ["/org/freedesktop/ScreenSaver", "/ScreenSaver"] { b = b.serve_at(path, Saver { next: AtomicU32::new(1) })?; }
+        let conn = b.build().await?;
+        watch_owners(&conn).await
+    }
+
     #[zbus::proxy(interface = "org.freedesktop.login1.Manager", default_service = "org.freedesktop.login1", default_path = "/org/freedesktop/login1")]
     trait Login1 {
         #[zbus(signal)]
@@ -84,6 +131,7 @@ pub fn start(app: &tauri::AppHandle) {
         });
         let a = app.clone();
         tauri::async_runtime::spawn(async move { let _ = srv::watch_sleep(a).await; });
+        tauri::async_runtime::spawn(async move { let _ = srv::run_saver().await; });
     }
     #[cfg(not(target_os = "linux"))]
     let _ = app;
@@ -98,5 +146,17 @@ mod tests {
         assert_eq!(plain("<b>Nouveau</b> message de <a href=\"x\">Léa</a>"), "Nouveau message de Léa");
         assert_eq!(plain("Tom &amp; Jerry &lt;3"), "Tom & Jerry <3");
         assert_eq!(plain("  a > b  "), "a > b");
+    }
+
+    #[test]
+    fn empecher_le_verrouillage() {
+        assert!(!inhibited());
+        inhibit_add(1, ":1.5".into());
+        inhibit_add(2, ":1.9".into());
+        assert!(inhibited());
+        inhibit_del(|c, _| c == 1);
+        assert!(inhibited());
+        inhibit_del(|_, o| o == ":1.9");
+        assert!(!inhibited());
     }
 }

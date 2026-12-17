@@ -53,7 +53,7 @@ for p in spice-vdagent open-vm-tools-desktop; do have "$p" && PKGS+=("$p"); done
 # Boutique d'applis (Flatpak) et fenêtre de mot de passe des mises à jour.
 for p in flatpak lxpolkit; do have "$p" && PKGS+=("$p"); done
 # Matériel : luminosité, Bluetooth, imprimantes ; codecs pour le Lecteur (MP3, H.264…).
-for p in brightnessctl bluez cups system-config-printer \
+for p in ufw brightnessctl bluez cups system-config-printer \
          gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav; do have "$p" && PKGS+=("$p"); done
 
 say "Installation du bureau de base (Xorg, son, réseau, navigateur)"
@@ -104,6 +104,16 @@ if [ -d /run/systemd/system ]; then
   systemctl set-default graphical.target >/dev/null
   systemctl enable lightdm >/dev/null 2>&1 || true
   systemctl enable NetworkManager >/dev/null 2>&1 || true
+fi
+
+# Pare-feu : connexions entrantes refusées, sortantes permises. SSH reste ouvert s'il est installé,
+# pour ne pas couper l'accès à une machine administrée à distance.
+if command -v ufw >/dev/null 2>&1; then
+  say "Activation du pare-feu"
+  if [ -e /usr/sbin/sshd ]; then ufw allow OpenSSH >/dev/null 2>&1 || ufw allow 22/tcp >/dev/null 2>&1 || true; fi
+  ufw default deny incoming >/dev/null 2>&1 || true
+  ufw default allow outgoing >/dev/null 2>&1 || true
+  ufw --force enable >/dev/null 2>&1 || echo "  (pare-feu non activé : activez-le plus tard avec « sudo ufw enable »)"
 fi
 
 say "Lumen OS est installé pour « $USER_NAME »."

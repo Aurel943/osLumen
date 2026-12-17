@@ -20,8 +20,11 @@ export function wallURL(i: number): string {
 }
 
 export type Theme = 'auto' | 'light' | 'dark';
-export interface Settings { theme: Theme; accent: string; wall: number; night: boolean; bright: number; vol: number; user: string; /** Appli de bureau : plein écran sans bordure au démarrage. */ shell: boolean }
-export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false };
+export type Fx = 'auto' | 'full' | 'light';
+export interface Settings { theme: Theme; accent: string; wall: number; night: boolean; bright: number; vol: number; user: string; /** Appli de bureau : plein écran sans bordure au démarrage. */ shell: boolean;
+  /** Effets visuels (flou, animations) ; « auto » les allège sans carte graphique ou si le système demande moins d'animations. */ fx: Fx;
+  /** Verrouillage automatique après ce nombre de minutes d'inactivité (0 : jamais), si un code est défini. */ lockAfter: number }
+export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false, fx: 'auto', lockAfter: 10 };
 
 /** Réglages persistants (clé « set » du stockage), chargés par loadSettings au démarrage. */
 export const S: Settings = { ...DEFAULTS };

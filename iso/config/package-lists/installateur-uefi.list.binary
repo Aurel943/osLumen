@@ -1,3 +1,6 @@
 # Chargeur de démarrage UEFI pour l'installateur (voir installateur-bios.list.binary).
 grub-efi
 grub-efi-amd64
+# Démarrage sécurisé (Secure Boot) du système installé : chargeur signé reconnu par les PC.
+shim-signed
+grub-efi-amd64-signed

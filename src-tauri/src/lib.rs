@@ -88,6 +88,7 @@ pub fn run() {
             xwin_cmd::ext_windows,
             xwin_cmd::ext_window_action,
             xwin_cmd::screen_capture,
+            xwin_cmd::idle_ms,
             hw_cmd::brightness_get,
             hw_cmd::brightness_set,
             hw_cmd::bt_list,

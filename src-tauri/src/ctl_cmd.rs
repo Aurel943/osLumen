@@ -483,6 +483,8 @@ pub struct SessionInfo {
     pub is_session: bool,
     /// Lumen OS démarré depuis l'image ISO (mode essai), installateur disponible.
     pub live: bool,
+    /// Affichage sans accélération graphique : l'interface allège ses effets (flou, animations).
+    pub soft_render: bool,
 }
 
 /// Mode essai : système démarré depuis le support live, avec le lanceur de l'installateur.
@@ -493,7 +495,12 @@ fn live_installer() -> Option<std::path::PathBuf> {
 
 #[tauri::command]
 pub fn session_info() -> SessionInfo {
-    SessionInfo { is_session: std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1"), live: live_installer().is_some() }
+    SessionInfo {
+        is_session: std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1"),
+        live: live_installer().is_some(),
+        // Pas de carte graphique utilisable (machine virtuelle…) : lumen-os-session a coupé l'accélération.
+        soft_render: std::env::var("WEBKIT_DISABLE_COMPOSITING_MODE").is_ok_and(|v| v == "1"),
+    }
 }
 
 /// Lance l'installateur de Lumen OS (mode essai seulement).

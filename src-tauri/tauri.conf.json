@@ -50,6 +50,7 @@
           "flatpak",
           "lxpolkit",
           "curl",
+          "ufw",
           "brightnessctl",
           "bluez",
           "cups",

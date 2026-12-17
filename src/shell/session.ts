@@ -8,7 +8,7 @@ import { toast } from './toast';
 import { menu, type MenuItem } from './contextmenu';
 import { ask } from '../wm/dialog';
 import { checkPin, hasPin } from './pin';
-import { errText, isLive, isSession, power, type PowerAction } from '../system/controls';
+import { errText, idleMs, isLive, isSession, power, type PowerAction } from '../system/controls';
 
 let greeted = false, fails = 0, waitUntil = 0;
 const locked = () => !$('#lock').classList.contains('up');
@@ -93,7 +93,24 @@ export async function powerMenu(x: number, bottom: number): Promise<void> {
   menu(x, bottom - (items.length * 36), items);
 }
 
+/**
+ * Verrouillage automatique après S.lockAfter minutes sans activité, si un code est défini.
+ * Dans la session Lumen OS, l'inactivité est mesurée dans toutes les applis (et une vidéo en cours l'empêche) ;
+ * ailleurs, seulement dans Lumen OS.
+ */
+function watchIdle(): void {
+  let last = Date.now();
+  for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => { last = Date.now(); }, { passive: true, capture: true });
+  setInterval(async () => {
+    if (!S.lockAfter || !hasPin() || locked()) return;
+    const playing = [...document.querySelectorAll<HTMLMediaElement>('video')].some(v => !v.paused);
+    const idle = playing ? 0 : (await idleMs()) ?? Date.now() - last;
+    if (idle >= S.lockAfter * 60_000 && !locked()) lock();
+  }, 20_000);
+}
+
 export function initSession(): void {
+  watchIdle();
   $('#lock').onclick = e => { if (!(e.target as Element).closest('#lkF')) unlock(); };
   $('#sleep').onclick = () => { $('#sleep').hidden = true; lock(); };
   $('#off').onclick = reboot;
