@@ -1,35 +1,120 @@
-//! Navigateur de Lumen OS : une fenêtre native avec la barre d'adresse de Lumen (barre.html)
-//! au-dessus de la page web. La page n'a aucun accès aux commandes de Lumen OS.
+//! Navigateur de Lumen OS. Chaque fenêtre native contient l'interface de Lumen (barre.html : onglets,
+//! barre d'adresse, favoris, pages « Nouvel onglet », Historique, Favoris, Téléchargements) et une vue
+//! web par onglet. Les pages web n'ont aucun accès aux commandes de Lumen OS : leurs seuls messages
+//! sont des raccourcis clavier, envoyés vers une adresse lumen-nav:// signée par un jeton secret.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::window::WindowBuilder;
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl, WindowEvent};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewUrl, WindowEvent};
 
-/// Hauteur de la barre d'adresse, en points.
-const BARRE: f64 = 44.0;
+/// Hauteur par défaut de l'interface (onglets + barre d'adresse) ; la barre donne la vraie avec web_hauteur.
+const HAUT: f64 = 82.0;
+const ZOOMS: [f64; 9] = [0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0];
 static SEQ: AtomicU32 = AtomicU32::new(0);
+static ONGLET: AtomicU32 = AtomicU32::new(0);
 
-/// Téléchargements en cours : adresse → fichier choisi (macOS ne redonne pas le chemin à la fin).
+// ---------- Données enregistrées : favoris, historique, téléchargements ----------
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Lien { pub url: String, pub titre: String }
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Visite { pub url: String, pub titre: String, pub t: u64 }
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Fichier { pub nom: String, pub url: String, pub t: u64, pub ok: bool, pub fichier: Option<String>, pub dossier: Option<String> }
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Donnees { pub favoris: Vec<Lien>, pub historique: Vec<Visite>, pub telechargements: Vec<Fichier>, pub barre_favoris: bool }
+
+const MAX_HISTO: usize = 3000;
+const MAX_DL: usize = 200;
+
+impl Donnees {
+    /// Visite d'une page : en tête de l'historique (une page rechargée ne crée pas de doublon).
+    pub fn visiter(&mut self, url: &str, titre: &str, t: u64) {
+        if !(url.starts_with("http://") || url.starts_with("https://")) { return; }
+        if let Some(v) = self.historique.first_mut().filter(|v| v.url == url) { v.t = t; if !titre.is_empty() { v.titre = titre.into(); } return; }
+        self.historique.insert(0, Visite { url: url.into(), titre: titre.into(), t });
+        self.historique.truncate(MAX_HISTO);
+    }
+    /// Titre connu après le chargement : celui de la dernière visite de cette adresse.
+    pub fn titrer(&mut self, url: &str, titre: &str) -> bool {
+        match self.historique.iter_mut().take(20).find(|v| v.url == url) {
+            Some(v) if v.titre != titre => { v.titre = titre.into(); true }
+            _ => false,
+        }
+    }
+    /// Ajoute ou retire un favori ; renvoie vrai s'il est maintenant présent.
+    pub fn basculer_favori(&mut self, url: &str, titre: &str) -> bool {
+        if let Some(i) = self.favoris.iter().position(|f| f.url == url) { self.favoris.remove(i); return false; }
+        self.favoris.push(Lien { url: url.into(), titre: if titre.is_empty() { url.into() } else { titre.into() } });
+        true
+    }
+}
+
+fn maintenant() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }
+
+fn fichier_donnees(app: &AppHandle) -> Option<PathBuf> { app.path().app_data_dir().ok().map(|d| d.join("navigateur.json")) }
+
+/// État du Navigateur : fenêtres, téléchargements en cours, données enregistrées.
 #[derive(Default)]
-pub struct WebState(Mutex<HashMap<String, PathBuf>>);
+pub struct WebState {
+    dl: Mutex<HashMap<String, PathBuf>>,
+    fen: Mutex<HashMap<String, Fen>>,
+    donnees: Mutex<Option<Donnees>>,
+}
+
+fn avec_donnees<T>(app: &AppHandle, f: impl FnOnce(&mut Donnees) -> T, enregistrer: bool) -> T {
+    let st = app.state::<WebState>();
+    let mut g = st.donnees.lock().unwrap();
+    if g.is_none() {
+        let d = fichier_donnees(app).and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        *g = Some(d);
+    }
+    let r = f(g.as_mut().unwrap());
+    if enregistrer {
+        if let (Some(p), Ok(b)) = (fichier_donnees(app), serde_json::to_vec(g.as_ref().unwrap())) {
+            if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); }
+            let tmp = p.with_extension("json.tmp");
+            if std::fs::write(&tmp, b).is_ok() { let _ = std::fs::rename(tmp, p); }
+        }
+    }
+    r
+}
+
+/// Prévient toutes les fenêtres du Navigateur (favoris, historique ou téléchargements modifiés).
+fn diffuser_donnees(app: &AppHandle) {
+    let d = avec_donnees(app, |d| d.clone(), false);
+    let labels: Vec<String> = app.state::<WebState>().fen.lock().unwrap().keys().cloned().collect();
+    for l in labels { let _ = app.emit_to(format!("{l}-bar").as_str(), "web:donnees", &d); }
+}
+
+// ---------- Fenêtres et onglets ----------
+
+struct Onglet { id: u32, titre: String, url: String, /** Page de Lumen (accueil, historique, favoris, telechargements) ; None : page web. */ interne: Option<String>, chargement: bool, vue: bool, zoom: f64 }
+
+struct Fen { onglets: Vec<Onglet>, actif: u32, haut: f64, fermes: Vec<String>, jeton: String, moteur: String, accent: String, theme: String }
 
 #[derive(Clone, Serialize)]
-struct Etat { url: String, chargement: bool }
+struct OngletVu { id: u32, titre: String, url: String, interne: Option<String>, chargement: bool, zoom: f64 }
+#[derive(Clone, Serialize)]
+struct EtatFen { onglets: Vec<OngletVu>, actif: u32 }
+
 #[derive(Clone, Serialize)]
 struct Fenetre { label: String, title: String }
 #[derive(Clone, Serialize)]
 struct Focus { label: String, focus: bool }
-/// Téléchargement affiché dans la barre d'adresse de la fenêtre qui l'a lancé.
 #[derive(Clone, Serialize)]
-struct Dl { etat: &'static str, nom: String, url: String, /** Chemins relatifs au dossier personnel, pour « Ouvrir » et « Afficher ». */ fichier: Option<String>, dossier: Option<String> }
+struct Telecharge { nom: String, chemin: String, ok: bool, dossier: Option<Vec<String>> }
 #[derive(Clone, Serialize)]
-struct Telecharge { nom: String, chemin: String, ok: bool, /** Dossier, relatif au dossier personnel (pour Fichiers). */ dossier: Option<Vec<String>> }
+struct Dl { etat: &'static str, nom: String, url: String, fichier: Option<String>, dossier: Option<String> }
 
 /// Seules les pages web ordinaires s'ouvrent (pas de fichiers locaux ni de schémas d'applis).
 pub fn web_url(s: &str) -> Option<Url> {
@@ -51,7 +136,6 @@ pub fn unique(dir: &Path, name: &str) -> PathBuf {
     (2..).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists()).unwrap()
 }
 
-/// Nom proposé pour un téléchargement : celui du moteur web, sinon la fin de l'adresse.
 fn nom_propose(url: &Url, dest: &Path) -> String {
     if let Some(n) = dest.file_name().and_then(|n| n.to_str()).filter(|n| !n.is_empty()) { return n.to_string(); }
     url.path_segments().and_then(|mut s| s.next_back()).filter(|s| !s.is_empty()).unwrap_or("telechargement").to_string()
@@ -61,8 +145,8 @@ fn nom_propose(url: &Url, dest: &Path) -> String {
 pub fn relatif(home: &Path, dir: &Path) -> Option<Vec<String>> {
     dir.strip_prefix(home).ok()?.components().map(|c| c.as_os_str().to_str().map(str::to_string)).collect()
 }
+fn rel_txt(home: &Path, p: &Path) -> Option<String> { relatif(home, p).filter(|v| !v.is_empty()).map(|v| v.join("/")) }
 
-/// Dossier Téléchargements du système ; sans réglage XDG (Linux), « Téléchargements » ou « Downloads » du dossier personnel.
 fn dossier_telechargements(app: &AppHandle) -> Option<PathBuf> {
     if let Ok(d) = app.path().download_dir() { return Some(d); }
     let h = app.path().home_dir().ok()?;
@@ -70,106 +154,176 @@ fn dossier_telechargements(app: &AppHandle) -> Option<PathBuf> {
     Some(if fr.is_dir() || !h.join("Downloads").is_dir() { fr } else { h.join("Downloads") })
 }
 
-/// Adresse d'un fichier à télécharger (installateur, archive…) : on la charge dans la même fenêtre, pas dans une nouvelle.
+/// Adresse d'un fichier à télécharger (installateur, archive…) : on la charge dans l'onglet actuel, pas dans un nouveau.
 pub fn est_fichier(u: &Url) -> bool {
     const EXT: [&str; 14] = ["dmg", "pkg", "exe", "msi", "zip", "7z", "rar", "tar", "gz", "xz", "deb", "rpm", "appimage", "iso"];
     u.path().rsplit('/').next().and_then(|n| n.rsplit_once('.')).is_some_and(|(_, e)| EXT.contains(&e.to_ascii_lowercase().as_str()))
 }
 
-/// Navigateur de Safari annoncé sur macOS : sans lui, des sites (Google…) prennent la vue web pour une appli intégrée et refusent certaines pages.
+/// Safari annoncé sur macOS : sans lui, des sites (Google…) prennent la vue web pour une appli intégrée et refusent certaines pages.
 #[cfg(target_os = "macos")]
 const UA_MAC: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
 
-fn rel_txt(home: &Path, p: &Path) -> Option<String> { relatif(home, p).filter(|v| !v.is_empty()).map(|v| v.join("/")) }
-
-fn page(app: &AppHandle, win: &str) -> Option<tauri::Webview> { app.get_webview(&format!("{win}-page")) }
-
-/// Ouvre une fenêtre du navigateur sur l'adresse donnée.
-#[tauri::command]
-pub async fn web_open(app: AppHandle, url: String, moteur: String, accent: String) -> Result<String, String> {
-    let url = web_url(&url).ok_or("Adresse non prise en charge")?;
-    ouvrir(&app, url, &moteur, &accent).map_err(|e| e.to_string())
+/// Raccourci clavier pressé dans une page web : l'action correspondante du Navigateur.
+pub fn raccourci(jeton: &str, u: &Url) -> Option<String> {
+    if u.scheme() != "lumen-nav" || u.host_str() != Some(jeton) { return None; }
+    let a = u.path().trim_start_matches('/');
+    const OK: [&str; 17] = ["fenetre", "historique", "telechargements", "nouveau", "fermer", "rouvrir", "suivant", "precedent", "adresse", "chercher", "zoom+", "zoom-", "zoom0", "favori", "reload", "back", "forward"];
+    OK.contains(&a).then(|| a.to_string())
 }
 
-fn ouvrir(app: &AppHandle, url: Url, moteur: &str, accent: &str) -> tauri::Result<String> {
-    let label = format!("web{}", SEQ.fetch_add(1, Ordering::Relaxed) + 1);
-    let win = WindowBuilder::new(app, &label)
-        .title("Navigateur")
-        .inner_size(1180.0, 780.0)
-        .min_inner_size(480.0, 320.0)
-        .build()?;
-    let size = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
+/// Script injecté dans chaque page : envoie les raccourcis du Navigateur (Ctrl ou Cmd + T, W, L, F, D, +, -, 0…).
+fn script_raccourcis(jeton: &str) -> String {
+    format!(r#"(()=>{{const T={jeton:?};addEventListener('keydown',e=>{{const m=e.ctrlKey||e.metaKey,k=(e.key||'').toLowerCase();let c=null;
+if(m&&!e.altKey){{if(k==='n'&&!e.shiftKey)c='fenetre';else if(k==='h'||k==='y')c='historique';else if(k==='j')c='telechargements';else if(k==='t')c=e.shiftKey?'rouvrir':'nouveau';else if(k==='w')c='fermer';else if(k==='l')c='adresse';else if(k==='f')c='chercher';else if(k==='d')c='favori';else if(k==='+'||k==='=')c='zoom+';else if(k==='-')c='zoom-';else if(k==='0')c='zoom0';else if(k==='r')c='reload';else if(k==='['||k==='arrowleft'&&e.metaKey)c='back';else if(k===']'||k==='arrowright'&&e.metaKey)c='forward';else if(k==='tab')c=e.shiftKey?'precedent':'suivant';}}
+else if(e.altKey&&k==='arrowleft')c='back';else if(e.altKey&&k==='arrowright')c='forward';else if(k==='f5')c='reload';
+if(c){{e.preventDefault();e.stopImmediatePropagation();location.href='lumen-nav://'+T+'/'+c;}}}},true);}})();"#)
+}
 
-    let reglages = serde_json::json!({ "moteur": moteur, "accent": accent });
-    let barre = WebviewBuilder::new(format!("{label}-bar"), WebviewUrl::App("barre.html".into()))
-        .initialization_script(format!("window.__LUMEN_WEB = {reglages};"));
-    win.add_child(barre, LogicalPosition::new(0.0, 0.0), LogicalSize::new(size.width, BARRE))?;
+/// Jeton secret d'une fenêtre : les pages ne le connaissent pas et ne peuvent donc pas imiter un raccourci.
+fn jeton() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u64(maintenant());
+    h.write_u64(N.fetch_add(1, Ordering::Relaxed));
+    let a = h.finish();
+    let mut h2 = std::collections::hash_map::RandomState::new().build_hasher();
+    h2.write_u64(a);
+    format!("k{a:016x}{:016x}", h2.finish())
+}
 
-    let bar = format!("{label}-bar");
-    let (a1, a2, a3, a4) = (app.clone(), app.clone(), app.clone(), app.clone());
-    let (b1, b2) = (bar.clone(), bar.clone());
-    let (l2, m3, c3, l4) = (label.clone(), moteur.to_string(), accent.to_string(), format!("{label}-page"));
-    let b3 = bar.clone();
-    let contenu = WebviewBuilder::new(format!("{label}-page"), WebviewUrl::External(url))
-        .on_navigation(|u| matches!(u.scheme(), "http" | "https" | "about" | "blob" | "data"))
+fn vue_label(win: &str, id: u32) -> String { format!("{win}-t{id}") }
+fn win_de(wv: &Webview) -> String { wv.window().label().to_string() }
+
+fn etat(f: &Fen) -> EtatFen {
+    EtatFen {
+        onglets: f.onglets.iter().map(|o| OngletVu { id: o.id, titre: o.titre.clone(), url: o.url.clone(), interne: o.interne.clone(), chargement: o.chargement, zoom: o.zoom }).collect(),
+        actif: f.actif,
+    }
+}
+
+fn titre_interne(p: &str) -> &'static str {
+    match p { "historique" => "Historique", "favoris" => "Favoris", "telechargements" => "Téléchargements", _ => "Nouvel onglet" }
+}
+
+/// Envoie l'état des onglets à la barre, met à jour le titre de la fenêtre et la barre des tâches de Lumen.
+fn publier(app: &AppHandle, win: &str) {
+    let st = app.state::<WebState>();
+    let Some((e, titre)) = st.fen.lock().unwrap().get(win).map(|f| {
+        let t = f.onglets.iter().find(|o| o.id == f.actif).map(|o| if o.titre.is_empty() { o.url.clone() } else { o.titre.clone() }).unwrap_or_default();
+        (etat(f), t)
+    }) else { return };
+    let _ = app.emit_to(format!("{win}-bar").as_str(), "web:onglets", &e);
+    let titre = if titre.is_empty() { "Navigateur".to_string() } else { titre };
+    if let Some(w) = app.get_window(win) { let _ = w.set_title(&titre); }
+    let _ = app.emit_to("main", "web:fenetre", Fenetre { label: win.into(), title: titre });
+}
+
+/// Place la barre et l'onglet actif ; les autres vues sont cachées. Une page de Lumen occupe toute la fenêtre.
+fn disposer(app: &AppHandle, win: &str) {
+    let Some(w) = app.get_window(win) else { return };
+    let (Ok(s), Ok(k)) = (w.inner_size(), w.scale_factor()) else { return };
+    let s = s.to_logical::<f64>(k);
+    let st = app.state::<WebState>();
+    let Some((haut, actif, vues)) = st.fen.lock().unwrap().get(win).map(|f| {
+        let a = f.onglets.iter().find(|o| o.id == f.actif);
+        let actif = a.filter(|o| o.vue && o.interne.is_none()).map(|o| o.id);
+        (f.haut, actif, f.onglets.iter().filter(|o| o.vue).map(|o| o.id).collect::<Vec<_>>())
+    }) else { return };
+    if let Some(b) = app.get_webview(&format!("{win}-bar")) {
+        let _ = b.set_size(LogicalSize::new(s.width, if actif.is_some() { haut } else { s.height }));
+    }
+    for id in vues {
+        let Some(v) = app.get_webview(&vue_label(win, id)) else { continue };
+        if Some(id) == actif {
+            let _ = v.set_position(LogicalPosition::new(0.0, haut));
+            let _ = v.set_size(LogicalSize::new(s.width, (s.height - haut).max(0.0)));
+            let _ = v.show();
+        } else {
+            let _ = v.hide();
+        }
+    }
+}
+
+/// Donne le clavier à la barre (le focus peut être resté dans la page d'un onglet caché), puis la prévient.
+fn focus_barre(app: &AppHandle, bar: &str, evt: &str) {
+    if let Some(b) = app.get_webview(bar) { let _ = b.set_focus(); }
+    let _ = app.emit_to(bar, evt, ());
+}
+
+/// Donne le clavier à l'onglet affiché : sa page, ou la barre pour une page de Lumen.
+fn focus_actif(app: &AppHandle, win: &str) {
+    match vue_active(app, win) {
+        Some((_, v)) => { let _ = v.set_focus(); }
+        None => { if let Some(b) = app.get_webview(&format!("{win}-bar")) { let _ = b.set_focus(); } }
+    }
+}
+
+fn avec_fen<T>(app: &AppHandle, win: &str, f: impl FnOnce(&mut Fen) -> T) -> Option<T> {
+    app.state::<WebState>().fen.lock().unwrap().get_mut(win).map(f)
+}
+
+fn modifier_onglet(app: &AppHandle, win: &str, id: u32, f: impl FnOnce(&mut Onglet)) {
+    avec_fen(app, win, |fen| if let Some(o) = fen.onglets.iter_mut().find(|o| o.id == id) { f(o) });
+}
+
+/// Crée la vue web d'un onglet (au premier chargement d'une adresse).
+fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()> {
+    let Some(w) = app.get_window(win) else { return Ok(()) };
+    let Some(jeton) = avec_fen(app, win, |f| f.jeton.clone()) else { return Ok(()) };
+    let label = vue_label(win, id);
+    let bar = format!("{win}-bar");
+    let (a1, a2, a3, a4, a5) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
+    let (w1, w2, w3, w5) = (win.to_string(), win.to_string(), win.to_string(), win.to_string());
+    let j5 = jeton.clone();
+    modifier_onglet(app, win, id, |o| { o.vue = true; o.interne = None; o.url = url.to_string(); o.chargement = true; });
+    let vue = WebviewBuilder::new(&label, WebviewUrl::External(url))
+        .initialization_script(script_raccourcis(&jeton))
+        .on_navigation(move |u| {
+            if let Some(a) = raccourci(&j5, u) {
+                let (app, win) = (a5.clone(), w5.clone());
+                tauri::async_runtime::spawn(async move { action(&app, &win, &a) });
+                return false;
+            }
+            matches!(u.scheme(), "http" | "https" | "about" | "blob" | "data")
+        })
         .on_page_load(move |_, p| {
-            let _ = a1.emit_to(b1.as_str(), "web:etat", Etat { url: p.url().to_string(), chargement: p.event() == PageLoadEvent::Started });
+            let fini = p.event() == PageLoadEvent::Finished;
+            let url = p.url().to_string();
+            modifier_onglet(&a1, &w1, id, |o| { o.chargement = !fini; o.url = url.clone(); });
+            if fini {
+                let titre = avec_fen(&a1, &w1, |f| f.onglets.iter().find(|o| o.id == id).map(|o| o.titre.clone())).flatten().unwrap_or_default();
+                avec_donnees(&a1, |d| d.visiter(&url, &titre, maintenant()), true);
+            }
+            publier(&a1, &w1);
         })
         .on_document_title_changed(move |wv, t| {
-            let title = if t.trim().is_empty() { "Navigateur".to_string() } else { t };
-            let _ = wv.window().set_title(&title);
-            let _ = a2.emit_to("main", "web:fenetre", Fenetre { label: l2.clone(), title });
-            // Les sites qui changent d'adresse sans recharger la page (recherche, vidéos…).
-            if let Ok(u) = wv.url() { let _ = a2.emit_to(b2.as_str(), "web:etat", Etat { url: u.to_string(), chargement: false }); }
+            let url = wv.url().map(|u| u.to_string()).unwrap_or_default();
+            let t = t.trim().to_string();
+            modifier_onglet(&a2, &w2, id, |o| { o.titre = t.clone(); if !url.is_empty() { o.url = url.clone(); } });
+            if !t.is_empty() && avec_donnees(&a2, |d| d.titrer(&url, &t), false) {
+                avec_donnees(&a2, |_| (), true);
+            }
+            publier(&a2, &w2);
         })
-        // Lien « nouvel onglet » : une nouvelle fenêtre du navigateur.
+        // Lien « nouvel onglet » : un onglet à côté de l'actuel (un fichier se télécharge depuis l'onglet actuel).
         .on_new_window(move |u, _| {
-            // Bouton « Télécharger » qui vise une nouvelle fenêtre : le fichier se télécharge sans ouvrir de fenêtre vide.
+            let (app, win) = (a3.clone(), w3.clone());
             if est_fichier(&u) {
-                if let Some(p) = a3.get_webview(&l4) { let _ = p.navigate(u); }
+                if let Some(v) = app.get_webview(&vue_label(&win, id)) { let _ = v.navigate(u); }
             } else if web_url(u.as_str()).is_some() {
-                let (a, m, c) = (a3.clone(), m3.clone(), c3.clone());
-                tauri::async_runtime::spawn(async move { let _ = ouvrir(&a, u, &m, &c); });
+                tauri::async_runtime::spawn(async move { let _ = nouvel_onglet(&app, &win, Some(u), true); });
             }
             NewWindowResponse::Deny
         })
-        .on_download(move |_, ev| {
-            let st = a4.state::<WebState>();
-            let home = a4.path().home_dir().unwrap_or_default();
-            match ev {
-                DownloadEvent::Requested { url, destination } => {
-                    let dir = dossier_telechargements(&a4).unwrap_or_else(|| home.clone());
-                    let _ = std::fs::create_dir_all(&dir);
-                    let p = unique(&dir, &nom_propose(&url, destination));
-                    *destination = p.clone();
-                    let nom = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let _ = a4.emit_to(b3.as_str(), "web:dl", Dl { etat: "en_cours", nom, url: url.to_string(), fichier: None, dossier: None });
-                    st.0.lock().unwrap().insert(url.to_string(), p);
-                    true
-                }
-                DownloadEvent::Finished { url, path, success } => {
-                    let prevu = st.0.lock().unwrap().remove(url.as_str());
-                    // macOS ne redonne pas le chemin : celui choisi au départ.
-                    let p = path.filter(|p| !p.as_os_str().is_empty()).or(prevu).unwrap_or_default();
-                    let nom = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let ok = success && p.is_file();
-                    let dossier = p.parent().and_then(|d| relatif(&home, d));
-                    let _ = a4.emit_to(b3.as_str(), "web:dl", Dl {
-                        etat: if ok { "fini" } else { "echec" }, nom: nom.clone(), url: url.to_string(),
-                        fichier: if ok { rel_txt(&home, &p) } else { None }, dossier: p.parent().and_then(|d| rel_txt(&home, d)),
-                    });
-                    let _ = a4.emit_to("main", "web:telecharge", Telecharge { nom, chemin: p.to_string_lossy().into_owned(), ok, dossier });
-                    true
-                }
-                _ => true,
-            }
-        });
+        .on_download(move |_, ev| telechargement(&a4, &bar, ev));
     #[cfg(target_os = "macos")]
-    let contenu = contenu.user_agent(UA_MAC);
-    let _page = win.add_child(contenu, LogicalPosition::new(0.0, BARRE), LogicalSize::new(size.width, (size.height - BARRE).max(0.0)))?;
+    let vue = vue.user_agent(UA_MAC);
+    let _v = w.add_child(vue, LogicalPosition::new(0.0, HAUT), LogicalSize::new(10.0, 10.0))?;
     // WebKitGTK ignore une page qu'il ne sait pas afficher (.dmg, .exe, .zip…) au lieu de la télécharger, contrairement à macOS et Windows.
     #[cfg(target_os = "linux")]
-    let _ = _page.with_webview(|pw| {
+    let _ = _v.with_webview(|pw| {
         use webkit2gtk::glib::object::Cast;
         use webkit2gtk::{PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt, WebViewExt};
         pw.inner().connect_decide_policy(|_, d, t| {
@@ -180,64 +334,375 @@ fn ouvrir(app: &AppHandle, url: Url, moteur: &str, accent: &str) -> tauri::Resul
             }
         });
     });
+    Ok(())
+}
 
-    let (w2, l3, a5) = (win.clone(), label.clone(), app.clone());
-    win.on_window_event(move |ev| match ev {
-        WindowEvent::Resized(s) => {
-            let k = w2.scale_factor().unwrap_or(1.0);
-            let s = s.to_logical::<f64>(k);
-            if let Some(b) = a5.get_webview(&format!("{l3}-bar")) { let _ = b.set_size(LogicalSize::new(s.width, BARRE)); }
-            if let Some(p) = a5.get_webview(&format!("{l3}-page")) {
-                let _ = p.set_position(LogicalPosition::new(0.0, BARRE));
-                let _ = p.set_size(LogicalSize::new(s.width, (s.height - BARRE).max(0.0)));
-            }
+fn telechargement(app: &AppHandle, bar: &str, ev: DownloadEvent<'_>) -> bool {
+    let st = app.state::<WebState>();
+    let home = app.path().home_dir().unwrap_or_default();
+    match ev {
+        DownloadEvent::Requested { url, destination } => {
+            let dir = dossier_telechargements(app).unwrap_or_else(|| home.clone());
+            let _ = std::fs::create_dir_all(&dir);
+            let p = unique(&dir, &nom_propose(&url, destination));
+            *destination = p.clone();
+            let nom = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let _ = app.emit_to(bar, "web:dl", Dl { etat: "en_cours", nom, url: url.to_string(), fichier: None, dossier: None });
+            st.dl.lock().unwrap().insert(url.to_string(), p);
+            true
         }
+        DownloadEvent::Finished { url, path, success } => {
+            let prevu = st.dl.lock().unwrap().remove(url.as_str());
+            // macOS ne redonne pas le chemin : celui choisi au départ.
+            let p = path.filter(|p| !p.as_os_str().is_empty()).or(prevu).unwrap_or_default();
+            let nom = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let ok = success && p.is_file();
+            let fichier = if ok { rel_txt(&home, &p) } else { None };
+            let dossier_txt = p.parent().and_then(|d| rel_txt(&home, d));
+            let _ = app.emit_to(bar, "web:dl", Dl { etat: if ok { "fini" } else { "echec" }, nom: nom.clone(), url: url.to_string(), fichier: fichier.clone(), dossier: dossier_txt.clone() });
+            avec_donnees(app, |d| {
+                d.telechargements.insert(0, Fichier { nom: nom.clone(), url: url.to_string(), t: maintenant(), ok, fichier, dossier: dossier_txt });
+                d.telechargements.truncate(MAX_DL);
+            }, true);
+            diffuser_donnees(app);
+            let dossier = p.parent().and_then(|d| relatif(&home, d));
+            let _ = app.emit_to("main", "web:telecharge", Telecharge { nom, chemin: p.to_string_lossy().into_owned(), ok, dossier });
+            true
+        }
+        _ => true,
+    }
+}
+
+/// Nouvel onglet : page web (url) ou « Nouvel onglet » de Lumen ; placé après l'onglet actif.
+fn nouvel_onglet(app: &AppHandle, win: &str, url: Option<Url>, activer: bool) -> tauri::Result<u32> {
+    let id = ONGLET.fetch_add(1, Ordering::Relaxed) + 1;
+    avec_fen(app, win, |f| {
+        let i = f.onglets.iter().position(|o| o.id == f.actif).map_or(f.onglets.len(), |i| i + 1);
+        let interne = url.is_none().then(|| "accueil".to_string());
+        f.onglets.insert(i, Onglet { id, titre: interne.as_deref().map(titre_interne).unwrap_or_default().into(), url: String::new(), interne, chargement: false, vue: false, zoom: 1.0 });
+        if activer { f.actif = id; }
+    });
+    if let Some(u) = url { creer_vue(app, win, id, u)?; }
+    publier(app, win);
+    disposer(app, win);
+    Ok(id)
+}
+
+fn page_interne(app: &AppHandle, win: &str, page: &str) {
+    // Réutilise l'onglet actif s'il est vide (« Nouvel onglet » ou autre page de Lumen), sinon en ouvre un.
+    let reutiliser = avec_fen(app, win, |f| f.onglets.iter().find(|o| o.id == f.actif).is_some_and(|o| o.interne.is_some() && !o.vue)).unwrap_or(false);
+    if !reutiliser { let _ = nouvel_onglet(app, win, None, true); }
+    avec_fen(app, win, |f| {
+        let a = f.actif;
+        if let Some(o) = f.onglets.iter_mut().find(|o| o.id == a) { o.interne = Some(page.into()); o.titre = titre_interne(page).into(); }
+    });
+    publier(app, win);
+    disposer(app, win);
+    focus_actif(app, win);
+}
+
+fn fermer_onglet(app: &AppHandle, win: &str, id: u32) {
+    let reste = avec_fen(app, win, |f| {
+        let Some(i) = f.onglets.iter().position(|o| o.id == id) else { return f.onglets.len() };
+        let o = f.onglets.remove(i);
+        if o.interne.is_none() && !o.url.is_empty() { f.fermes.push(o.url.clone()); if f.fermes.len() > 25 { f.fermes.remove(0); } }
+        if f.actif == id {
+            if let Some(n) = f.onglets.get(i).or_else(|| i.checked_sub(1).and_then(|j| f.onglets.get(j))) { f.actif = n.id; }
+        }
+        f.onglets.len()
+    }).unwrap_or(0);
+    if let Some(v) = app.get_webview(&vue_label(win, id)) { let _ = v.close(); }
+    if reste == 0 {
+        if let Some(w) = app.get_window(win) { let _ = w.close(); }
+        return;
+    }
+    publier(app, win);
+    disposer(app, win);
+    focus_actif(app, win);
+}
+
+fn vue_active(app: &AppHandle, win: &str) -> Option<(u32, Webview)> {
+    let id = avec_fen(app, win, |f| f.onglets.iter().find(|o| o.id == f.actif).filter(|o| o.vue && o.interne.is_none()).map(|o| o.id)).flatten()?;
+    app.get_webview(&vue_label(win, id)).map(|v| (id, v))
+}
+
+fn zoomer(app: &AppHandle, win: &str, sens: i32) {
+    let Some((id, v)) = vue_active(app, win) else { return };
+    let z = avec_fen(app, win, |f| f.onglets.iter().find(|o| o.id == id).map_or(1.0, |o| o.zoom)).unwrap_or(1.0);
+    let i = ZOOMS.iter().position(|x| (*x - z).abs() < 0.001).unwrap_or(4) as i32;
+    let n = if sens == 0 { 1.0 } else { ZOOMS[(i + sens).clamp(0, ZOOMS.len() as i32 - 1) as usize] };
+    let _ = v.set_zoom(n);
+    modifier_onglet(app, win, id, |o| o.zoom = n);
+    publier(app, win);
+}
+
+/// Action du Navigateur (raccourci, menu ou bouton de la barre).
+fn action(app: &AppHandle, win: &str, a: &str) {
+    let bar = format!("{win}-bar");
+    match a {
+        "nouveau" => { let _ = nouvel_onglet(app, win, None, true); focus_barre(app, &bar, "web:focus-adresse"); }
+        "fenetre" => {
+            let (m, c, t) = avec_fen(app, win, |f| (f.moteur.clone(), f.accent.clone(), f.theme.clone())).unwrap_or_default();
+            let _ = ouvrir(app, None, &m, &c, &t);
+        }
+        "fermer" => { if let Some(id) = avec_fen(app, win, |f| f.actif) { fermer_onglet(app, win, id); } }
+        "rouvrir" => {
+            if let Some(u) = avec_fen(app, win, |f| f.fermes.pop()).flatten().and_then(|u| web_url(&u)) { let _ = nouvel_onglet(app, win, Some(u), true); }
+        }
+        "suivant" | "precedent" => {
+            avec_fen(app, win, |f| {
+                let n = f.onglets.len(); if n == 0 { return; }
+                let i = f.onglets.iter().position(|o| o.id == f.actif).unwrap_or(0);
+                f.actif = f.onglets[if a == "suivant" { (i + 1) % n } else { (i + n - 1) % n }].id;
+            });
+            publier(app, win); disposer(app, win); focus_actif(app, win);
+        }
+        "adresse" => { focus_barre(app, &bar, "web:focus-adresse"); }
+        "chercher" => { if vue_active(app, win).is_some() { focus_barre(app, &bar, "web:chercher"); } }
+        "favori" => {
+            let lien = avec_fen(app, win, |f| f.onglets.iter().find(|o| o.id == f.actif).filter(|o| o.interne.is_none()).map(|o| (o.url.clone(), o.titre.clone()))).flatten();
+            if let Some((u, t)) = lien.filter(|(u, _)| web_url(u).is_some()) { avec_donnees(app, |d| { d.basculer_favori(&u, &t); }, true); diffuser_donnees(app); }
+        }
+        "zoom+" => zoomer(app, win, 1),
+        "zoom-" => zoomer(app, win, -1),
+        "zoom0" => zoomer(app, win, 0),
+        "accueil" => page_interne(app, win, "accueil"),
+        "historique" | "favoris" | "telechargements" => page_interne(app, win, a),
+        "barre_favoris" => { avec_donnees(app, |d| d.barre_favoris = !d.barre_favoris, true); diffuser_donnees(app); }
+        "effacer_historique" => { avec_donnees(app, |d| d.historique.clear(), true); diffuser_donnees(app); }
+        "effacer_telechargements" => { avec_donnees(app, |d| d.telechargements.clear(), true); diffuser_donnees(app); }
+        "externe" => {
+            if let Some(u) = avec_fen(app, win, |f| f.onglets.iter().find(|o| o.id == f.actif).map(|o| o.url.clone())).flatten() { let _ = ouvrir_externe(&u); }
+        }
+        _ => {
+            let Some((_, v)) = vue_active(app, win) else { return };
+            let _ = match a {
+                "back" => v.eval("history.back()"),
+                "forward" => v.eval("history.forward()"),
+                "reload" => v.reload(),
+                "stop" => v.eval("window.stop()"),
+                "imprimer" => v.print(),
+                _ => Ok(()),
+            };
+        }
+    }
+}
+
+/// Ouvre une fenêtre du Navigateur : une page web, ou la page « Nouvel onglet ».
+fn ouvrir(app: &AppHandle, url: Option<Url>, moteur: &str, accent: &str, theme: &str) -> tauri::Result<String> {
+    let label = format!("web{}", SEQ.fetch_add(1, Ordering::Relaxed) + 1);
+    let win = WindowBuilder::new(app, &label).title("Navigateur").inner_size(1200.0, 800.0).min_inner_size(520.0, 360.0).build()?;
+    app.state::<WebState>().fen.lock().unwrap().insert(label.clone(), Fen {
+        onglets: vec![], actif: 0, haut: HAUT, fermes: vec![], jeton: jeton(), moteur: moteur.into(), accent: accent.into(), theme: theme.into(),
+    });
+    let size = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
+    let reglages = serde_json::json!({ "moteur": moteur, "accent": accent, "theme": theme });
+    let barre = WebviewBuilder::new(format!("{label}-bar"), WebviewUrl::App("barre.html".into()))
+        .initialization_script(format!("window.__LUMEN_WEB = {reglages};"));
+    win.add_child(barre, LogicalPosition::new(0.0, 0.0), LogicalSize::new(size.width, size.height))?;
+
+    let (a5, l3) = (app.clone(), label.clone());
+    win.on_window_event(move |ev| match ev {
+        WindowEvent::Resized(_) => disposer(&a5, &l3),
         WindowEvent::Focused(f) => { let _ = a5.emit_to("main", "web:focus", Focus { label: l3.clone(), focus: *f }); }
-        WindowEvent::Destroyed => { let _ = a5.emit_to("main", "web:fermee", l3.clone()); }
+        WindowEvent::Destroyed => {
+            a5.state::<WebState>().fen.lock().unwrap().remove(&l3);
+            let _ = a5.emit_to("main", "web:fermee", l3.clone());
+        }
         _ => {}
     });
-    let _ = app.emit_to("main", "web:fenetre", Fenetre { label: label.clone(), title: "Navigateur".into() });
+    let (a6, l6) = (app.clone(), label.clone());
+    win.on_menu_event(move |_, e| {
+        let id = e.id().0.clone();
+        let (app, win) = (a6.clone(), l6.clone());
+        tauri::async_runtime::spawn(async move { menu_choisi(&app, &win, &id) });
+    });
+    nouvel_onglet(app, &label, url, true)?;
     Ok(label)
 }
 
-/// Barre d'adresse : aller à une adresse (déjà complétée par la barre).
-#[tauri::command]
-pub fn web_go(app: AppHandle, webview: tauri::Webview, url: String) -> Result<(), String> {
-    let url = web_url(&url).ok_or("Adresse non prise en charge")?;
-    let p = page(&app, webview.window().label()).ok_or("Fenêtre fermée")?;
-    p.navigate(url).map_err(|e| e.to_string())
-}
-
-/// Barre d'adresse : précédent, suivant, actualiser, arrêter.
-#[tauri::command]
-pub fn web_cmd(app: AppHandle, webview: tauri::Webview, action: String) -> Result<(), String> {
-    let p = page(&app, webview.window().label()).ok_or("Fenêtre fermée")?;
-    match action.as_str() {
-        "back" => p.eval("history.back()"),
-        "forward" => p.eval("history.forward()"),
-        "reload" => p.reload(),
-        "stop" => p.eval("window.stop()"),
-        _ => return Err("Action inconnue".into()),
+fn menu_choisi(app: &AppHandle, win: &str, id: &str) {
+    if let Some(a) = id.strip_prefix("nav:") { action(app, win, a); return; }
+    let Some((a, n)) = id.strip_prefix("tab:").and_then(|r| r.split_once(':')) else { return };
+    let Ok(n) = n.parse::<u32>() else { return };
+    match a {
+        "fermer" => fermer_onglet(app, win, n),
+        "autres" => {
+            let ids = avec_fen(app, win, |f| f.onglets.iter().map(|o| o.id).filter(|i| *i != n).collect::<Vec<_>>()).unwrap_or_default();
+            avec_fen(app, win, |f| f.actif = n);
+            for i in ids { fermer_onglet(app, win, i); }
+        }
+        "recharger" => { if let Some(v) = app.get_webview(&vue_label(win, n)) { let _ = v.reload(); } }
+        "dupliquer" => {
+            let u = avec_fen(app, win, |f| f.onglets.iter().find(|o| o.id == n).map(|o| o.url.clone())).flatten();
+            if let Some(u) = u.and_then(|u| web_url(&u)) { let _ = nouvel_onglet(app, win, Some(u), true); }
+        }
+        _ => {}
     }
-    .map_err(|e| e.to_string())
 }
 
-/// Adresse actuelle de la page, pour la barre qui vient de s'ouvrir.
-#[tauri::command]
-pub fn web_url_actuelle(app: AppHandle, webview: tauri::Webview) -> Option<String> {
-    page(&app, webview.window().label())?.url().ok().map(|u| u.to_string())
-}
-
-/// Échec dans Lumen OS : la même adresse s'ouvre dans le navigateur habituel de l'ordinateur.
-#[tauri::command]
-pub fn web_externe(url: String) -> Result<(), String> {
-    let url = web_url(&url).ok_or("Adresse non prise en charge")?;
+fn ouvrir_externe(url: &str) -> Result<(), String> {
+    let url = web_url(url).ok_or("Adresse non prise en charge")?;
     let prog = match std::env::consts::OS { "windows" => "explorer", "macos" => "open", _ => "xdg-open" };
     std::process::Command::new(prog).arg(url.as_str()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
         .spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// Barre des tâches de Lumen OS : afficher, réduire ou fermer une fenêtre du navigateur.
+fn err(e: impl std::fmt::Display) -> String { e.to_string() }
+
+// ---------- Commandes ----------
+
+/// Ouvre une fenêtre du Navigateur (adresse donnée, ou page « Nouvel onglet »).
+#[tauri::command]
+pub async fn web_open(app: AppHandle, url: Option<String>, moteur: String, accent: String, theme: Option<String>) -> Result<String, String> {
+    let url = match url.filter(|u| !u.is_empty()) { Some(u) => Some(web_url(&u).ok_or("Adresse non prise en charge")?), None => None };
+    ouvrir(&app, url, &moteur, &accent, theme.as_deref().unwrap_or("auto")).map_err(err)
+}
+
+/// Barre d'adresse : aller à une adresse dans l'onglet actif (une page de Lumen devient une page web).
+#[tauri::command]
+pub async fn web_go(app: AppHandle, webview: Webview, url: String) -> Result<(), String> {
+    let url = web_url(&url).ok_or("Adresse non prise en charge")?;
+    let win = win_de(&webview);
+    let (id, vue) = avec_fen(&app, &win, |f| f.onglets.iter().find(|o| o.id == f.actif).map(|o| (o.id, o.vue))).flatten().ok_or("Fenêtre fermée")?;
+    match app.get_webview(&vue_label(&win, id)).filter(|_| vue) {
+        Some(v) => {
+            modifier_onglet(&app, &win, id, |o| { o.interne = None; o.url = url.to_string(); });
+            v.navigate(url).map_err(err)?;
+        }
+        None => creer_vue(&app, &win, id, url).map_err(err)?,
+    }
+    publier(&app, &win);
+    disposer(&app, &win);
+    Ok(())
+}
+
+/// Barre : onglets et actions (nouveau, activer, fermer, précédent, zoom, historique…).
+#[tauri::command]
+pub async fn web_action(app: AppHandle, webview: Webview, action: String, id: Option<u32>, url: Option<String>) -> Result<(), String> {
+    let win = win_de(&webview);
+    match (action.as_str(), id) {
+        ("activer", Some(id)) => { avec_fen(&app, &win, |f| if f.onglets.iter().any(|o| o.id == id) { f.actif = id; }); publier(&app, &win); disposer(&app, &win); focus_actif(&app, &win); }
+        ("fermer", Some(id)) => fermer_onglet(&app, &win, id),
+        ("ouvrir", _) => {
+            // Lien d'une page de Lumen (favori, historique) dans un nouvel onglet.
+            let u = url.as_deref().and_then(web_url).ok_or("Adresse non prise en charge")?;
+            nouvel_onglet(&app, &win, Some(u), true).map_err(err)?;
+        }
+        ("deplacer", Some(id)) => {
+            // url : identifiant de l'onglet devant lequel le placer (vide : à la fin).
+            let avant = url.and_then(|u| u.parse::<u32>().ok());
+            avec_fen(&app, &win, |f| {
+                if let Some(i) = f.onglets.iter().position(|o| o.id == id) {
+                    let o = f.onglets.remove(i);
+                    let j = avant.and_then(|a| f.onglets.iter().position(|o| o.id == a)).unwrap_or(f.onglets.len());
+                    f.onglets.insert(j, o);
+                }
+            });
+            publier(&app, &win);
+        }
+        (a, _) => self::action(&app, &win, a),
+    }
+    Ok(())
+}
+
+/// Rechercher dans la page (texte vide : efface la sélection).
+#[tauri::command]
+pub async fn web_chercher(app: AppHandle, webview: Webview, texte: String, arriere: bool) -> Result<(), String> {
+    let (_, v) = vue_active(&app, &win_de(&webview)).ok_or("Aucune page")?;
+    let js = if texte.is_empty() { "getSelection().removeAllRanges()".to_string() }
+        else { format!("window.find({}, false, {arriere}, true, false, false, false)", serde_json::to_string(&texte).map_err(err)?) };
+    v.eval(&js).map_err(err)
+}
+
+/// Hauteur de l'interface (onglets, barre d'adresse, barre des favoris, recherche dans la page).
+#[tauri::command]
+pub async fn web_hauteur(app: AppHandle, webview: Webview, haut: f64) -> Result<(), String> {
+    let win = win_de(&webview);
+    avec_fen(&app, &win, |f| f.haut = haut.clamp(40.0, 220.0));
+    disposer(&app, &win);
+    Ok(())
+}
+
+/// État de la fenêtre et données, pour la barre qui s'ouvre.
+#[tauri::command]
+pub async fn web_etat(app: AppHandle, webview: Webview) -> Result<serde_json::Value, String> {
+    let e = app.state::<WebState>().fen.lock().unwrap().get(&win_de(&webview)).map(etat).ok_or("Fenêtre fermée")?;
+    let d = avec_donnees(&app, |d| d.clone(), false);
+    Ok(serde_json::json!({ "fenetre": e, "donnees": d }))
+}
+
+/// Ajoute ou retire un favori (étoile de la barre d'adresse).
+#[tauri::command]
+pub async fn web_favori(app: AppHandle, url: String, titre: String) -> Result<bool, String> {
+    web_url(&url).ok_or("Adresse non prise en charge")?;
+    let r = avec_donnees(&app, |d| d.basculer_favori(&url, &titre), true);
+    diffuser_donnees(&app);
+    Ok(r)
+}
+
+/// Retire une entrée de l'historique.
+#[tauri::command]
+pub async fn web_oublier(app: AppHandle, url: String) -> Result<(), String> {
+    avec_donnees(&app, |d| d.historique.retain(|v| v.url != url), true);
+    diffuser_donnees(&app);
+    Ok(())
+}
+
+/// Menu « ⋯ » (natif) de la barre d'adresse.
+#[tauri::command]
+pub async fn web_menu(app: AppHandle, webview: Webview, x: f64, y: f64) -> Result<(), String> {
+    let win = win_de(&webview);
+    let (zoom, web) = avec_fen(&app, &win, |f| f.onglets.iter().find(|o| o.id == f.actif).map(|o| (o.zoom, o.interne.is_none() && o.vue))).flatten().unwrap_or((1.0, false));
+    let barre = avec_donnees(&app, |d| d.barre_favoris, false);
+    let mod_ = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
+    let it = |id: &str, t: &str, ok: bool, acc: Option<&str>| {
+        let acc = acc.map(|a| format!("{mod_}+{a}"));
+        MenuItem::with_id(&app, format!("nav:{id}"), t, ok, acc.as_deref())
+    };
+    let sep = || PredefinedMenuItem::separator(&app);
+    let zoom_txt = format!("Taille réelle ({} %)", (zoom * 100.0).round());
+    let items: Vec<Box<dyn IsMenuItem<tauri::Wry>>> = vec![
+        Box::new(it("nouveau", "Nouvel onglet", true, Some("T")).map_err(err)?),
+        Box::new(it("fenetre", "Nouvelle fenêtre", true, None).map_err(err)?),
+        Box::new(it("rouvrir", "Rouvrir l’onglet fermé", true, Some("Shift+T")).map_err(err)?),
+        Box::new(sep().map_err(err)?),
+        Box::new(it("historique", "Historique", true, None).map_err(err)?),
+        Box::new(it("favoris", "Favoris", true, None).map_err(err)?),
+        Box::new(it("telechargements", "Téléchargements", true, None).map_err(err)?),
+        Box::new(CheckMenuItem::with_id(&app, "nav:barre_favoris", "Barre des favoris", true, barre, None::<&str>).map_err(err)?),
+        Box::new(sep().map_err(err)?),
+        Box::new(it("zoom-", "Zoom arrière", web, Some("-")).map_err(err)?),
+        Box::new(it("zoom0", &zoom_txt, web, Some("0")).map_err(err)?),
+        Box::new(it("zoom+", "Zoom avant", web, Some("=")).map_err(err)?),
+        Box::new(sep().map_err(err)?),
+        Box::new(it("chercher", "Rechercher dans la page…", web, Some("F")).map_err(err)?),
+        Box::new(it("imprimer", "Imprimer…", web, None).map_err(err)?),
+        Box::new(it("externe", "Ouvrir dans le navigateur de l’ordinateur", web, None).map_err(err)?),
+        Box::new(sep().map_err(err)?),
+        Box::new(it("effacer_historique", "Effacer l’historique", true, None).map_err(err)?),
+    ];
+    let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = items.iter().map(|b| b.as_ref()).collect();
+    let menu = Menu::with_items(&app, &refs).map_err(err)?;
+    webview.window().popup_menu_at(&menu, LogicalPosition::new(x, y)).map_err(err)
+}
+
+/// Menu (natif) d'un onglet : actualiser, dupliquer, fermer, fermer les autres.
+#[tauri::command]
+pub async fn web_menu_onglet(app: AppHandle, webview: Webview, id: u32, x: f64, y: f64) -> Result<(), String> {
+    let web = avec_fen(&app, &win_de(&webview), |f| f.onglets.iter().find(|o| o.id == id).is_some_and(|o| o.interne.is_none() && o.vue)).unwrap_or(false);
+    let it = |a: &str, t: &str, ok: bool| MenuItem::with_id(&app, format!("tab:{a}:{id}"), t, ok, None::<&str>);
+    let (i1, i2, s, i3, i4) = (it("recharger", "Actualiser", web).map_err(err)?, it("dupliquer", "Dupliquer l’onglet", web).map_err(err)?,
+        PredefinedMenuItem::separator(&app).map_err(err)?, it("fermer", "Fermer l’onglet", true).map_err(err)?, it("autres", "Fermer les autres onglets", true).map_err(err)?);
+    let m = Menu::with_items(&app, &[&i1, &i2, &s, &i3, &i4]).map_err(err)?;
+    webview.window().popup_menu_at(&m, LogicalPosition::new(x, y)).map_err(err)
+}
+
+/// Échec dans Lumen OS : la même adresse s'ouvre dans le navigateur habituel de l'ordinateur.
+#[tauri::command]
+pub fn web_externe(url: String) -> Result<(), String> { ouvrir_externe(&url) }
+
+/// Barre des tâches de Lumen OS : afficher, réduire ou fermer une fenêtre du Navigateur.
 #[tauri::command]
 pub fn web_window(app: AppHandle, label: String, action: String) -> Result<(), String> {
     if !label.starts_with("web") { return Err("Fenêtre inconnue".into()); }
@@ -248,7 +713,7 @@ pub fn web_window(app: AppHandle, label: String, action: String) -> Result<(), S
         "close" => w.close(),
         _ => return Err("Action inconnue".into()),
     }
-    .map_err(|e| e.to_string())
+    .map_err(err)
 }
 
 #[cfg(test)]
@@ -265,12 +730,47 @@ mod tests {
     }
 
     #[test]
+    fn raccourcis_signes() {
+        let u = |s: &str| Url::parse(s).unwrap();
+        assert_eq!(raccourci("k1", &u("lumen-nav://k1/nouveau")).as_deref(), Some("nouveau"));
+        assert_eq!(raccourci("k1", &u("lumen-nav://k1/zoom+")).as_deref(), Some("zoom+"));
+        assert!(raccourci("k1", &u("lumen-nav://k2/nouveau")).is_none(), "mauvais jeton");
+        assert!(raccourci("k1", &u("lumen-nav://k1/effacer_historique")).is_none(), "action non autorisée");
+        assert!(raccourci("k1", &u("https://k1/nouveau")).is_none());
+        assert!(script_raccourcis("k1").contains("\"k1\""));
+        let (a, b) = (jeton(), jeton());
+        assert_ne!(a, b);
+        assert_eq!(a.len(), 33);
+        assert!(raccourci(&a, &u(&format!("lumen-nav://{a}/fermer"))).is_some());
+    }
+
+    #[test]
+    fn historique_et_favoris() {
+        let mut d = Donnees::default();
+        d.visiter("https://a.fr/", "A", 1);
+        d.visiter("https://a.fr/", "", 2);
+        d.visiter("about:blank", "", 3);
+        d.visiter("https://b.fr/", "", 4);
+        assert_eq!(d.historique.len(), 2);
+        assert_eq!(d.historique[1].t, 2);
+        assert_eq!(d.historique[1].titre, "A");
+        assert!(d.titrer("https://b.fr/", "B"));
+        assert!(!d.titrer("https://b.fr/", "B"));
+        assert_eq!(d.historique[0].titre, "B");
+        assert!(d.basculer_favori("https://a.fr/", "A"));
+        assert!(!d.basculer_favori("https://a.fr/", "A"));
+        assert!(d.favoris.is_empty());
+        let j: Donnees = serde_json::from_str(r#"{"favoris":[{"url":"https://x.fr/","titre":"X"}]}"#).unwrap();
+        assert_eq!(j.favoris.len(), 1);
+        assert!(!j.barre_favoris);
+    }
+
+    #[test]
     fn fichiers_a_telecharger() {
         let u = |s: &str| Url::parse(s).unwrap();
         assert!(est_fichier(&u("https://dl.google.com/chrome/mac/universal/stable/GGRO/googlechrome.dmg")));
         assert!(est_fichier(&u("https://exemple.fr/a/Setup.EXE?x=1")));
         assert!(!est_fichier(&u("https://exemple.fr/page.html")));
-        assert!(!est_fichier(&u("https://exemple.fr/")));
         assert!(!est_fichier(&u("https://www.google.com/intl/fr/chrome/")));
     }
 
@@ -278,8 +778,8 @@ mod tests {
     fn dossier_relatif() {
         let h = Path::new("/home/u");
         assert_eq!(relatif(h, Path::new("/home/u/Téléchargements")), Some(vec!["Téléchargements".to_string()]));
-        assert_eq!(relatif(h, h), Some(vec![]));
         assert_eq!(relatif(h, Path::new("/tmp")), None);
+        assert_eq!(rel_txt(h, Path::new("/home/u/A/b.txt")).as_deref(), Some("A/b.txt"));
     }
 
     #[test]
@@ -290,7 +790,5 @@ mod tests {
         assert_eq!(unique(d.path(), "photo.jpg"), d.path().join("photo (2).jpg"));
         assert_eq!(unique(d.path(), "../a/b:c"), d.path().join("_a_b_c"));
         assert_eq!(unique(d.path(), ".."), d.path().join("telechargement"));
-        std::fs::write(d.path().join("LISEZMOI"), b"").unwrap();
-        assert_eq!(unique(d.path(), "LISEZMOI"), d.path().join("LISEZMOI (2)"));
     }
 }

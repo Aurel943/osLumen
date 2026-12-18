@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adresse, moteur } from './moteurs';
+import { adresse, completer, frequents, jour, lisible, moteur, site } from './moteurs';
 
 describe('barre d’adresse', () => {
   it('garde les adresses web', () => {
@@ -22,5 +22,35 @@ describe('barre d’adresse', () => {
   it('page d’accueil et moteur inconnu', () => {
     expect(adresse('', 'ecosia')).toBe('https://www.ecosia.org/');
     expect(moteur('inconnu').n).toBe('Google');
+  });
+});
+
+
+describe('aides du Navigateur', () => {
+  it('adresse lisible et site', () => {
+    expect(lisible('https://www.exemple.fr/')).toBe('exemple.fr');
+    expect(lisible('http://exemple.fr/a/b')).toBe('exemple.fr/a/b');
+    expect(site('https://www.wikipedia.org/wiki/X')).toBe('wikipedia.org');
+    expect(site('about:blank')).toBe('');
+  });
+  it('complète l’adresse tapée', () => {
+    const h = ['https://www.wikipedia.org/wiki/Paris', 'https://github.com/'];
+    expect(completer('wik', h)).toBe('wikipedia.org');
+    expect(completer('wikipedia.org/w', h)).toBe('wikipedia.org/wiki/Paris');
+    expect(completer('git', h)).toBe('github.com');
+    expect(completer('w', h)).toBeNull();
+    expect(completer('wiki pedia', h)).toBeNull();
+    expect(completer('github.com', h)).toBeNull();
+  });
+  it('sites fréquents', () => {
+    const h = ['https://a.fr/1', 'https://a.fr/2', 'https://www.b.fr/x', 'about:blank', 'https://c.fr/'].map(url => ({ url, titre: '' }));
+    expect(frequents(h, 5)).toEqual([{ url: 'https://a.fr/', titre: 'a.fr' }, { url: 'https://www.b.fr/', titre: 'b.fr' }, { url: 'https://c.fr/', titre: 'c.fr' }]);
+    expect(frequents(h, 1, ['https://a.fr/'])[0].titre).toBe('b.fr');
+  });
+  it('jour d’une visite', () => {
+    const m = new Date(2026, 11, 18, 10).getTime();
+    expect(jour(new Date(2026, 11, 18, 1).getTime(), m)).toBe('Aujourd’hui');
+    expect(jour(new Date(2026, 11, 17, 23).getTime(), m)).toBe('Hier');
+    expect(jour(new Date(2026, 11, 10).getTime(), m)).toMatch(/10 décembre/);
   });
 });

@@ -103,8 +103,14 @@ pub fn run() {
             hw_cmd::printer_setup,
             web_cmd::web_open,
             web_cmd::web_go,
-            web_cmd::web_cmd,
-            web_cmd::web_url_actuelle,
+            web_cmd::web_action,
+            web_cmd::web_chercher,
+            web_cmd::web_hauteur,
+            web_cmd::web_etat,
+            web_cmd::web_favori,
+            web_cmd::web_oublier,
+            web_cmd::web_menu,
+            web_cmd::web_menu_onglet,
             web_cmd::web_window,
             web_cmd::web_externe
         ])
