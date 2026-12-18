@@ -56,6 +56,10 @@ pub fn pty_spawn(app: tauri::AppHandle, state: tauri::State<PtyState>, cols: u16
     }
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
+    // Accents, € et emojis : le shell doit parler UTF-8, même lancé depuis le Finder (pas de LANG).
+    if let Some(l) = crate::locale_utf8() {
+        cmd.env("LANG", l);
+    }
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     drop(pair.slave);
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;

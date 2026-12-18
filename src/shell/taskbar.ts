@@ -5,7 +5,8 @@ import { menu, type MenuItem } from './contextmenu';
 import { esc } from '../core/dom';
 import { EXT, extAction, lastExt } from '../system/extwin';
 import { letterIco } from '../system/launcher';
-import { WEB, webAction, lastWeb } from '../system/webwin';
+import { WEB, webAction, lastWeb, openWeb } from '../system/webwin';
+import { inTauri } from '../core/env';
 
 /** Applis toujours présentes dans la barre des tâches. */
 export const PINNED = ['files', 'web', 'store', 'notes', 'calc', 'paint', 'term', 'settings'];
@@ -68,6 +69,7 @@ export function initTaskbar(): void {
     e.preventDefault();
     const a = b.dataset.app!, ws = winsOf(a), APPS = getApps();
     const it: MenuItem[] = [[APPS[a].single && ws.length ? 'Afficher' : 'Nouvelle fenêtre', () => openApp(a)]];
+    if (a === 'web' && inTauri()) it.push(['Nouvelle fenêtre de navigation privée', () => openWeb(undefined, true)]);
     if (a === 'web' && WEB.length) {
       it.push('-', ...WEB.map((w): MenuItem => [w.title.length > 40 ? w.title.slice(0, 39) + '…' : w.title, () => webAction(w, 'show')]));
       it.push('-', [WEB.length > 1 ? 'Fermer toutes les fenêtres' : 'Fermer la fenêtre', () => [...WEB].forEach(w => webAction(w, 'close'))]);

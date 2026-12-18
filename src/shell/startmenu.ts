@@ -9,6 +9,7 @@ import { powerMenu } from './session';
 import { installedApps, launchInstalled, letterIco } from '../system/launcher';
 import { toast } from './toast';
 import { inTauri } from '../core/env';
+import { plier } from '../fs/texte';
 
 const appRow = (a: string, APPS = getApps()) => `<button class="row1" data-app="${a}">${ico(a, 32)}<span><b>${APPS[a].n}</b><small>Appli Lumen</small></span></button>`;
 const instRow = (i: { id: number; name: string }) => `<button class="row1" data-inst="${i.id}">${letterIco(i.name, 32)}<span><b>${esc(i.name)}</b><small>Appli de l’ordinateur</small></span></button>`;
@@ -22,7 +23,7 @@ let token = 0;
 /** Menu Démarrer : applis épinglées et fichiers récents, ou résultats de recherche quand on tape. */
 export async function renderMenu(): Promise<void> {
   const t = ++token, APPS = getApps();
-  const q = $<HTMLInputElement>('#q').value.trim().toLowerCase();
+  const q = plier($<HTMLInputElement>('#q').value.trim());
   const all = !q && !$('#all').hidden;
   $('#home').hidden = !!q || all; $('#res').hidden = !q;
   const vis = Object.keys(APPS).filter(a => !APPS[a].hidden);
@@ -43,10 +44,10 @@ export async function renderMenu(): Promise<void> {
       : '<p class="mempty">Les fichiers que vous ouvrez apparaîtront ici.</p>';
     return;
   }
-  const apps = vis.filter(a => APPS[a].n.toLowerCase().includes(q)).map(a => appRow(a, APPS));
+  const apps = vis.filter(a => plier(APPS[a].n).includes(q)).map(a => appRow(a, APPS));
   const [found, inst] = await Promise.all([fs().search(q, 12).catch(() => []).then(withStat), installedApps()]);
   if (t !== token) return;
-  const others = inst.filter(i => i.name.toLowerCase().includes(q)).slice(0, 8).map(instRow);
+  const others = inst.filter(i => plier(i.name).includes(q)).slice(0, 8).map(instRow);
   const files = found.map(([p, e]) => row(p, e, p.slice(0, -1).join(' / ') || 'Ce PC'));
   const brut = $<HTMLInputElement>('#q').value.trim();
   const web = `<button class="row1" data-app="web" data-arg="${esc(brut)}">${ico('web', 32)}<span><b>${esc(brut)}</b><small>Rechercher sur le web</small></span></button>`;

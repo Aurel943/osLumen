@@ -19,13 +19,14 @@ export interface Special {
   pictures: Path;
 }
 
-export type FsErrorCode = 'not-found' | 'not-dir' | 'exists' | 'full' | 'denied';
+export type FsErrorCode = 'not-found' | 'not-dir' | 'exists' | 'full' | 'denied' | 'invalid';
 const MSG: Record<FsErrorCode, string> = {
   'not-found': 'introuvable',
   'not-dir': 'ce n’est pas un dossier',
   exists: 'existe déjà',
   full: 'le stockage est plein',
-  denied: 'accès refusé'
+  denied: 'accès refusé',
+  invalid: 'nom non autorisé'
 };
 export class FsError extends Error {
   constructor(readonly code: FsErrorCode, detail?: string) { super(detail ? `${MSG[code]} (${detail})` : MSG[code]); }
