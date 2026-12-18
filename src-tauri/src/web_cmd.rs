@@ -25,6 +25,9 @@ struct Etat { url: String, chargement: bool }
 struct Fenetre { label: String, title: String }
 #[derive(Clone, Serialize)]
 struct Focus { label: String, focus: bool }
+/// Téléchargement affiché dans la barre d'adresse de la fenêtre qui l'a lancé.
+#[derive(Clone, Serialize)]
+struct Dl { etat: &'static str, nom: String, url: String, /** Chemins relatifs au dossier personnel, pour « Ouvrir » et « Afficher ». */ fichier: Option<String>, dossier: Option<String> }
 #[derive(Clone, Serialize)]
 struct Telecharge { nom: String, chemin: String, ok: bool, /** Dossier, relatif au dossier personnel (pour Fichiers). */ dossier: Option<Vec<String>> }
 
@@ -67,6 +70,18 @@ fn dossier_telechargements(app: &AppHandle) -> Option<PathBuf> {
     Some(if fr.is_dir() || !h.join("Downloads").is_dir() { fr } else { h.join("Downloads") })
 }
 
+/// Adresse d'un fichier à télécharger (installateur, archive…) : on la charge dans la même fenêtre, pas dans une nouvelle.
+pub fn est_fichier(u: &Url) -> bool {
+    const EXT: [&str; 14] = ["dmg", "pkg", "exe", "msi", "zip", "7z", "rar", "tar", "gz", "xz", "deb", "rpm", "appimage", "iso"];
+    u.path().rsplit('/').next().and_then(|n| n.rsplit_once('.')).is_some_and(|(_, e)| EXT.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// Navigateur de Safari annoncé sur macOS : sans lui, des sites (Google…) prennent la vue web pour une appli intégrée et refusent certaines pages.
+#[cfg(target_os = "macos")]
+const UA_MAC: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+
+fn rel_txt(home: &Path, p: &Path) -> Option<String> { relatif(home, p).filter(|v| !v.is_empty()).map(|v| v.join("/")) }
+
 fn page(app: &AppHandle, win: &str) -> Option<tauri::Webview> { app.get_webview(&format!("{win}-page")) }
 
 /// Ouvre une fenêtre du navigateur sur l'adresse donnée.
@@ -93,7 +108,8 @@ fn ouvrir(app: &AppHandle, url: Url, moteur: &str, accent: &str) -> tauri::Resul
     let bar = format!("{label}-bar");
     let (a1, a2, a3, a4) = (app.clone(), app.clone(), app.clone(), app.clone());
     let (b1, b2) = (bar.clone(), bar.clone());
-    let (l2, m3, c3) = (label.clone(), moteur.to_string(), accent.to_string());
+    let (l2, m3, c3, l4) = (label.clone(), moteur.to_string(), accent.to_string(), format!("{label}-page"));
+    let b3 = bar.clone();
     let contenu = WebviewBuilder::new(format!("{label}-page"), WebviewUrl::External(url))
         .on_navigation(|u| matches!(u.scheme(), "http" | "https" | "about" | "blob" | "data"))
         .on_page_load(move |_, p| {
@@ -108,7 +124,10 @@ fn ouvrir(app: &AppHandle, url: Url, moteur: &str, accent: &str) -> tauri::Resul
         })
         // Lien « nouvel onglet » : une nouvelle fenêtre du navigateur.
         .on_new_window(move |u, _| {
-            if web_url(u.as_str()).is_some() {
+            // Bouton « Télécharger » qui vise une nouvelle fenêtre : le fichier se télécharge sans ouvrir de fenêtre vide.
+            if est_fichier(&u) {
+                if let Some(p) = a3.get_webview(&l4) { let _ = p.navigate(u); }
+            } else if web_url(u.as_str()).is_some() {
                 let (a, m, c) = (a3.clone(), m3.clone(), c3.clone());
                 tauri::async_runtime::spawn(async move { let _ = ouvrir(&a, u, &m, &c); });
             }
@@ -116,26 +135,51 @@ fn ouvrir(app: &AppHandle, url: Url, moteur: &str, accent: &str) -> tauri::Resul
         })
         .on_download(move |_, ev| {
             let st = a4.state::<WebState>();
+            let home = a4.path().home_dir().unwrap_or_default();
             match ev {
                 DownloadEvent::Requested { url, destination } => {
-                    let Some(dir) = dossier_telechargements(&a4) else { return false };
+                    let dir = dossier_telechargements(&a4).unwrap_or_else(|| home.clone());
                     let _ = std::fs::create_dir_all(&dir);
                     let p = unique(&dir, &nom_propose(&url, destination));
                     *destination = p.clone();
+                    let nom = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let _ = a4.emit_to(b3.as_str(), "web:dl", Dl { etat: "en_cours", nom, url: url.to_string(), fichier: None, dossier: None });
                     st.0.lock().unwrap().insert(url.to_string(), p);
                     true
                 }
                 DownloadEvent::Finished { url, path, success } => {
-                    let p = path.or_else(|| st.0.lock().unwrap().remove(url.as_str())).unwrap_or_default();
+                    let prevu = st.0.lock().unwrap().remove(url.as_str());
+                    // macOS ne redonne pas le chemin : celui choisi au départ.
+                    let p = path.filter(|p| !p.as_os_str().is_empty()).or(prevu).unwrap_or_default();
                     let nom = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let dossier = a4.path().home_dir().ok().and_then(|h| relatif(&h, p.parent()?));
-                    let _ = a4.emit_to("main", "web:telecharge", Telecharge { nom, chemin: p.to_string_lossy().into_owned(), ok: success, dossier });
+                    let ok = success && p.is_file();
+                    let dossier = p.parent().and_then(|d| relatif(&home, d));
+                    let _ = a4.emit_to(b3.as_str(), "web:dl", Dl {
+                        etat: if ok { "fini" } else { "echec" }, nom: nom.clone(), url: url.to_string(),
+                        fichier: if ok { rel_txt(&home, &p) } else { None }, dossier: p.parent().and_then(|d| rel_txt(&home, d)),
+                    });
+                    let _ = a4.emit_to("main", "web:telecharge", Telecharge { nom, chemin: p.to_string_lossy().into_owned(), ok, dossier });
                     true
                 }
                 _ => true,
             }
         });
-    win.add_child(contenu, LogicalPosition::new(0.0, BARRE), LogicalSize::new(size.width, (size.height - BARRE).max(0.0)))?;
+    #[cfg(target_os = "macos")]
+    let contenu = contenu.user_agent(UA_MAC);
+    let _page = win.add_child(contenu, LogicalPosition::new(0.0, BARRE), LogicalSize::new(size.width, (size.height - BARRE).max(0.0)))?;
+    // WebKitGTK ignore une page qu'il ne sait pas afficher (.dmg, .exe, .zip…) au lieu de la télécharger, contrairement à macOS et Windows.
+    #[cfg(target_os = "linux")]
+    let _ = _page.with_webview(|pw| {
+        use webkit2gtk::glib::object::Cast;
+        use webkit2gtk::{PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt, WebViewExt};
+        pw.inner().connect_decide_policy(|_, d, t| {
+            if t != PolicyDecisionType::Response { return false; }
+            match d.downcast_ref::<ResponsePolicyDecision>() {
+                Some(r) if !r.is_mime_type_supported() => { d.download(); true }
+                _ => false,
+            }
+        });
+    });
 
     let (w2, l3, a5) = (win.clone(), label.clone(), app.clone());
     win.on_window_event(move |ev| match ev {
@@ -184,6 +228,15 @@ pub fn web_url_actuelle(app: AppHandle, webview: tauri::Webview) -> Option<Strin
     page(&app, webview.window().label())?.url().ok().map(|u| u.to_string())
 }
 
+/// Échec dans Lumen OS : la même adresse s'ouvre dans le navigateur habituel de l'ordinateur.
+#[tauri::command]
+pub fn web_externe(url: String) -> Result<(), String> {
+    let url = web_url(&url).ok_or("Adresse non prise en charge")?;
+    let prog = match std::env::consts::OS { "windows" => "explorer", "macos" => "open", _ => "xdg-open" };
+    std::process::Command::new(prog).arg(url.as_str()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+        .spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Barre des tâches de Lumen OS : afficher, réduire ou fermer une fenêtre du navigateur.
 #[tauri::command]
 pub fn web_window(app: AppHandle, label: String, action: String) -> Result<(), String> {
@@ -209,6 +262,16 @@ mod tests {
         for s in ["file:///etc/passwd", "javascript:alert(1)", "tauri://localhost", "exemple.fr", ""] {
             assert!(web_url(s).is_none(), "{s}");
         }
+    }
+
+    #[test]
+    fn fichiers_a_telecharger() {
+        let u = |s: &str| Url::parse(s).unwrap();
+        assert!(est_fichier(&u("https://dl.google.com/chrome/mac/universal/stable/GGRO/googlechrome.dmg")));
+        assert!(est_fichier(&u("https://exemple.fr/a/Setup.EXE?x=1")));
+        assert!(!est_fichier(&u("https://exemple.fr/page.html")));
+        assert!(!est_fichier(&u("https://exemple.fr/")));
+        assert!(!est_fichier(&u("https://www.google.com/intl/fr/chrome/")));
     }
 
     #[test]
