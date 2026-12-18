@@ -1,6 +1,7 @@
-import { BaseDirectory, copyFile, exists, mkdir as fsMkdir, readDir, readFile, readTextFile, rename as fsRename, stat as fsStat, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
+import { BaseDirectory, copyFile, exists, mkdir as fsMkdir, readDir, readFile, rename as fsRename, stat as fsStat, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
 import { audioDir, desktopDir, documentDir, downloadDir, homeDir, pictureDir } from '@tauri-apps/api/path';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { decoderTexte, nomRefuse, plier } from './texte';
 import { emit } from '../core/bus';
 import { copyName } from './tree';
 import { FsError, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place } from './types';
@@ -59,6 +60,8 @@ export async function createTauriFS(): Promise<FileSystem> {
   const changed = () => emit('fs:changed');
   const has = (p: Path) => exists(rel(p), Home).catch(() => false);
   const check = (p: Path) => { if (p.some(hidden)) throw new FsError('denied', 'fichier caché'); };
+  /** Nom d'un nouvel élément : refusé s'il contient un caractère interdit (/, :, ?…). */
+  const nouveau = (nom: string | undefined) => { const r = nom === undefined ? null : nomRefuse(nom); if (r) throw new FsError('invalid', r); };
 
   const self: FileSystem = {
     kind: 'tauri',
@@ -84,24 +87,25 @@ export async function createTauriFS(): Promise<FileSystem> {
       if (s && !s.isDirectory) throw new FsError('not-dir', rel(p));
       return (await readDir(rel(p), Home)).filter(e => !hidden(e.name)).map(e => toEntry(e.name, e.isDirectory));
     }),
-    readText: p => guard(() => { check(p); return readTextFile(rel(p), Home); }),
+    // Texte lu octet par octet : UTF-8, UTF-16 ou ancien encodage Windows, sans « � » à la place des accents.
+    readText: p => guard(async () => { check(p); return decoderTexte(await readFile(rel(p), Home)); }),
     readImage: p => guard(async () => {
       check(p);
       return bytesToDataURL(await readFile(rel(p), Home), mimeOf(p.at(-1)!));
     }),
-    writeText: (p, text) => guard(async () => { check(p); await writeTextFile(rel(p), text, Home); changed(); }),
+    writeText: (p, text) => guard(async () => { check(p); if (!(await has(p))) nouveau(p.at(-1)); await writeTextFile(rel(p), text, Home); changed(); }),
     writeImage: (p, u) => guard(async () => { check(p); await writeFile(rel(p), dataURLToBytes(u), Home); changed(); }),
     readBytes: p => guard(() => { check(p); return readFile(rel(p), Home); }),
     writeBytes: (p, data) => guard(async () => { check(p); await writeFile(rel(p), data, Home); changed(); }),
     // Lecture en continu par le protocole « asset » (portée : dossier personnel, fichiers cachés exclus).
     mediaURL: async p => { check(p); return convertFileSrc(`${home.replace(/[\\/]+$/, '')}/${rel(p)}`); },
     mkdir: p => guard(async () => {
-      check(p);
+      check(p); nouveau(p.at(-1));
       if (await has(p)) throw new FsError('exists', p.at(-1));
       await fsMkdir(rel(p), Home); changed();
     }),
     rename: (p, name) => guard(async () => {
-      check(p); check([name]);
+      check(p); check([name]); nouveau(name);
       if (name === p.at(-1)) return;
       const to = [...p.slice(0, -1), name];
       if (await has(to)) throw new FsError('exists', name);
@@ -146,7 +150,7 @@ export async function createTauriFS(): Promise<FileSystem> {
     }),
     async search(q, limit) {
       // Parcours en largeur, borné : 4 niveaux, 1500 dossiers lus au plus.
-      const s = q.toLowerCase(), out: Path[] = [], queue: Path[] = [[]];
+      const s = plier(q), out: Path[] = [], queue: Path[] = [[]];
       let read = 0;
       while (queue.length && out.length < limit && read < 1500) {
         const d = queue.shift()!;
@@ -156,7 +160,7 @@ export async function createTauriFS(): Promise<FileSystem> {
         for (const e of items) {
           if (hidden(e.name)) continue;
           const p = [...d, e.name];
-          if (e.name.toLowerCase().includes(s)) { out.push(p); if (out.length >= limit) break; }
+          if (plier(e.name).includes(s)) { out.push(p); if (out.length >= limit) break; }
           if (e.isDirectory && !e.isSymlink && p.length < 4 && !SKIP.has(e.name)) queue.push(p);
         }
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adresse, completer, frequents, jour, lisible, moteur, site } from './moteurs';
+import { adresse, afficherUrl, completer, frequents, jour, lisible, moteur, site } from './moteurs';
 
 describe('barre d’adresse', () => {
   it('garde les adresses web', () => {
@@ -52,5 +52,15 @@ describe('aides du Navigateur', () => {
     expect(jour(new Date(2026, 11, 18, 1).getTime(), m)).toBe('Aujourd’hui');
     expect(jour(new Date(2026, 11, 17, 23).getTime(), m)).toBe('Hier');
     expect(jour(new Date(2026, 11, 10).getTime(), m)).toMatch(/10 décembre/);
+  });
+
+  it('adresses avec accents lisibles', () => {
+    expect(afficherUrl('https://fr.wikipedia.org/wiki/%C3%89t%C3%A9_(saison)')).toBe('https://fr.wikipedia.org/wiki/Été_(saison)');
+    expect(afficherUrl('https://xn--caf-dma.fr/a%20b%2Fc')).toBe('https://café.fr/a%20b%2Fc');
+    expect(afficherUrl('https://xn--mnchen-3ya.de/')).toBe('https://münchen.de/');
+    expect(afficherUrl('https://xn--pple-43d.com/')).toBe('https://xn--pple-43d.com/');
+    expect(afficherUrl('https://x.fr/?q=%E2%82%AC%26')).toBe('https://x.fr/?q=€%26');
+    expect(afficherUrl('https://x.fr/%ZZ%C3')).toBe('https://x.fr/%ZZ%C3');
+    expect(lisible('https://www.xn--caf-dma.fr/cr%C3%A8me')).toBe('café.fr/crème');
   });
 });

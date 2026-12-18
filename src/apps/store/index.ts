@@ -9,6 +9,7 @@ import { DOWNLOAD_URL } from '../../system/download';
 import { errText, storeInstall, storeInstalled, storeLaunch, storeRemove, storeSearch, storeStatus, type StoreApp, type StoreStatus } from '../../system/controls';
 import { CATS, PICKS, iconURL } from './catalog';
 import { openApp } from '../../wm/wm';
+import { plier } from '../../fs/texte';
 
 type Tab = 'home' | 'installed';
 
@@ -84,7 +85,7 @@ ${notice()}<div class="sgrid">${list()}</div></div>`;
       const q = query, n = ++seq;
       if (!real()) { // Démo : recherche dans la sélection.
         const k = q.toLowerCase();
-        results = PICKS.filter(p => (p.name + ' ' + p.summary + ' ' + p.cat).toLowerCase().includes(k)).map(p => ({ ...p, icon: iconURL(p.id) }));
+        results = PICKS.filter(p => plier(p.name + ' ' + p.summary + ' ' + p.cat).includes(plier(k))).map(p => ({ ...p, icon: iconURL(p.id) }));
         r(); return;
       }
       searching = true; r();

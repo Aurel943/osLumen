@@ -3,6 +3,10 @@ import { emit } from '../core/bus';
 import { DEF, copyName, dir, getNode, txt, uniq, walk, type DirNode, type FNode } from './tree';
 import { FsError, b64ToBytes, bytesToB64, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place } from './types';
 import { isTextName } from './textNames';
+import { decoderTexte, nomRefuse, plier } from './texte';
+
+/** Nom d'un nouvel élément : mêmes règles que sur le disque (pas de / : ? …). */
+const valide = (nom: string) => { const r = nomRefuse(nom); if (r) throw new FsError('invalid', r); };
 
 const TRASH = 'Corbeille';
 const entry = (name: string, n: FNode): Entry => ({ name, dir: n.t === 'dir', image: n.t === 'img' });
@@ -51,7 +55,7 @@ export function createBrowserFS(): FileSystem {
     },
     async writeText(p, text) {
       const [d, name] = parentOf(p), ex = d.c[name];
-      if (ex && ex.t === 'txt') { ex.c = text; commit(); } else put(p, txt(text));
+      if (ex && ex.t === 'txt') { ex.c = text; commit(); } else { valide(name); put(p, txt(text)); }
     },
     async writeImage(p, dataURL) { put(p, { t: 'img', c: dataURL }); },
     async readBytes(p) {
@@ -64,7 +68,7 @@ export function createBrowserFS(): FileSystem {
       // Texte et images gardent leur forme lisible par le Bloc-notes et la Visionneuse.
       const name = p.at(-1)!;
       if (isImageName(name)) put(p, { t: 'img', c: `data:${mimeOf(name)};base64,${bytesToB64(data)}` });
-      else if (isTextName(name)) put(p, txt(new TextDecoder().decode(data)));
+      else if (isTextName(name)) put(p, txt(decoderTexte(data)));
       else put(p, { t: 'bin', c: bytesToB64(data) });
     },
     async mediaURL(p) {
@@ -72,12 +76,14 @@ export function createBrowserFS(): FileSystem {
     },
     async mkdir(p) {
       const [d, name] = parentOf(p);
+      valide(name);
       if (d.c[name]) throw new FsError('exists', name);
       d.c[name] = dir(); commit();
     },
     async rename(p, name) {
       const [d, old] = parentOf(p);
       if (name === old) return;
+      valide(name);
       if (!d.c[old]) throw new FsError('not-found', old);
       if (d.c[name]) throw new FsError('exists', name);
       d.c[name] = d.c[old]; delete d.c[old]; commit();
@@ -113,8 +119,8 @@ export function createBrowserFS(): FileSystem {
       return 'trash';
     },
     async search(q, limit) {
-      const s = q.toLowerCase();
-      return walk(root, [], []).filter(p => p.at(-1)!.toLowerCase().includes(s)).slice(0, limit);
+      const s = plier(q);
+      return walk(root, [], []).filter(p => plier(p.at(-1)!).includes(s)).slice(0, limit);
     },
     async reset() { root = DEF(); commit(); }
   };

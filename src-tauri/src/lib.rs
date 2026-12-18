@@ -9,6 +9,7 @@ mod pty_cmd;
 mod store_cmd;
 mod sysinfo_cmd;
 mod trash_cmd;
+mod bloqueur;
 mod web_cmd;
 mod xwin_cmd;
 
@@ -16,7 +17,27 @@ use tauri::Manager;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Locale UTF-8 à donner aux programmes lancés quand la session n'en a pas : sans elle, le Terminal
+/// et les applis lancées depuis Lumen affichent « ?? » ou « Ã© » à la place des accents.
+pub(crate) fn locale_utf8() -> Option<&'static str> {
+    if cfg!(windows) {
+        return None;
+    }
+    let utf8 = ["LC_ALL", "LC_CTYPE", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()));
+    match utf8 {
+        Some(v) if v.to_ascii_lowercase().replace('-', "").contains("utf8") => None,
+        _ if cfg!(target_os = "macos") => Some("fr_FR.UTF-8"),
+        _ => Some("C.UTF-8"),
+    }
+}
+
 pub fn run() {
+    if let Some(l) = locale_utf8() {
+        // Avant tout thread : vaut pour les programmes lancés par Lumen (Terminal, applis, .exe).
+        std::env::set_var("LANG", l);
+        std::env::remove_var("LC_ALL");
+        std::env::remove_var("LC_CTYPE");
+    }
     // Raccourci global : Ctrl + Alt + Espace ramène Lumen OS au premier plan, même depuis une autre appli.
     let summon = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
     tauri::Builder::default()
@@ -106,7 +127,7 @@ pub fn run() {
             web_cmd::web_action,
             web_cmd::web_chercher,
             web_cmd::web_hauteur,
-            web_cmd::web_etat,
+            web_cmd::web_etat, web_cmd::web_liste, web_cmd::web_suggestions, web_cmd::web_reglage, web_cmd::web_menu_bouclier,
             web_cmd::web_favori,
             web_cmd::web_oublier,
             web_cmd::web_menu,

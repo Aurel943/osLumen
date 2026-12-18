@@ -128,3 +128,59 @@ a { color: inherit; text-decoration: none; }
 .dlf.rate b { text-decoration: line-through; opacity: .7; }
 .actions { display: flex; gap: 4px; }
 .actions button { width: auto; height: 28px; padding: 0 12px; color: var(--acc); font-weight: 600; }
+
+/* Navigation privée */
+:root.prive { --acc: #a78bfa; --onglets: #17122a; --fond: #221a38; --champ: #150f26; --carte: #2c2346; --ligne: rgba(255,255,255,.1); }
+.accueil.prive { padding-top: 9vh; gap: 20px; }
+.accueil .masque svg { width: 58px; height: 58px; color: var(--acc); stroke-width: 1.5; }
+.explication { max-width: 560px; margin: 0; text-align: center; line-height: 1.6; color: var(--mut); }
+
+/* Onglets épinglés et son */
+.onglet.epingle { flex: 0 0 42px; min-width: 42px; padding: 0; justify-content: center; gap: 0; }
+.onglet.epingle .t, .onglet.epingle .ferme { display: none; }
+.onglet.epingle .son { position: absolute; right: -2px; top: 1px; width: 18px; height: 18px; }
+.onglet .son { opacity: .85; }
+.onglet .son svg { width: 14px; height: 14px; }
+.onglet .son.muet { color: var(--mut); }
+
+/* Mode lecture et bouclier dans la barre d'adresse */
+#lire svg, #bouclier svg { width: 16px; height: 16px; }
+#bouclier { color: var(--acc); }
+#bouclier .non, #bouclier.off .ok { display: none; }
+#bouclier.off { color: var(--mut); }
+#bouclier.off .non { display: block; }
+
+/* Liste de suggestions */
+#sugg { position: fixed; z-index: 20; max-height: calc(100vh - 110px); overflow: auto; padding: 6px; border-radius: 14px; background: var(--carte); border: 1px solid var(--ligne); box-shadow: 0 16px 40px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.08); }
+body.liste { background: color-mix(in srgb, var(--fond) 92%, #000); }
+.s { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 4px 12px; border-radius: 9px; cursor: default; }
+.s.choisi { background: var(--survol); }
+.s .fav svg { color: var(--mut); }
+.s .st { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.s .st b { font-weight: 700; }
+.s small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.s small::before { content: '— '; }
+.s .mfav { display: grid; color: var(--acc); }
+.s .mfav svg { width: 13px; height: 13px; fill: currentColor; }
+
+/* Page d'accueil : restaurer la session */
+.restaurer { width: auto; height: 36px; gap: 8px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 18px; background: color-mix(in srgb, var(--acc) 14%, transparent); color: var(--txt); font-weight: 600; }
+.restaurer svg { width: 16px; height: 16px; color: var(--acc); }
+.raccourcis button svg { color: var(--acc); }
+
+/* Réglages */
+.reglages h2 { margin: 30px 0 8px; font-size: 16px; font-weight: 600; }
+.reglages h3 { text-transform: none; }
+.opt { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 12px 14px; margin-bottom: 6px; border-radius: 12px; background: var(--carte); border: 1px solid var(--ligne); cursor: pointer; }
+.opt > span { display: flex; flex-direction: column; gap: 3px; }
+.opt small { color: var(--mut); line-height: 1.45; }
+.opt input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--acc); flex: none; }
+.opt select { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--ligne); background: var(--champ); color: inherit; font: inherit; }
+.ligne .vide { flex: 1; }
+.boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.boutons button { width: auto; gap: 8px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid var(--ligne); background: var(--carte); }
+.boutons button svg { width: 16px; height: 16px; color: var(--acc); }
+.boutons button.danger { color: var(--danger); }
+.touches { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--carte); border: 1px solid var(--ligne); }
+.touches dt { font-variant-numeric: tabular-nums; color: var(--mut); }
+.touches dd { margin: 0; }

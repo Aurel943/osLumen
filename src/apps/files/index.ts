@@ -10,6 +10,10 @@ import { openFile, openWithSystem, unzipAsk } from '../openFile';
 import { menu, type MenuItem } from '../../shell/contextmenu';
 import { fileIco } from '../fileIcon';
 import { confirmRemove, fsFail } from '../remove';
+import { memeNom, nomRefuse } from '../../fs/texte';
+
+/** Nom refusé (/, :, ?…) : l'explique et renvoie true. Les accents et emojis sont acceptés. */
+const refuse = (nom: string) => { const r = nomRefuse(nom); if (r) toast('Nom non autorisé', r[0].toUpperCase() + r.slice(1), 'error'); return !!r; };
 
 /** Presse-papiers partagé par toutes les fenêtres Fichiers. */
 let clip: { p: Path; cut: boolean } | null = null;
@@ -66,8 +70,10 @@ export function initFiles(w: Win, start?: unknown): void {
     if (!sel) return;
     const o = sel, d = [...cur];
     ask(w.el, 'Nouveau nom', o, async v => {
-      if (v === o) return;
-      if (names.includes(v)) return toast('Nom déjà utilisé', v);
+      v = v.normalize('NFC');
+      if (v === o.normalize('NFC')) return;
+      if (refuse(v)) return;
+      if (names.some(n => memeNom(n, v))) return toast('Nom déjà utilisé', v);
       try { sel = v; await fs().rename([...d, o], v); } catch (err) { sel = o; fsFail('Renommage impossible', err); }
     });
   };
@@ -158,11 +164,15 @@ export function initFiles(w: Win, start?: unknown): void {
     const d = [...cur];
     if (a === 'up') up();
     if (a === 'dir') ask(w.el, 'Nom du dossier', await freeName(d, 'Nouveau dossier', ''), async v => {
+      v = v.normalize('NFC');
+      if (refuse(v)) return;
       try { await fs().mkdir([...d, await freeName(d, v, '')]); } catch (err) { fsFail('Création impossible', err); }
     });
     if (a === 'txt') ask(w.el, 'Nom du fichier', await freeName(d, 'Nouveau document', '.txt'), async v => {
-      if (!/\.\w+$/.test(v)) v += '.txt';
-      const n = names.includes(v) ? await freeName(d, v.replace(/\.txt$/i, ''), '.txt') : v;
+      v = v.normalize('NFC');
+      if (!/\.[\p{L}\p{N}]+$/u.test(v)) v += '.txt';
+      if (refuse(v)) return;
+      const n = names.some(x => memeNom(x, v)) ? await freeName(d, v.replace(/\.txt$/i, ''), '.txt') : v;
       try { sel = n; await fs().writeText([...d, n], ''); } catch (err) { fsFail('Création impossible', err); }
     });
     if (a === 'ren') rename();

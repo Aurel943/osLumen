@@ -1,7 +1,9 @@
 //! Navigateur de Lumen OS. Chaque fenêtre native contient l'interface de Lumen (barre.html : onglets,
 //! barre d'adresse, favoris, pages « Nouvel onglet », Historique, Favoris, Téléchargements) et une vue
 //! web par onglet. Les pages web n'ont aucun accès aux commandes de Lumen OS : leurs seuls messages
-//! sont des raccourcis clavier, envoyés vers une adresse lumen-nav:// signée par un jeton secret.
+//! sont des raccourcis clavier et l'état du son, envoyés vers une adresse lumen-nav:// signée par un jeton secret.
+//! Navigation privée, bloqueur de publicités (bloqueur.rs), mode lecture, suggestions de recherche,
+//! onglets épinglés, zoom par site et restauration de la dernière session.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -13,6 +15,8 @@ use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem}
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::window::WindowBuilder;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewUrl, WindowEvent};
+
+use crate::bloqueur;
 
 /// Hauteur par défaut de l'interface (onglets + barre d'adresse) ; la barre donne la vraie avec web_hauteur.
 const HAUT: f64 = 82.0;
@@ -29,9 +33,24 @@ pub struct Visite { pub url: String, pub titre: String, pub t: u64 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Fichier { pub nom: String, pub url: String, pub t: u64, pub ok: bool, pub fichier: Option<String>, pub dossier: Option<String> }
 
+/// Réglages du Navigateur (page « Réglages »).
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Reglages { pub bloqueur: bool, pub exceptions: Vec<String>, pub suggestions: bool, pub moteur: Option<String> }
+impl Default for Reglages {
+    fn default() -> Self { Reglages { bloqueur: true, exceptions: vec![], suggestions: true, moteur: None } }
+}
+
+/// Onglet de la dernière fenêtre, pour « Restaurer la session ».
+#[derive(Clone, Serialize, Deserialize)]
+pub struct OngletSession { pub url: String, pub titre: String, #[serde(default)] pub epingle: bool }
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Donnees { pub favoris: Vec<Lien>, pub historique: Vec<Visite>, pub telechargements: Vec<Fichier>, pub barre_favoris: bool }
+pub struct Donnees {
+    pub favoris: Vec<Lien>, pub historique: Vec<Visite>, pub telechargements: Vec<Fichier>, pub barre_favoris: bool,
+    pub reglages: Reglages, pub zooms: HashMap<String, f64>, pub session: Vec<OngletSession>,
+}
 
 const MAX_HISTO: usize = 3000;
 const MAX_DL: usize = 200;
@@ -51,12 +70,26 @@ impl Donnees {
             _ => false,
         }
     }
+    /// Ajoute ou retire un site des exceptions du bloqueur ; renvoie vrai si le bloqueur y est maintenant actif.
+    pub fn basculer_exception(&mut self, site: &str) -> bool {
+        let r = &mut self.reglages.exceptions;
+        if let Some(i) = r.iter().position(|s| s == site) { r.remove(i); return true; }
+        r.push(site.into());
+        false
+    }
     /// Ajoute ou retire un favori ; renvoie vrai s'il est maintenant présent.
     pub fn basculer_favori(&mut self, url: &str, titre: &str) -> bool {
         if let Some(i) = self.favoris.iter().position(|f| f.url == url) { self.favoris.remove(i); return false; }
         self.favoris.push(Lien { url: url.into(), titre: if titre.is_empty() { url.into() } else { titre.into() } });
         true
     }
+}
+
+/// Site d'une adresse web (sans « www. »), pour le zoom et le bloqueur.
+pub fn site_de(u: &str) -> Option<String> {
+    let u = web_url(u)?;
+    let h = u.host_str()?.to_ascii_lowercase();
+    Some(h.strip_prefix("www.").map(str::to_string).unwrap_or(h))
 }
 
 fn maintenant() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }
@@ -98,14 +131,28 @@ fn diffuser_donnees(app: &AppHandle) {
 
 // ---------- Fenêtres et onglets ----------
 
-struct Onglet { id: u32, titre: String, url: String, /** Page de Lumen (accueil, historique, favoris, telechargements) ; None : page web. */ interne: Option<String>, chargement: bool, vue: bool, zoom: f64 }
+struct Onglet {
+    id: u32, titre: String, url: String,
+    /** Page de Lumen (accueil, historique, favoris, telechargements, reglages) ; None : page web. */ interne: Option<String>,
+    chargement: bool, vue: bool, zoom: f64, epingle: bool, /** La page joue du son. */ son: bool, muet: bool,
+}
 
-struct Fen { onglets: Vec<Onglet>, actif: u32, haut: f64, fermes: Vec<String>, jeton: String, moteur: String, accent: String, theme: String }
+impl Onglet {
+    fn nouveau(id: u32, interne: Option<String>) -> Self {
+        Onglet { id, titre: interne.as_deref().map(titre_interne).unwrap_or_default().into(), url: String::new(), interne, chargement: false, vue: false, zoom: 1.0, epingle: false, son: false, muet: false }
+    }
+}
+
+struct Fen {
+    onglets: Vec<Onglet>, actif: u32, haut: f64, fermes: Vec<String>, jeton: String, moteur: String, accent: String, theme: String,
+    /** Navigation privée : ni historique, ni session, ni cookies gardés. */ prive: bool,
+    /** Liste de suggestions ouverte : la barre occupe toute la fenêtre. */ liste: bool,
+}
 
 #[derive(Clone, Serialize)]
-struct OngletVu { id: u32, titre: String, url: String, interne: Option<String>, chargement: bool, zoom: f64 }
+struct OngletVu { id: u32, titre: String, url: String, interne: Option<String>, chargement: bool, zoom: f64, epingle: bool, son: bool, muet: bool }
 #[derive(Clone, Serialize)]
-struct EtatFen { onglets: Vec<OngletVu>, actif: u32 }
+struct EtatFen { onglets: Vec<OngletVu>, actif: u32, prive: bool }
 
 #[derive(Clone, Serialize)]
 struct Fenetre { label: String, title: String }
@@ -168,16 +215,14 @@ const UA_MAC: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKi
 pub fn raccourci(jeton: &str, u: &Url) -> Option<String> {
     if u.scheme() != "lumen-nav" || u.host_str() != Some(jeton) { return None; }
     let a = u.path().trim_start_matches('/');
-    const OK: [&str; 17] = ["fenetre", "historique", "telechargements", "nouveau", "fermer", "rouvrir", "suivant", "precedent", "adresse", "chercher", "zoom+", "zoom-", "zoom0", "favori", "reload", "back", "forward"];
+    const OK: [&str; 22] = ["imprimer", "fenetre", "prive", "historique", "telechargements", "nouveau", "fermer", "rouvrir", "suivant", "precedent", "adresse", "chercher",
+        "zoom+", "zoom-", "zoom0", "favori", "reload", "back", "forward", "lecture", "son1", "son0"];
     OK.contains(&a).then(|| a.to_string())
 }
 
-/// Script injecté dans chaque page : envoie les raccourcis du Navigateur (Ctrl ou Cmd + T, W, L, F, D, +, -, 0…).
-fn script_raccourcis(jeton: &str) -> String {
-    format!(r#"(()=>{{const T={jeton:?};addEventListener('keydown',e=>{{const m=e.ctrlKey||e.metaKey,k=(e.key||'').toLowerCase();let c=null;
-if(m&&!e.altKey){{if(k==='n'&&!e.shiftKey)c='fenetre';else if(k==='h'||k==='y')c='historique';else if(k==='j')c='telechargements';else if(k==='t')c=e.shiftKey?'rouvrir':'nouveau';else if(k==='w')c='fermer';else if(k==='l')c='adresse';else if(k==='f')c='chercher';else if(k==='d')c='favori';else if(k==='+'||k==='=')c='zoom+';else if(k==='-')c='zoom-';else if(k==='0')c='zoom0';else if(k==='r')c='reload';else if(k==='['||k==='arrowleft'&&e.metaKey)c='back';else if(k===']'||k==='arrowright'&&e.metaKey)c='forward';else if(k==='tab')c=e.shiftKey?'precedent':'suivant';}}
-else if(e.altKey&&k==='arrowleft')c='back';else if(e.altKey&&k==='arrowright')c='forward';else if(k==='f5')c='reload';
-if(c){{e.preventDefault();e.stopImmediatePropagation();location.href='lumen-nav://'+T+'/'+c;}}}},true);}})();"#)
+/// Script injecté dans chaque page : raccourcis du Navigateur, son joué, mode muet et mode lecture.
+fn script_page(jeton: &str) -> String {
+    format!("(()=>{{const T={jeton:?};\n{}}})();", include_str!("page.js"))
 }
 
 /// Jeton secret d'une fenêtre : les pages ne le connaissent pas et ne peuvent donc pas imiter un raccourci.
@@ -198,13 +243,14 @@ fn win_de(wv: &Webview) -> String { wv.window().label().to_string() }
 
 fn etat(f: &Fen) -> EtatFen {
     EtatFen {
-        onglets: f.onglets.iter().map(|o| OngletVu { id: o.id, titre: o.titre.clone(), url: o.url.clone(), interne: o.interne.clone(), chargement: o.chargement, zoom: o.zoom }).collect(),
+        onglets: f.onglets.iter().map(|o| OngletVu { id: o.id, titre: o.titre.clone(), url: o.url.clone(), interne: o.interne.clone(), chargement: o.chargement, zoom: o.zoom, epingle: o.epingle, son: o.son, muet: o.muet }).collect(),
         actif: f.actif,
+        prive: f.prive,
     }
 }
 
 fn titre_interne(p: &str) -> &'static str {
-    match p { "historique" => "Historique", "favoris" => "Favoris", "telechargements" => "Téléchargements", _ => "Nouvel onglet" }
+    match p { "historique" => "Historique", "favoris" => "Favoris", "telechargements" => "Téléchargements", "reglages" => "Réglages du navigateur", _ => "Nouvel onglet" }
 }
 
 /// Envoie l'état des onglets à la barre, met à jour le titre de la fenêtre et la barre des tâches de Lumen.
@@ -216,6 +262,7 @@ fn publier(app: &AppHandle, win: &str) {
     }) else { return };
     let _ = app.emit_to(format!("{win}-bar").as_str(), "web:onglets", &e);
     let titre = if titre.is_empty() { "Navigateur".to_string() } else { titre };
+    let titre = if e.prive { format!("{titre} — Navigation privée") } else { titre };
     if let Some(w) = app.get_window(win) { let _ = w.set_title(&titre); }
     let _ = app.emit_to("main", "web:fenetre", Fenetre { label: win.into(), title: titre });
 }
@@ -228,7 +275,8 @@ fn disposer(app: &AppHandle, win: &str) {
     let st = app.state::<WebState>();
     let Some((haut, actif, vues)) = st.fen.lock().unwrap().get(win).map(|f| {
         let a = f.onglets.iter().find(|o| o.id == f.actif);
-        let actif = a.filter(|o| o.vue && o.interne.is_none()).map(|o| o.id);
+        // Liste de suggestions ouverte : la barre passe devant la page (cachée le temps de la liste).
+        let actif = a.filter(|o| o.vue && o.interne.is_none() && !f.liste).map(|o| o.id);
         (f.haut, actif, f.onglets.iter().filter(|o| o.vue).map(|o| o.id).collect::<Vec<_>>())
     }) else { return };
     if let Some(b) = app.get_webview(&format!("{win}-bar")) {
@@ -268,41 +316,97 @@ fn modifier_onglet(app: &AppHandle, win: &str, id: u32, f: impl FnOnce(&mut Ongl
     avec_fen(app, win, |fen| if let Some(o) = fen.onglets.iter_mut().find(|o| o.id == id) { f(o) });
 }
 
+/// Règles actuelles du bloqueur.
+fn regles(app: &AppHandle) -> bloqueur::Regles {
+    avec_donnees(app, |d| bloqueur::Regles::nouvelles(d.reglages.bloqueur, &d.reglages.exceptions), false)
+}
+fn dossier_bloqueur(app: &AppHandle) -> PathBuf { app.path().app_cache_dir().unwrap_or_default().join("bloqueur") }
+
+/// Applique les règles du bloqueur à toutes les pages ouvertes (après un changement de réglage).
+fn reappliquer_bloqueur(app: &AppHandle) {
+    let r = regles(app);
+    let labels: Vec<String> = app.state::<WebState>().fen.lock().unwrap().iter()
+        .flat_map(|(w, f)| f.onglets.iter().filter(|o| o.vue).map(|o| vue_label(w, o.id)).collect::<Vec<_>>()).collect();
+    for l in labels { if let Some(v) = app.get_webview(&l) { bloqueur::appliquer(&v, r.clone(), dossier_bloqueur(app)); } }
+}
+
+/// Zoom enregistré pour le site d'une adresse (1 par défaut).
+fn zoom_site(app: &AppHandle, url: &str) -> f64 {
+    site_de(url).and_then(|s| avec_donnees(app, |d| d.zooms.get(&s).copied(), false)).unwrap_or(1.0)
+}
+
+/// Onglets de la fenêtre gardés pour « Restaurer la session » (pas en navigation privée, pas une fenêtre sans page web).
+fn garder_session(app: &AppHandle, win: &str) {
+    let Some(s) = avec_fen(app, win, |f| {
+        if f.prive { return None; }
+        let v: Vec<OngletSession> = f.onglets.iter().filter(|o| o.interne.is_none() && web_url(&o.url).is_some())
+            .map(|o| OngletSession { url: o.url.clone(), titre: o.titre.clone(), epingle: o.epingle }).collect();
+        (!v.is_empty()).then_some(v)
+    }).flatten() else { return };
+    avec_donnees(app, |d| d.session = s, true);
+}
+
 /// Crée la vue web d'un onglet (au premier chargement d'une adresse).
 fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()> {
     let Some(w) = app.get_window(win) else { return Ok(()) };
-    let Some(jeton) = avec_fen(app, win, |f| f.jeton.clone()) else { return Ok(()) };
+    let Some((jeton, prive)) = avec_fen(app, win, |f| (f.jeton.clone(), f.prive)) else { return Ok(()) };
     let label = vue_label(win, id);
     let bar = format!("{win}-bar");
     let (a1, a2, a3, a4, a5) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (w1, w2, w3, w5) = (win.to_string(), win.to_string(), win.to_string(), win.to_string());
     let j5 = jeton.clone();
-    modifier_onglet(app, win, id, |o| { o.vue = true; o.interne = None; o.url = url.to_string(); o.chargement = true; });
+    let z = if prive { 1.0 } else { zoom_site(app, url.as_str()) };
+    modifier_onglet(app, win, id, |o| { o.vue = true; o.interne = None; o.url = url.to_string(); o.chargement = true; o.zoom = z; });
     let vue = WebviewBuilder::new(&label, WebviewUrl::External(url))
-        .initialization_script(script_raccourcis(&jeton))
+        .initialization_script(script_page(&jeton))
+        .incognito(prive)
         .on_navigation(move |u| {
             if let Some(a) = raccourci(&j5, u) {
                 let (app, win) = (a5.clone(), w5.clone());
-                tauri::async_runtime::spawn(async move { action(&app, &win, &a) });
+                if let Some(b) = a.strip_prefix("son") {
+                    // La page commence ou arrête de jouer du son : icône de haut-parleur sur l'onglet.
+                    let son = b == "1";
+                    tauri::async_runtime::spawn(async move {
+                        let mut change = false;
+                        modifier_onglet(&app, &win, id, |o| { change = o.son != son; o.son = son; });
+                        if change { publier(&app, &win); }
+                    });
+                } else {
+                    tauri::async_runtime::spawn(async move { action(&app, &win, &a) });
+                }
                 return false;
             }
             matches!(u.scheme(), "http" | "https" | "about" | "blob" | "data")
         })
-        .on_page_load(move |_, p| {
+        .on_page_load(move |wv, p| {
             let fini = p.event() == PageLoadEvent::Finished;
             let url = p.url().to_string();
-            modifier_onglet(&a1, &w1, id, |o| { o.chargement = !fini; o.url = url.clone(); });
+            let prive = avec_fen(&a1, &w1, |f| f.prive).unwrap_or(true);
+            let mut muet = false;
+            modifier_onglet(&a1, &w1, id, |o| { o.chargement = !fini; o.url = url.clone(); if !fini { o.son = false; } muet = o.muet; });
+            if !fini && !prive {
+                // Zoom choisi pour ce site.
+                let z = zoom_site(&a1, &url);
+                let mut avant = 1.0;
+                modifier_onglet(&a1, &w1, id, |o| { avant = o.zoom; o.zoom = z; });
+                if (avant - z).abs() > 0.001 { let _ = wv.set_zoom(z); }
+            }
             if fini {
-                let titre = avec_fen(&a1, &w1, |f| f.onglets.iter().find(|o| o.id == id).map(|o| o.titre.clone())).flatten().unwrap_or_default();
-                avec_donnees(&a1, |d| d.visiter(&url, &titre, maintenant()), true);
+                if muet { let _ = wv.eval("window.__lumenMuet&&__lumenMuet(true)"); }
+                if !prive {
+                    let titre = avec_fen(&a1, &w1, |f| f.onglets.iter().find(|o| o.id == id).map(|o| o.titre.clone())).flatten().unwrap_or_default();
+                    avec_donnees(&a1, |d| d.visiter(&url, &titre, maintenant()), true);
+                    garder_session(&a1, &w1);
+                }
             }
             publier(&a1, &w1);
         })
         .on_document_title_changed(move |wv, t| {
             let url = wv.url().map(|u| u.to_string()).unwrap_or_default();
             let t = t.trim().to_string();
+            let prive = avec_fen(&a2, &w2, |f| f.prive).unwrap_or(true);
             modifier_onglet(&a2, &w2, id, |o| { o.titre = t.clone(); if !url.is_empty() { o.url = url.clone(); } });
-            if !t.is_empty() && avec_donnees(&a2, |d| d.titrer(&url, &t), false) {
+            if !prive && !t.is_empty() && avec_donnees(&a2, |d| d.titrer(&url, &t), false) {
                 avec_donnees(&a2, |_| (), true);
             }
             publier(&a2, &w2);
@@ -317,13 +421,16 @@ fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()>
             }
             NewWindowResponse::Deny
         })
-        .on_download(move |_, ev| telechargement(&a4, &bar, ev));
+        .on_download(move |_, ev| telechargement(&a4, &bar, prive, ev));
     #[cfg(target_os = "macos")]
     let vue = vue.user_agent(UA_MAC);
-    let _v = w.add_child(vue, LogicalPosition::new(0.0, HAUT), LogicalSize::new(10.0, 10.0))?;
+    let v = w.add_child(vue, LogicalPosition::new(0.0, HAUT), LogicalSize::new(10.0, 10.0))?;
+    if (z - 1.0).abs() > 0.001 { let _ = v.set_zoom(z); }
+    bloqueur::appliquer(&v, regles(app), dossier_bloqueur(app));
+    bloqueur::utf8_par_defaut(&v);
     // WebKitGTK ignore une page qu'il ne sait pas afficher (.dmg, .exe, .zip…) au lieu de la télécharger, contrairement à macOS et Windows.
     #[cfg(target_os = "linux")]
-    let _ = _v.with_webview(|pw| {
+    let _ = v.with_webview(|pw| {
         use webkit2gtk::glib::object::Cast;
         use webkit2gtk::{PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt, WebViewExt};
         pw.inner().connect_decide_policy(|_, d, t| {
@@ -337,7 +444,7 @@ fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()>
     Ok(())
 }
 
-fn telechargement(app: &AppHandle, bar: &str, ev: DownloadEvent<'_>) -> bool {
+fn telechargement(app: &AppHandle, bar: &str, prive: bool, ev: DownloadEvent<'_>) -> bool {
     let st = app.state::<WebState>();
     let home = app.path().home_dir().unwrap_or_default();
     match ev {
@@ -360,11 +467,13 @@ fn telechargement(app: &AppHandle, bar: &str, ev: DownloadEvent<'_>) -> bool {
             let fichier = if ok { rel_txt(&home, &p) } else { None };
             let dossier_txt = p.parent().and_then(|d| rel_txt(&home, d));
             let _ = app.emit_to(bar, "web:dl", Dl { etat: if ok { "fini" } else { "echec" }, nom: nom.clone(), url: url.to_string(), fichier: fichier.clone(), dossier: dossier_txt.clone() });
-            avec_donnees(app, |d| {
-                d.telechargements.insert(0, Fichier { nom: nom.clone(), url: url.to_string(), t: maintenant(), ok, fichier, dossier: dossier_txt });
-                d.telechargements.truncate(MAX_DL);
-            }, true);
-            diffuser_donnees(app);
+            if !prive {
+                avec_donnees(app, |d| {
+                    d.telechargements.insert(0, Fichier { nom: nom.clone(), url: url.to_string(), t: maintenant(), ok, fichier, dossier: dossier_txt });
+                    d.telechargements.truncate(MAX_DL);
+                }, true);
+                diffuser_donnees(app);
+            }
             let dossier = p.parent().and_then(|d| relatif(&home, d));
             let _ = app.emit_to("main", "web:telecharge", Telecharge { nom, chemin: p.to_string_lossy().into_owned(), ok, dossier });
             true
@@ -378,8 +487,9 @@ fn nouvel_onglet(app: &AppHandle, win: &str, url: Option<Url>, activer: bool) ->
     let id = ONGLET.fetch_add(1, Ordering::Relaxed) + 1;
     avec_fen(app, win, |f| {
         let i = f.onglets.iter().position(|o| o.id == f.actif).map_or(f.onglets.len(), |i| i + 1);
-        let interne = url.is_none().then(|| "accueil".to_string());
-        f.onglets.insert(i, Onglet { id, titre: interne.as_deref().map(titre_interne).unwrap_or_default().into(), url: String::new(), interne, chargement: false, vue: false, zoom: 1.0 });
+        // Après l'onglet actif, mais jamais parmi les onglets épinglés.
+        let i = i.max(f.onglets.iter().take_while(|o| o.epingle).count());
+        f.onglets.insert(i, Onglet::nouveau(id, url.is_none().then(|| "accueil".to_string())));
         if activer { f.actif = id; }
     });
     if let Some(u) = url { creer_vue(app, win, id, u)?; }
@@ -416,6 +526,7 @@ fn fermer_onglet(app: &AppHandle, win: &str, id: u32) {
         if let Some(w) = app.get_window(win) { let _ = w.close(); }
         return;
     }
+    garder_session(app, win);
     publier(app, win);
     disposer(app, win);
     focus_actif(app, win);
@@ -432,8 +543,58 @@ fn zoomer(app: &AppHandle, win: &str, sens: i32) {
     let i = ZOOMS.iter().position(|x| (*x - z).abs() < 0.001).unwrap_or(4) as i32;
     let n = if sens == 0 { 1.0 } else { ZOOMS[(i + sens).clamp(0, ZOOMS.len() as i32 - 1) as usize] };
     let _ = v.set_zoom(n);
-    modifier_onglet(app, win, id, |o| o.zoom = n);
+    let mut url = String::new();
+    modifier_onglet(app, win, id, |o| { o.zoom = n; url = o.url.clone(); });
+    // Le zoom est retenu pour tout le site (sauf en navigation privée).
+    if let (Some(s), false) = (site_de(&url), avec_fen(app, win, |f| f.prive).unwrap_or(true)) {
+        avec_donnees(app, |d| { if (n - 1.0).abs() < 0.001 { d.zooms.remove(&s); } else { d.zooms.insert(s, n); } }, true);
+    }
     publier(app, win);
+}
+
+/// Onglet actif : adresse et titre de sa page web.
+fn page_active(app: &AppHandle, win: &str) -> Option<(String, String)> {
+    avec_fen(app, win, |f| f.onglets.iter().find(|o| o.id == f.actif).filter(|o| o.interne.is_none() && o.vue).map(|o| (o.url.clone(), o.titre.clone()))).flatten()
+}
+
+/// Coupe ou rétablit le son d'un onglet.
+fn basculer_muet(app: &AppHandle, win: &str, id: u32) {
+    let mut muet = false;
+    modifier_onglet(app, win, id, |o| { o.muet = !o.muet; muet = o.muet; });
+    if let Some(v) = app.get_webview(&vue_label(win, id)) { let _ = v.eval(&format!("window.__lumenMuet&&__lumenMuet({muet})")); }
+    publier(app, win);
+}
+
+/// Épingle un onglet (placé avec les autres onglets épinglés, au début) ou le détache.
+fn basculer_epingle(app: &AppHandle, win: &str, id: u32) {
+    avec_fen(app, win, |f| {
+        let Some(i) = f.onglets.iter().position(|o| o.id == id) else { return };
+        let mut o = f.onglets.remove(i);
+        o.epingle = !o.epingle;
+        let j = f.onglets.iter().take_while(|o| o.epingle).count();
+        f.onglets.insert(j, o);
+    });
+    garder_session(app, win);
+    publier(app, win);
+}
+
+/// Rouvre les onglets de la dernière session dans cette fenêtre (à la place d'un « Nouvel onglet » vide).
+fn restaurer(app: &AppHandle, win: &str) {
+    let s = avec_donnees(app, |d| d.session.clone(), false);
+    if s.is_empty() { return; }
+    let vide = avec_fen(app, win, |f| f.onglets.iter().find(|o| o.id == f.actif).filter(|o| o.interne.is_some() && !o.vue).map(|o| o.id)).flatten();
+    let mut premier = None;
+    for o in s {
+        let Some(u) = web_url(&o.url) else { continue };
+        if let Ok(id) = nouvel_onglet(app, win, Some(u), premier.is_none()) {
+            premier.get_or_insert(id);
+            if o.epingle { basculer_epingle(app, win, id); }
+            modifier_onglet(app, win, id, |x| if x.titre.is_empty() { x.titre = o.titre.clone() });
+        }
+    }
+    if let Some(id) = vide { fermer_onglet(app, win, id); }
+    if let Some(id) = premier { avec_fen(app, win, |f| f.actif = id); }
+    publier(app, win); disposer(app, win); focus_actif(app, win);
 }
 
 /// Action du Navigateur (raccourci, menu ou bouton de la barre).
@@ -441,10 +602,35 @@ fn action(app: &AppHandle, win: &str, a: &str) {
     let bar = format!("{win}-bar");
     match a {
         "nouveau" => { let _ = nouvel_onglet(app, win, None, true); focus_barre(app, &bar, "web:focus-adresse"); }
-        "fenetre" => {
+        "fenetre" | "prive" => {
             let (m, c, t) = avec_fen(app, win, |f| (f.moteur.clone(), f.accent.clone(), f.theme.clone())).unwrap_or_default();
-            let _ = ouvrir(app, None, &m, &c, &t);
+            let _ = ouvrir(app, None, &m, &c, &t, a == "prive");
         }
+        "lecture" => { if let Some((_, v)) = vue_active(app, win) { let _ = v.eval("window.__lumenLecture&&__lumenLecture()"); let _ = v.set_focus(); } }
+        "traduire" => {
+            // Traduction en français par Google Traduction, dans l'onglet actuel.
+            if let Some((u, _)) = page_active(app, win) {
+                let mut t = Url::parse("https://translate.google.com/translate?sl=auto&tl=fr").unwrap();
+                t.query_pairs_mut().append_pair("u", &u);
+                if let Some((_, v)) = vue_active(app, win) { let _ = v.navigate(t); }
+            }
+        }
+        "restaurer" => restaurer(app, win),
+        "bloqueur_site" => {
+            if let Some(s) = page_active(app, win).and_then(|(u, _)| site_de(&u)) {
+                avec_donnees(app, |d| { d.basculer_exception(&s); }, true);
+                diffuser_donnees(app);
+                reappliquer_bloqueur(app);
+                if let Some((_, v)) = vue_active(app, win) { let _ = v.reload(); }
+            }
+        }
+        "bloqueur" => {
+            avec_donnees(app, |d| d.reglages.bloqueur = !d.reglages.bloqueur, true);
+            diffuser_donnees(app);
+            reappliquer_bloqueur(app);
+            if let Some((_, v)) = vue_active(app, win) { let _ = v.reload(); }
+        }
+        "muet" => { if let Some((id, _)) = vue_active(app, win) { basculer_muet(app, win, id); } }
         "fermer" => { if let Some(id) = avec_fen(app, win, |f| f.actif) { fermer_onglet(app, win, id); } }
         "rouvrir" => {
             if let Some(u) = avec_fen(app, win, |f| f.fermes.pop()).flatten().and_then(|u| web_url(&u)) { let _ = nouvel_onglet(app, win, Some(u), true); }
@@ -467,7 +653,7 @@ fn action(app: &AppHandle, win: &str, a: &str) {
         "zoom-" => zoomer(app, win, -1),
         "zoom0" => zoomer(app, win, 0),
         "accueil" => page_interne(app, win, "accueil"),
-        "historique" | "favoris" | "telechargements" => page_interne(app, win, a),
+        "historique" | "favoris" | "telechargements" | "reglages" => page_interne(app, win, a),
         "barre_favoris" => { avec_donnees(app, |d| d.barre_favoris = !d.barre_favoris, true); diffuser_donnees(app); }
         "effacer_historique" => { avec_donnees(app, |d| d.historique.clear(), true); diffuser_donnees(app); }
         "effacer_telechargements" => { avec_donnees(app, |d| d.telechargements.clear(), true); diffuser_donnees(app); }
@@ -489,14 +675,15 @@ fn action(app: &AppHandle, win: &str, a: &str) {
 }
 
 /// Ouvre une fenêtre du Navigateur : une page web, ou la page « Nouvel onglet ».
-fn ouvrir(app: &AppHandle, url: Option<Url>, moteur: &str, accent: &str, theme: &str) -> tauri::Result<String> {
+fn ouvrir(app: &AppHandle, url: Option<Url>, moteur: &str, accent: &str, theme: &str, prive: bool) -> tauri::Result<String> {
     let label = format!("web{}", SEQ.fetch_add(1, Ordering::Relaxed) + 1);
-    let win = WindowBuilder::new(app, &label).title("Navigateur").inner_size(1200.0, 800.0).min_inner_size(520.0, 360.0).build()?;
+    let titre = if prive { "Navigation privée" } else { "Navigateur" };
+    let win = WindowBuilder::new(app, &label).title(titre).inner_size(1200.0, 800.0).min_inner_size(520.0, 360.0).build()?;
     app.state::<WebState>().fen.lock().unwrap().insert(label.clone(), Fen {
-        onglets: vec![], actif: 0, haut: HAUT, fermes: vec![], jeton: jeton(), moteur: moteur.into(), accent: accent.into(), theme: theme.into(),
+        onglets: vec![], actif: 0, haut: HAUT, fermes: vec![], jeton: jeton(), moteur: moteur.into(), accent: accent.into(), theme: theme.into(), prive, liste: false,
     });
     let size = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
-    let reglages = serde_json::json!({ "moteur": moteur, "accent": accent, "theme": theme });
+    let reglages = serde_json::json!({ "moteur": moteur, "accent": accent, "theme": theme, "prive": prive, "bloqueur": bloqueur::DISPONIBLE });
     let barre = WebviewBuilder::new(format!("{label}-bar"), WebviewUrl::App("barre.html".into()))
         .initialization_script(format!("window.__LUMEN_WEB = {reglages};"));
     win.add_child(barre, LogicalPosition::new(0.0, 0.0), LogicalSize::new(size.width, size.height))?;
@@ -528,11 +715,13 @@ fn menu_choisi(app: &AppHandle, win: &str, id: &str) {
     match a {
         "fermer" => fermer_onglet(app, win, n),
         "autres" => {
-            let ids = avec_fen(app, win, |f| f.onglets.iter().map(|o| o.id).filter(|i| *i != n).collect::<Vec<_>>()).unwrap_or_default();
+            let ids = avec_fen(app, win, |f| f.onglets.iter().filter(|o| o.id != n && !o.epingle).map(|o| o.id).collect::<Vec<_>>()).unwrap_or_default();
             avec_fen(app, win, |f| f.actif = n);
             for i in ids { fermer_onglet(app, win, i); }
         }
         "recharger" => { if let Some(v) = app.get_webview(&vue_label(win, n)) { let _ = v.reload(); } }
+        "epingler" => basculer_epingle(app, win, n),
+        "muet" => basculer_muet(app, win, n),
         "dupliquer" => {
             let u = avec_fen(app, win, |f| f.onglets.iter().find(|o| o.id == n).map(|o| o.url.clone())).flatten();
             if let Some(u) = u.and_then(|u| web_url(&u)) { let _ = nouvel_onglet(app, win, Some(u), true); }
@@ -554,9 +743,9 @@ fn err(e: impl std::fmt::Display) -> String { e.to_string() }
 
 /// Ouvre une fenêtre du Navigateur (adresse donnée, ou page « Nouvel onglet »).
 #[tauri::command]
-pub async fn web_open(app: AppHandle, url: Option<String>, moteur: String, accent: String, theme: Option<String>) -> Result<String, String> {
+pub async fn web_open(app: AppHandle, url: Option<String>, moteur: String, accent: String, theme: Option<String>, prive: Option<bool>) -> Result<String, String> {
     let url = match url.filter(|u| !u.is_empty()) { Some(u) => Some(web_url(&u).ok_or("Adresse non prise en charge")?), None => None };
-    ouvrir(&app, url, &moteur, &accent, theme.as_deref().unwrap_or("auto")).map_err(err)
+    ouvrir(&app, url, &moteur, &accent, theme.as_deref().unwrap_or("auto"), prive.unwrap_or(false)).map_err(err)
 }
 
 /// Barre d'adresse : aller à une adresse dans l'onglet actif (une page de Lumen devient une page web).
@@ -584,6 +773,8 @@ pub async fn web_action(app: AppHandle, webview: Webview, action: String, id: Op
     match (action.as_str(), id) {
         ("activer", Some(id)) => { avec_fen(&app, &win, |f| if f.onglets.iter().any(|o| o.id == id) { f.actif = id; }); publier(&app, &win); disposer(&app, &win); focus_actif(&app, &win); }
         ("fermer", Some(id)) => fermer_onglet(&app, &win, id),
+        ("muet", Some(id)) => basculer_muet(&app, &win, id),
+        ("epingler", Some(id)) => basculer_epingle(&app, &win, id),
         ("ouvrir", _) => {
             // Lien d'une page de Lumen (favori, historique) dans un nouvel onglet.
             let u = url.as_deref().and_then(web_url).ok_or("Adresse non prise en charge")?;
@@ -596,9 +787,12 @@ pub async fn web_action(app: AppHandle, webview: Webview, action: String, id: Op
                 if let Some(i) = f.onglets.iter().position(|o| o.id == id) {
                     let o = f.onglets.remove(i);
                     let j = avant.and_then(|a| f.onglets.iter().position(|o| o.id == a)).unwrap_or(f.onglets.len());
-                    f.onglets.insert(j, o);
+                    // Les onglets épinglés restent devant les autres.
+                    let k = f.onglets.iter().take_while(|o| o.epingle).count();
+                    f.onglets.insert(if o.epingle { j.min(k) } else { j.max(k) }, o);
                 }
             });
+            garder_session(&app, &win);
             publier(&app, &win);
         }
         (a, _) => self::action(&app, &win, a),
@@ -632,6 +826,88 @@ pub async fn web_etat(app: AppHandle, webview: Webview) -> Result<serde_json::Va
     Ok(serde_json::json!({ "fenetre": e, "donnees": d }))
 }
 
+/// Liste de suggestions de la barre d'adresse ouverte ou fermée : la barre passe devant la page.
+#[tauri::command]
+pub async fn web_liste(app: AppHandle, webview: Webview, ouverte: bool) -> Result<(), String> {
+    let win = win_de(&webview);
+    if avec_fen(&app, &win, |f| std::mem::replace(&mut f.liste, ouverte) != ouverte) == Some(true) { disposer(&app, &win); }
+    Ok(())
+}
+
+/// Adresse des suggestions du moteur (format OpenSearch : [texte, [suggestions…]]).
+fn adresse_suggestions(moteur: &str, q: &str) -> Url {
+    let base = match moteur {
+        "bing" => "https://api.bing.com/osjson.aspx?query=",
+        "duckduckgo" | "qwant" => "https://duckduckgo.com/ac/?type=list&q=",
+        "ecosia" => "https://ac.ecosia.org/autocomplete?type=list&q=",
+        _ => "https://suggestqueries.google.com/complete/search?client=firefox&hl=fr&q=",
+    };
+    let mut u = Url::parse(base).unwrap();
+    let paires: Vec<(String, String)> = u.query_pairs().filter(|(k, _)| k != "q" && k != "query").map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let cle = if moteur == "bing" { "query" } else { "q" };
+    u.query_pairs_mut().clear().extend_pairs(paires).append_pair(cle, q);
+    u
+}
+
+/// Lit une réponse OpenSearch : les suggestions, sans le texte tapé lui-même.
+pub fn lire_suggestions(corps: &str, q: &str) -> Vec<String> {
+    let v: serde_json::Value = serde_json::from_str(corps).unwrap_or_default();
+    v.get(1).and_then(|l| l.as_array()).map(|l| l.iter().filter_map(|x| x.as_str()).filter(|x| !x.eq_ignore_ascii_case(q.trim())).take(6).map(str::to_string).collect()).unwrap_or_default()
+}
+
+/// Suggestions de recherche du moteur choisi (rien en navigation privée ou si l'option est désactivée).
+#[tauri::command]
+pub async fn web_suggestions(app: AppHandle, webview: Webview, texte: String) -> Result<Vec<String>, String> {
+    let q = texte.trim();
+    if q.is_empty() || q.chars().count() > 200 { return Ok(vec![]); }
+    let Some((prive, moteur)) = avec_fen(&app, &win_de(&webview), |f| (f.prive, f.moteur.clone())) else { return Ok(vec![]) };
+    let (actif, choisi) = avec_donnees(&app, |d| (d.reglages.suggestions, d.reglages.moteur.clone()), false);
+    if prive || !actif { return Ok(vec![]); }
+    // Comme le module de mise à jour : rustls a besoin d'un fournisseur de chiffrement.
+    #[allow(deprecated)]
+    if rustls::crypto::CryptoProvider::get_default().is_none() { let _ = rustls::crypto::ring::default_provider().install_default(); }
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_millis(2500)).build().map_err(err)?;
+    let r = client.get(adresse_suggestions(choisi.as_deref().unwrap_or(&moteur), q)).send().await.map_err(err)?;
+    let corps = r.text().await.map_err(err)?;
+    Ok(lire_suggestions(&corps, q))
+}
+
+/// Change un réglage du Navigateur : moteur, suggestions, bloqueur, exception du bloqueur.
+#[tauri::command]
+pub async fn web_reglage(app: AppHandle, cle: String, valeur: serde_json::Value) -> Result<(), String> {
+    let mut bloq = false;
+    avec_donnees(&app, |d| {
+        let r = &mut d.reglages;
+        match cle.as_str() {
+            "moteur" => r.moteur = valeur.as_str().filter(|m| !m.is_empty()).map(str::to_string),
+            "suggestions" => r.suggestions = valeur.as_bool().unwrap_or(true),
+            "bloqueur" => { r.bloqueur = valeur.as_bool().unwrap_or(true); bloq = true; }
+            "exception" => { if let Some(s) = valeur.as_str() { d.basculer_exception(s); bloq = true; } }
+            _ => {}
+        }
+    }, true);
+    diffuser_donnees(&app);
+    if bloq { reappliquer_bloqueur(&app); }
+    Ok(())
+}
+
+/// Menu du bouclier (bloqueur de publicités et de traqueurs) de la barre d'adresse.
+#[tauri::command]
+pub async fn web_menu_bouclier(app: AppHandle, webview: Webview, x: f64, y: f64) -> Result<(), String> {
+    let win = win_de(&webview);
+    let site = page_active(&app, &win).and_then(|(u, _)| site_de(&u));
+    let (actif, exc) = avec_donnees(&app, |d| (d.reglages.bloqueur, site.as_ref().is_some_and(|s| d.reglages.exceptions.contains(s))), false);
+    let ok = bloqueur::DISPONIBLE;
+    let titre = if ok { "Bloquer les publicités et les traqueurs" } else { "Bloqueur non disponible sur Windows pour l’instant" };
+    let i1 = MenuItem::with_id(&app, "nav:rien", titre, false, None::<&str>).map_err(err)?;
+    let i2 = CheckMenuItem::with_id(&app, "nav:bloqueur_site", format!("Sur {}", site.as_deref().unwrap_or("ce site")), ok && actif && site.is_some(), actif && !exc, None::<&str>).map_err(err)?;
+    let i3 = CheckMenuItem::with_id(&app, "nav:bloqueur", "Sur tous les sites", ok, actif, None::<&str>).map_err(err)?;
+    let s1 = PredefinedMenuItem::separator(&app).map_err(err)?;
+    let i4 = MenuItem::with_id(&app, "nav:reglages", "Réglages du navigateur…", true, None::<&str>).map_err(err)?;
+    let m = Menu::with_items(&app, &[&i1, &i2, &i3, &s1, &i4]).map_err(err)?;
+    webview.window().popup_menu_at(&m, LogicalPosition::new(x, y)).map_err(err)
+}
+
 /// Ajoute ou retire un favori (étoile de la barre d'adresse).
 #[tauri::command]
 pub async fn web_favori(app: AppHandle, url: String, titre: String) -> Result<bool, String> {
@@ -653,8 +929,8 @@ pub async fn web_oublier(app: AppHandle, url: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn web_menu(app: AppHandle, webview: Webview, x: f64, y: f64) -> Result<(), String> {
     let win = win_de(&webview);
-    let (zoom, web) = avec_fen(&app, &win, |f| f.onglets.iter().find(|o| o.id == f.actif).map(|o| (o.zoom, o.interne.is_none() && o.vue))).flatten().unwrap_or((1.0, false));
-    let barre = avec_donnees(&app, |d| d.barre_favoris, false);
+    let (zoom, web, muet) = avec_fen(&app, &win, |f| f.onglets.iter().find(|o| o.id == f.actif).map(|o| (o.zoom, o.interne.is_none() && o.vue, o.muet))).flatten().unwrap_or((1.0, false, false));
+    let (barre, session) = avec_donnees(&app, |d| (d.barre_favoris, !d.session.is_empty()), false);
     let mod_ = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
     let it = |id: &str, t: &str, ok: bool, acc: Option<&str>| {
         let acc = acc.map(|a| format!("{mod_}+{a}"));
@@ -664,8 +940,10 @@ pub async fn web_menu(app: AppHandle, webview: Webview, x: f64, y: f64) -> Resul
     let zoom_txt = format!("Taille réelle ({} %)", (zoom * 100.0).round());
     let items: Vec<Box<dyn IsMenuItem<tauri::Wry>>> = vec![
         Box::new(it("nouveau", "Nouvel onglet", true, Some("T")).map_err(err)?),
-        Box::new(it("fenetre", "Nouvelle fenêtre", true, None).map_err(err)?),
+        Box::new(it("fenetre", "Nouvelle fenêtre", true, Some("N")).map_err(err)?),
+        Box::new(it("prive", "Nouvelle fenêtre de navigation privée", true, Some("Shift+N")).map_err(err)?),
         Box::new(it("rouvrir", "Rouvrir l’onglet fermé", true, Some("Shift+T")).map_err(err)?),
+        Box::new(it("restaurer", "Restaurer la session précédente", session, None).map_err(err)?),
         Box::new(sep().map_err(err)?),
         Box::new(it("historique", "Historique", true, None).map_err(err)?),
         Box::new(it("favoris", "Favoris", true, None).map_err(err)?),
@@ -677,10 +955,13 @@ pub async fn web_menu(app: AppHandle, webview: Webview, x: f64, y: f64) -> Resul
         Box::new(it("zoom+", "Zoom avant", web, Some("=")).map_err(err)?),
         Box::new(sep().map_err(err)?),
         Box::new(it("chercher", "Rechercher dans la page…", web, Some("F")).map_err(err)?),
-        Box::new(it("imprimer", "Imprimer…", web, None).map_err(err)?),
+        Box::new(MenuItem::with_id(&app, "nav:lecture", "Mode lecture", web, Some("F9")).map_err(err)?),
+        Box::new(it("traduire", "Traduire la page en français", web, None).map_err(err)?),
+        Box::new(it("muet", if muet { "Rétablir le son de l’onglet" } else { "Couper le son de l’onglet" }, web, None).map_err(err)?),
+        Box::new(it("imprimer", "Imprimer…", web, Some("P")).map_err(err)?),
         Box::new(it("externe", "Ouvrir dans le navigateur de l’ordinateur", web, None).map_err(err)?),
         Box::new(sep().map_err(err)?),
-        Box::new(it("effacer_historique", "Effacer l’historique", true, None).map_err(err)?),
+        Box::new(it("reglages", "Réglages du navigateur", true, None).map_err(err)?),
     ];
     let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = items.iter().map(|b| b.as_ref()).collect();
     let menu = Menu::with_items(&app, &refs).map_err(err)?;
@@ -690,11 +971,13 @@ pub async fn web_menu(app: AppHandle, webview: Webview, x: f64, y: f64) -> Resul
 /// Menu (natif) d'un onglet : actualiser, dupliquer, fermer, fermer les autres.
 #[tauri::command]
 pub async fn web_menu_onglet(app: AppHandle, webview: Webview, id: u32, x: f64, y: f64) -> Result<(), String> {
-    let web = avec_fen(&app, &win_de(&webview), |f| f.onglets.iter().find(|o| o.id == id).is_some_and(|o| o.interne.is_none() && o.vue)).unwrap_or(false);
+    let (web, epingle, muet) = avec_fen(&app, &win_de(&webview), |f| f.onglets.iter().find(|o| o.id == id).map(|o| (o.interne.is_none() && o.vue, o.epingle, o.muet))).flatten().unwrap_or((false, false, false));
     let it = |a: &str, t: &str, ok: bool| MenuItem::with_id(&app, format!("tab:{a}:{id}"), t, ok, None::<&str>);
-    let (i1, i2, s, i3, i4) = (it("recharger", "Actualiser", web).map_err(err)?, it("dupliquer", "Dupliquer l’onglet", web).map_err(err)?,
-        PredefinedMenuItem::separator(&app).map_err(err)?, it("fermer", "Fermer l’onglet", true).map_err(err)?, it("autres", "Fermer les autres onglets", true).map_err(err)?);
-    let m = Menu::with_items(&app, &[&i1, &i2, &s, &i3, &i4]).map_err(err)?;
+    let (i1, i2, i5, i6) = (it("recharger", "Actualiser", web).map_err(err)?, it("dupliquer", "Dupliquer l’onglet", web).map_err(err)?,
+        it("epingler", if epingle { "Détacher l’onglet" } else { "Épingler l’onglet" }, true).map_err(err)?,
+        it("muet", if muet { "Rétablir le son" } else { "Couper le son" }, web).map_err(err)?);
+    let (s, i3, i4) = (PredefinedMenuItem::separator(&app).map_err(err)?, it("fermer", "Fermer l’onglet", true).map_err(err)?, it("autres", "Fermer les autres onglets", true).map_err(err)?);
+    let m = Menu::with_items(&app, &[&i1, &i2, &i5, &i6, &s, &i3, &i4]).map_err(err)?;
     webview.window().popup_menu_at(&m, LogicalPosition::new(x, y)).map_err(err)
 }
 
@@ -736,8 +1019,10 @@ mod tests {
         assert_eq!(raccourci("k1", &u("lumen-nav://k1/zoom+")).as_deref(), Some("zoom+"));
         assert!(raccourci("k1", &u("lumen-nav://k2/nouveau")).is_none(), "mauvais jeton");
         assert!(raccourci("k1", &u("lumen-nav://k1/effacer_historique")).is_none(), "action non autorisée");
+        assert!(raccourci("k1", &u("lumen-nav://k1/bloqueur")).is_none(), "une page ne peut pas couper le bloqueur");
+        assert_eq!(raccourci("k1", &u("lumen-nav://k1/son1")).as_deref(), Some("son1"));
         assert!(raccourci("k1", &u("https://k1/nouveau")).is_none());
-        assert!(script_raccourcis("k1").contains("\"k1\""));
+        assert!(script_page("k1").contains("const T=\"k1\""));
         let (a, b) = (jeton(), jeton());
         assert_ne!(a, b);
         assert_eq!(a.len(), 33);
@@ -763,6 +1048,24 @@ mod tests {
         let j: Donnees = serde_json::from_str(r#"{"favoris":[{"url":"https://x.fr/","titre":"X"}]}"#).unwrap();
         assert_eq!(j.favoris.len(), 1);
         assert!(!j.barre_favoris);
+    }
+
+    #[test]
+    fn sites_et_suggestions() {
+        assert_eq!(site_de("https://www.LeMonde.fr/a?b").as_deref(), Some("lemonde.fr"));
+        assert_eq!(site_de("file:///x"), None);
+        assert_eq!(lire_suggestions(r#"["chat",["chat","chat noir","chaton"]]"#, "chat"), vec!["chat noir", "chaton"]);
+        assert!(lire_suggestions("<html>", "x").is_empty());
+        let u = adresse_suggestions("google", "café & thé");
+        assert!(u.as_str().starts_with("https://suggestqueries.google.com/complete/search?client=firefox&hl=fr&q=caf"));
+        assert_eq!(u.query_pairs().find(|(k, _)| k == "q").unwrap().1, "café & thé");
+        assert_eq!(adresse_suggestions("bing", "x").query_pairs().find(|(k, _)| k == "query").unwrap().1, "x");
+        let mut d = Donnees::default();
+        assert!(d.reglages.bloqueur && d.reglages.suggestions);
+        assert!(!d.basculer_exception("a.fr"));
+        assert!(d.basculer_exception("a.fr"));
+        let j: Donnees = serde_json::from_str(r#"{"reglages":{"suggestions":false}}"#).unwrap();
+        assert!(j.reglages.bloqueur && !j.reglages.suggestions);
     }
 
     #[test]

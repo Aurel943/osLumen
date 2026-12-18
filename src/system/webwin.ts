@@ -22,9 +22,9 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 }
 
 /** Ouvre une fenêtre du Navigateur : adresse ou texte à chercher, sinon la page Nouvel onglet. */
-export function openWeb(texte?: string): void {
+export function openWeb(texte?: string, prive = false): void {
   const url = texte?.trim() ? adresse(texte, S.search) : null;
-  invoke('web_open', { url, moteur: S.search, accent: S.accent, theme: S.theme })
+  invoke('web_open', { url, moteur: S.search, accent: S.accent, theme: S.theme, prive })
     .catch(e => toast('Navigateur', 'La fenêtre n’a pas pu s’ouvrir : ' + String(e), 'error'));
 }
 
