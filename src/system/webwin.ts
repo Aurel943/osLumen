@@ -5,7 +5,7 @@
 import { emit } from '../core/bus';
 import { inTauri } from '../core/env';
 import { S } from '../settings/state';
-import { adresse, moteur } from '../web/moteurs';
+import { adresse } from '../web/moteurs';
 import { toast } from '../shell/toast';
 import { openApp } from '../wm/wm';
 
@@ -21,10 +21,10 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
   return invoke<T>(cmd, args);
 }
 
-/** Ouvre une fenêtre du Navigateur : adresse ou texte à chercher, sinon la page d'accueil du moteur. */
+/** Ouvre une fenêtre du Navigateur : adresse ou texte à chercher, sinon la page Nouvel onglet. */
 export function openWeb(texte?: string): void {
-  const url = texte ? adresse(texte, S.search) : moteur(S.search).home;
-  invoke('web_open', { url, moteur: S.search, accent: S.accent })
+  const url = texte?.trim() ? adresse(texte, S.search) : null;
+  invoke('web_open', { url, moteur: S.search, accent: S.accent, theme: S.theme })
     .catch(e => toast('Navigateur', 'La fenêtre n’a pas pu s’ouvrir : ' + String(e), 'error'));
 }
 
