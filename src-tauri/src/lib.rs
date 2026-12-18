@@ -105,7 +105,8 @@ pub fn run() {
             web_cmd::web_go,
             web_cmd::web_cmd,
             web_cmd::web_url_actuelle,
-            web_cmd::web_window
+            web_cmd::web_window,
+            web_cmd::web_externe
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer Lumen OS");

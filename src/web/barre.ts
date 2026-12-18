@@ -49,3 +49,27 @@ listen<{ url: string; chargement: boolean }>('web:etat', e => {
 }, { target: getCurrentWebview().label });
 
 invoke<string | null>('web_url_actuelle').then(u => { if (u) afficher(u); }).catch(() => {});
+
+// Téléchargements lancés dans cette fenêtre : état, puis « Ouvrir » (ex. installer une appli) ou « Afficher ».
+interface Dl { etat: 'en_cours' | 'fini' | 'echec'; nom: string; url: string; fichier: string | null; dossier: string | null }
+const dl = document.getElementById('dl')!, dlNom = document.getElementById('dlNom')!, dlBtns = document.getElementById('dlBtns')!;
+let courant: Dl | null = null;
+const txt = (s: string): string => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+listen<Dl>('web:dl', e => {
+  const d = courant = e.payload;
+  dl.hidden = false; dl.className = d.etat;
+  const nom = txt(d.nom || 'Fichier');
+  dlNom.innerHTML = d.etat === 'en_cours' ? `${nom} <small>· téléchargement…</small>`
+    : d.etat === 'fini' ? `${nom} <small>· terminé</small>` : `${nom} <small>· échec</small>`;
+  dl.title = d.etat === 'echec' ? 'Le téléchargement a échoué. Sur Mac, vérifiez que Lumen OS peut écrire dans Téléchargements (Réglages Système → Confidentialité et sécurité → Fichiers et dossiers), ou téléchargez avec le navigateur de l’ordinateur.' : d.nom;
+  dlBtns.innerHTML = d.etat === 'fini' ? (d.fichier ? '<button type="button" data-dl="ouvrir">Ouvrir</button>' : '') + (d.dossier ? '<button type="button" data-dl="afficher">Afficher</button>' : '')
+    : d.etat === 'echec' ? '<button type="button" data-dl="externe">Autre navigateur</button>' : '';
+}, { target: getCurrentWebview().label });
+dlBtns.onclick = e => {
+  const a = (e.target as Element).closest<HTMLElement>('[data-dl]')?.dataset.dl, d = courant; if (!a || !d) return;
+  e.stopPropagation();
+  if (a === 'ouvrir' && d.fichier) invoke('open_path', { path: d.fichier }).catch(() => {});
+  if (a === 'afficher' && d.dossier) invoke('open_path', { path: d.dossier }).catch(() => {});
+  if (a === 'externe') invoke('web_externe', { url: d.url }).catch(() => {});
+};
+document.getElementById('dlX')!.onclick = e => { e.stopPropagation(); dl.hidden = true; };

@@ -17,3 +17,15 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 #barre::after { content: ''; position: fixed; left: 0; bottom: 0; height: 2px; width: 0; background: var(--acc); }
 .charge#barre::after { animation: charge 2.5s ease-out forwards; }
 @keyframes charge { to { width: 85%; } }
+#dl { display: flex; align-items: center; gap: 6px; height: 32px; margin-left: 6px; padding: 0 4px 0 10px; border-radius: 16px; background: var(--champ); border: 1px solid var(--survol); max-width: 46%; flex: none; }
+#dl[hidden] { display: none; }
+#dl > svg { width: 16px; height: 16px; color: var(--acc); flex: none; }
+#dl.en_cours > svg { animation: dl 1.2s ease-in-out infinite; }
+#dl.echec > svg { color: #d93f3f; }
+@keyframes dl { 50% { transform: translateY(2px); opacity: .5; } }
+#dlNom { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dlNom small { color: var(--mut); }
+#dlBtns { display: flex; gap: 2px; flex: none; }
+#dlBtns button { width: auto; height: 26px; padding: 0 10px; border-radius: 13px; font: inherit; font-weight: 600; color: var(--acc); }
+button.petit { width: 26px; height: 26px; }
+button.petit svg { width: 14px; height: 14px; }

@@ -37,3 +37,5 @@ windows = { version = "0.62", features = ["Win32_Media_Audio_Endpoints", "Win32_
 x11rb = { version = "0.13", features = ["screensaver"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 futures-util = { version = "0.3", default-features = false }
+# Navigateur : télécharger les fichiers que la page ne peut pas afficher (installateurs, archives).
+webkit2gtk = { version = "3", features = ["v2_40"] }

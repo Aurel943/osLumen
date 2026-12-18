@@ -1947,6 +1947,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "trash",
+ "webkit2gtk",
  "windows",
  "x11rb",
  "zbus",
