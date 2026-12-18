@@ -12,7 +12,9 @@ dist, base, version, out = sys.argv[1:5]
 KINDS = [('windows-x86_64-nsis', '*-setup.exe'), ('windows-x86_64-msi', '*.msi'),
          ('darwin-aarch64-app', '*.app.tar.gz'), ('linux-x86_64-appimage', '*.AppImage')]
 # Clés génériques, pour une appli qui ne sait pas comment elle a été installée.
-FALLBACK = {'windows-x86_64': 'windows-x86_64-nsis', 'darwin-aarch64': 'darwin-aarch64-app', 'linux-x86_64': 'linux-x86_64-appimage'}
+# L'appli Mac est universelle : la même archive sert aux Mac à puce Apple et aux Mac Intel.
+FALLBACK = {'windows-x86_64': 'windows-x86_64-nsis', 'darwin-aarch64': 'darwin-aarch64-app', 'darwin-x86_64-app': 'darwin-aarch64-app',
+            'darwin-x86_64': 'darwin-aarch64-app', 'linux-x86_64': 'linux-x86_64-appimage'}
 
 platforms = {}
 for key, pattern in KINDS:
