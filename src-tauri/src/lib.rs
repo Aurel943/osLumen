@@ -127,7 +127,7 @@ pub fn run() {
             web_cmd::web_action,
             web_cmd::web_chercher,
             web_cmd::web_hauteur,
-            web_cmd::web_etat, web_cmd::web_liste, web_cmd::web_suggestions, web_cmd::web_reglage, web_cmd::web_menu_bouclier,
+            web_cmd::web_etat, web_cmd::web_liste, web_cmd::web_suggestions, web_cmd::web_reglage, web_cmd::web_menu_bouclier, web_cmd::web_menu_dev, web_cmd::web_appareil,
             web_cmd::web_favori,
             web_cmd::web_oublier,
             web_cmd::web_menu,

@@ -184,3 +184,15 @@ body.liste { background: color-mix(in srgb, var(--fond) 92%, #000); }
 .touches { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--carte); border: 1px solid var(--ligne); }
 .touches dt { font-variant-numeric: tabular-nums; color: var(--mut); }
 .touches dd { margin: 0; }
+
+/* Mode développeur et mode appareil */
+#dev svg { stroke-width: 1.9; }
+#appareil { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 4px; background: var(--fond); color: var(--txt); }
+#appareil[hidden] { display: none; }
+#appareil > svg { width: 16px; height: 16px; color: var(--acc); }
+#appareil b { font-weight: 600; margin-right: 4px; }
+#appareil select, #appareil input { font: inherit; color: inherit; background: color-mix(in srgb, var(--txt) 7%, transparent); border: 1px solid color-mix(in srgb, var(--txt) 15%, transparent); border-radius: 7px; padding: 4px 8px; }
+#appareil input { width: 72px; }
+#appareil .vide { flex: 1; }
+#apEchelle { color: var(--mut); }
+body.appareil { background: color-mix(in srgb, var(--fond) 80%, #000); background-image: radial-gradient(color-mix(in srgb, var(--txt) 9%, transparent) 1px, transparent 1px); background-size: 18px 18px; }
