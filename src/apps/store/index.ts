@@ -4,7 +4,7 @@ import { inTauri } from '../../core/env';
 import type { Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
-import { letterIco, forgetInstalled } from '../../system/launcher';
+import { letterIco, forgetInstalled, installedApps, launchInstalled, type Installed } from '../../system/launcher';
 import { DOWNLOAD_URL } from '../../system/download';
 import { errText, storeInstall, storeInstalled, storeLaunch, storeRemove, storeSearch, storeStatus, type StoreApp, type StoreStatus } from '../../system/controls';
 import { CATS, PICKS, iconURL } from './catalog';
@@ -19,11 +19,16 @@ export function initStore(w: Win): void {
   let status: StoreStatus | null = null, installed = new Map<string, string>();
   const busy = new Map<string, 'install' | 'remove'>();
   const real = () => !!status?.available;
+  /** Windows et macOS : applis déjà installées sur l'ordinateur (ex. Chrome), pour proposer « Ouvrir » plutôt que « Télécharger ». */
+  let host: Installed[] = [];
+  const onHost = (name: string): Installed | undefined => host.find(i => i.name.toLowerCase().includes(name.toLowerCase()));
 
   const picks = (): StoreApp[] => PICKS.filter(p => !cat || p.cat === cat).map(p => ({ id: p.id, name: p.name, summary: p.summary, icon: iconURL(p.id) }));
   const card = (a: StoreApp) => {
     const b = busy.get(a.id), has = installed.has(a.id), site = app && !real() ? PICKS.find(p => p.id === a.id)?.site : undefined;
-    const btn = site ? `<button class="pri" data-site="${esc(site)}">Télécharger</button>` : b ? `<button class="pri" disabled>${b === 'install' ? 'Installation…' : 'Retrait…'}</button>`
+    const there = site ? onHost(a.name) : undefined;
+    const btn = there ? `<button class="pri" data-inst="${there.id}" data-n="${esc(there.name)}">Ouvrir</button>`
+      : site ? `<button class="pri" data-site="${esc(site)}">Télécharger</button>` : b ? `<button class="pri" disabled>${b === 'install' ? 'Installation…' : 'Retrait…'}</button>`
       : has ? `<button class="pri" data-open="${esc(a.id)}">Ouvrir</button><button data-rm="${esc(a.id)}" aria-label="Désinstaller ${esc(a.name)}">Désinstaller</button>`
         : `<button class="pri" data-get="${esc(a.id)}" data-n="${esc(a.name)}">Installer</button>`;
     return `<div class="sapp"><span class="sico" data-letter="${esc(a.name)}">${a.icon ? `<img src="${esc(a.icon)}" alt="" loading="lazy">` : letterIco(a.name, 48)}</span>
@@ -104,6 +109,7 @@ ${notice()}<div class="sgrid">${list()}</div></div>`;
     const d = t.dataset;
     if (d.tab) { tab = d.tab as Tab; if (tab === 'installed') { query = ''; results = null; } r(); return; }
     if (d.cat !== undefined) { cat = d.cat; r(); return; }
+    if (d.inst) { launchInstalled(+d.inst).then(() => toast(`${d.n} démarre…`), err => toast('Ouverture impossible', errText(err), 'error')); return; }
     if (d.site) { openApp('web', d.site); return; }
     if (d.get) {
       const id = d.get, name = d.n ?? id;
@@ -130,5 +136,9 @@ ${notice()}<div class="sgrid">${list()}</div></div>`;
   };
 
   r();
-  storeStatus().then(s => { status = s; if (w.el.isConnected) { r(); loadInstalled(); } });
+  storeStatus().then(s => {
+    status = s; if (!w.el.isConnected) return;
+    r(); loadInstalled();
+    if (!s?.available) installedApps().then(v => { host = v; if (w.el.isConnected) r(); });
+  });
 }
