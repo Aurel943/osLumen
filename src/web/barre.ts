@@ -15,7 +15,7 @@ interface Onglet { id: number; titre: string; url: string; interne: string | nul
 interface Lien { url: string; titre: string }
 interface Visite extends Lien { t: number }
 interface Fichier { nom: string; url: string; t: number; ok: boolean; fichier: string | null; dossier: string | null }
-interface Reglages { bloqueur: boolean; exceptions: string[]; suggestions: boolean; moteur: string | null }
+interface Reglages { bloqueur: boolean; exceptions: string[]; suggestions: boolean; moteur: string | null; dev?: boolean }
 interface Donnees { favoris: Lien[]; historique: Visite[]; telechargements: Fichier[]; barre_favoris: boolean; reglages: Reglages; session: Lien[] }
 interface Dl { etat: 'en_cours' | 'fini' | 'echec'; nom: string; url: string; fichier: string | null; dossier: string | null }
 
@@ -32,6 +32,8 @@ const esc = (s: string): string => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(
 const moi = getCurrentWebview().label;
 
 let onglets: Onglet[] = [], actif = 0;
+/** Mode appareil : largeur et hauteur de l'écran simulé. */
+let appareil: [number, number] | null = null;
 let D: Donnees = { favoris: [], historique: [], telechargements: [], barre_favoris: false, reglages: { bloqueur: true, exceptions: [], suggestions: true, moteur: null }, session: [] };
 /** Moteur de recherche : celui des réglages du Navigateur, sinon celui de Lumen OS. */
 const idMoteur = (): string => D.reglages?.moteur || R.moteur || 'google';
@@ -154,6 +156,7 @@ function rendreBarre(): void {
   const protege = D.reglages.bloqueur && !D.reglages.exceptions.includes(s);
   bq.classList.toggle('off', !protege);
   bq.title = protege ? `Publicités et traqueurs bloqués sur ${s}` : D.reglages.bloqueur ? `Bloqueur désactivé sur ${s}` : 'Bloqueur désactivé';
+  $('dev').hidden = !D.reglages.dev;
   const z = $('zoom');
   z.hidden = !web || Math.abs((o?.zoom ?? 1) - 1) < 0.01;
   z.textContent = `${Math.round((o?.zoom ?? 1) * 100)} %`;
@@ -181,6 +184,10 @@ $('bouclier').onclick = e => {
   e.preventDefault(); e.stopPropagation();
   const r = $('bouclier').getBoundingClientRect();
   invoke('web_menu_bouclier', { x: r.left, y: r.bottom + 4 }).catch(() => {});
+};
+$('dev').onclick = () => {
+  const r = $('dev').getBoundingClientRect();
+  invoke('web_menu_dev', { x: Math.max(4, r.right - 300), y: r.bottom + 2 }).catch(() => {});
 };
 $('menu').onclick = () => {
   const r = $('menu').getBoundingClientRect();
@@ -389,10 +396,12 @@ function pageReglages(): string {
   <label class="opt"><span>Bloquer les publicités et les traqueurs<small>${R.bloqueur ? 'Les régies publicitaires et outils de suivi connus ne se chargent plus, ce qui rend aussi les pages plus rapides.' : 'Pas encore disponible sur Windows.'}</small></span><input type="checkbox" data-reg="bloqueur" ${g.bloqueur ? 'checked' : ''} ${R.bloqueur ? '' : 'disabled'}></label>
   <h3>Sites où le bloqueur est désactivé</h3>${exc}
   <div class="boutons"><button type="button" data-a2="prive">${SVG.masque}Nouvelle fenêtre de navigation privée</button><button type="button" class="danger" data-effacer="historique" ${D.historique.length ? '' : 'disabled'}>Effacer l’historique</button><button type="button" data-effacer="telechargements" ${D.telechargements.length ? '' : 'disabled'}>Effacer la liste des téléchargements</button></div>
+  <h2>Développement</h2>
+  <label class="opt"><span>Mode développeur<small>Affiche le bouton &lt;/&gt; dans la barre et capture la console de chaque page dès son chargement. Sans ce mode, les outils restent accessibles avec F12.</small></span><input type="checkbox" data-reg="dev" ${g.dev ? 'checked' : ''}></label>
   <h2>Apparence</h2>
   <label class="opt"><span>Barre des favoris</span><input type="checkbox" data-barre ${D.barre_favoris ? 'checked' : ''}></label>
   <h2>Raccourcis clavier</h2>
-  <dl class="touches">${[['T', 'Nouvel onglet'], ['Maj + T', 'Rouvrir l’onglet fermé'], ['W', 'Fermer l’onglet'], ['N', 'Nouvelle fenêtre'], ['Maj + N', 'Navigation privée'], ['L', 'Barre d’adresse'], ['F', 'Rechercher dans la page'], ['D', 'Ajouter aux favoris'], ['H', 'Historique'], ['J', 'Téléchargements'], ['+ / − / 0', 'Zoom'], ['Tab', 'Onglet suivant'], ['1 … 9', 'Aller à l’onglet']].map(([k, t]) => `<dt>${MAC ? '⌘' : 'Ctrl'} + ${k}</dt><dd>${t}</dd>`).join('')}<dt>F9</dt><dd>Mode lecture</dd></dl>
+  <dl class="touches">${[['T', 'Nouvel onglet'], ['Maj + T', 'Rouvrir l’onglet fermé'], ['W', 'Fermer l’onglet'], ['N', 'Nouvelle fenêtre'], ['Maj + N', 'Navigation privée'], ['L', 'Barre d’adresse'], ['F', 'Rechercher dans la page'], ['D', 'Ajouter aux favoris'], ['H', 'Historique'], ['J', 'Téléchargements'], ['+ / − / 0', 'Zoom'], ['Tab', 'Onglet suivant'], ['1 … 9', 'Aller à l’onglet']].map(([k, t]) => `<dt>${MAC ? '⌘' : 'Ctrl'} + ${k}</dt><dd>${t}</dd>`).join('')}<dt>F9</dt><dd>Mode lecture</dd><dt>F12</dt><dd>Outils de développement</dd>${[['Maj + I', 'Inspecteur web avancé'], ['Maj + C', 'Sélectionner un élément'], ['Maj + J', 'Console JavaScript'], ['Maj + M', 'Mode appareil'], ['U', 'Code source']].map(([k, t]) => `<dt>${MAC ? '⌘' : 'Ctrl'} + ${k}</dt><dd>${t}</dd>`).join('')}</dl>
   <p class="mut">Les favoris, l’historique et les réglages restent sur cet ordinateur.</p></div>`;
 }
 
@@ -488,6 +497,15 @@ function hauteur(): void {
 document.addEventListener('keydown', e => {
   const m = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   let a: string | null = null;
+  // Outils de développement : F12 (panneau), Ctrl+Maj+I (Inspecteur web), Ctrl+Maj+M (appareil), Ctrl+U (source).
+  const c = e.code, macAlt = e.metaKey && e.altKey;
+  if (e.key === 'F12') a = 'dev:panneau';
+  else if (m && ((e.shiftKey && c === 'KeyI') || (macAlt && c === 'KeyI'))) a = 'inspecter';
+  else if (m && ((e.shiftKey && c === 'KeyM') || (macAlt && c === 'KeyM'))) a = 'appareil';
+  else if (m && (((e.shiftKey || e.altKey) && c === 'KeyJ') || (e.altKey && c === 'KeyC'))) a = 'dev:console';
+  else if (m && e.shiftKey && c === 'KeyC') a = 'dev:viser';
+  else if (m && !e.shiftKey && c === 'KeyU') a = 'dev:source';
+  if (a) { e.preventDefault(); action(a); return; }
   if (m && !e.altKey) {
     if (k === 't') a = e.shiftKey ? 'rouvrir' : 'nouveau';
     else if (k === 'w') a = 'fermer';
@@ -512,14 +530,41 @@ document.addEventListener('keydown', e => {
   if (a) { e.preventDefault(); action(a); }
 });
 
+// ---------- Mode appareil ----------
+
+const APPAREILS: [string, number, number][] = [['Téléphone compact', 360, 640], ['Téléphone', 390, 844], ['Téléphone grand format', 430, 932], ['Tablette', 768, 1024],
+  ['Tablette grand format', 1024, 1366], ['Ordinateur portable', 1280, 800], ['Écran large', 1920, 1080]];
+const apTaille = $<HTMLSelectElement>('apTaille'), apL = $<HTMLInputElement>('apL'), apH = $<HTMLInputElement>('apH');
+apTaille.innerHTML = APPAREILS.map(([n, l, h], i) => `<option value="${i}">${n} · ${l} × ${h}</option>`).join('') + '<option value="perso">Taille personnalisée</option>';
+const regler = (l: number, h: number) => invoke('web_appareil', { largeur: l, hauteur: h }).catch(() => {});
+apTaille.onchange = () => { const x = APPAREILS[+apTaille.value]; if (x) regler(x[1], x[2]); };
+apL.onchange = apH.onchange = () => { if (+apL.value >= 200 && +apH.value >= 200) regler(+apL.value, +apH.value); };
+$('apTourner').onclick = () => { if (appareil) regler(appareil[1], appareil[0]); };
+$('apX').onclick = () => invoke('web_appareil', {}).catch(() => {});
+function rendreAppareil(): void {
+  const o = courant(), on = !!appareil && !!o && !o.interne;
+  $('appareil').hidden = !on;
+  document.body.classList.toggle('appareil', on);
+  if (!on || !appareil) return;
+  const [l, h] = appareil;
+  const i = APPAREILS.findIndex(x => (x[1] === l && x[2] === h) || (x[1] === h && x[2] === l));
+  apTaille.value = i >= 0 ? String(i) : 'perso';
+  if (document.activeElement !== apL) apL.value = String(l);
+  if (document.activeElement !== apH) apH.value = String(h);
+  // Même calcul que le Navigateur : l'écran simulé est réduit s'il ne tient pas dans la fenêtre.
+  const haut = Math.ceil($('haut').getBoundingClientRect().height);
+  const z = Math.min(1, (innerWidth - 32) / l, (innerHeight - haut - 32) / h);
+  $('apEchelle').textContent = z < 0.995 ? `Affiché à ${Math.round(z * 100)} %` : '';
+}
+
 function tout(): void {
-  rendreOnglets(); rendreBarre(); rendreFavoris(); rendreInterne();
+  rendreOnglets(); rendreBarre(); rendreFavoris(); rendreInterne(); rendreAppareil();
   requestAnimationFrame(hauteur);
 }
 
-listen<{ onglets: Onglet[]; actif: number }>('web:onglets', e => {
+listen<{ onglets: Onglet[]; actif: number; appareil?: [number, number] | null }>('web:onglets', e => {
   const change = e.payload.actif !== actif;
-  onglets = e.payload.onglets; actif = e.payload.actif;
+  onglets = e.payload.onglets; actif = e.payload.actif; appareil = e.payload.appareil ?? null;
   if (change && !trouver.hidden) fermerRecherche();
   tout();
 }, { target: moi });
@@ -531,8 +576,8 @@ listen<Donnees>('web:donnees', e => {
 listen('web:focus-adresse', () => { if (courant()?.interne === 'accueil') $('q')?.focus(); else adr.focus(); }, { target: moi });
 listen('web:chercher', ouvrirRecherche, { target: moi });
 
-invoke<{ fenetre: { onglets: Onglet[]; actif: number }; donnees: Donnees }>('web_etat').then(r => {
-  onglets = r.fenetre.onglets; actif = r.fenetre.actif; D = r.donnees;
+invoke<{ fenetre: { onglets: Onglet[]; actif: number; appareil?: [number, number] | null }; donnees: Donnees }>('web_etat').then(r => {
+  onglets = r.fenetre.onglets; actif = r.fenetre.actif; D = r.donnees; appareil = r.fenetre.appareil ?? null;
   tout();
 }).catch(() => {});
-addEventListener('resize', () => requestAnimationFrame(hauteur));
+addEventListener('resize', () => requestAnimationFrame(() => { hauteur(); rendreAppareil(); }));

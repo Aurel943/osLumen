@@ -14,7 +14,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # « unstable » : plusieurs vues web dans une fenêtre (barre d'adresse + page du Navigateur).
-tauri = { version = "2", features = ["protocol-asset", "unstable"] }
+tauri = { version = "2", features = ["protocol-asset", "unstable", "devtools"] }
 tauri-plugin-fs = "2"
 trash = "5"
 sysinfo = "0.40"

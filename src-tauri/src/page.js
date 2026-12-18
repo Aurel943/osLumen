@@ -11,7 +11,7 @@ addEventListener('keydown', e => {
   if (m && !e.altKey) {
     if (k === 'n') c = e.shiftKey ? 'prive' : 'fenetre';
     else if (k === 'h' || k === 'y') c = 'historique';
-    else if (k === 'j') c = 'telechargements';
+    else if (k === 'j' && !e.shiftKey) c = 'telechargements';
     else if (k === 't') c = e.shiftKey ? 'rouvrir' : 'nouveau';
     else if (k === 'w') c = 'fermer';
     else if (k === 'l') c = 'adresse';

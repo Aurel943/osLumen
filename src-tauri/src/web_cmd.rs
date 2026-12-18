@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::window::WindowBuilder;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewUrl, WindowEvent};
@@ -36,9 +36,9 @@ pub struct Fichier { pub nom: String, pub url: String, pub t: u64, pub ok: bool,
 /// Réglages du Navigateur (page « Réglages »).
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Reglages { pub bloqueur: bool, pub exceptions: Vec<String>, pub suggestions: bool, pub moteur: Option<String> }
+pub struct Reglages { pub bloqueur: bool, pub exceptions: Vec<String>, pub suggestions: bool, pub moteur: Option<String>, /** Mode développeur : bouton </> et console capturée dès le chargement. */ pub dev: bool }
 impl Default for Reglages {
-    fn default() -> Self { Reglages { bloqueur: true, exceptions: vec![], suggestions: true, moteur: None } }
+    fn default() -> Self { Reglages { bloqueur: true, exceptions: vec![], suggestions: true, moteur: None, dev: false } }
 }
 
 /// Onglet de la dernière fenêtre, pour « Restaurer la session ».
@@ -147,12 +147,13 @@ struct Fen {
     onglets: Vec<Onglet>, actif: u32, haut: f64, fermes: Vec<String>, jeton: String, moteur: String, accent: String, theme: String,
     /** Navigation privée : ni historique, ni session, ni cookies gardés. */ prive: bool,
     /** Liste de suggestions ouverte : la barre occupe toute la fenêtre. */ liste: bool,
+    /** Mode appareil : largeur et hauteur d'écran simulées (en pixels CSS). */ appareil: Option<(f64, f64)>,
 }
 
 #[derive(Clone, Serialize)]
 struct OngletVu { id: u32, titre: String, url: String, interne: Option<String>, chargement: bool, zoom: f64, epingle: bool, son: bool, muet: bool }
 #[derive(Clone, Serialize)]
-struct EtatFen { onglets: Vec<OngletVu>, actif: u32, prive: bool }
+struct EtatFen { onglets: Vec<OngletVu>, actif: u32, prive: bool, appareil: Option<[f64; 2]> }
 
 #[derive(Clone, Serialize)]
 struct Fenetre { label: String, title: String }
@@ -215,14 +216,15 @@ const UA_MAC: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKi
 pub fn raccourci(jeton: &str, u: &Url) -> Option<String> {
     if u.scheme() != "lumen-nav" || u.host_str() != Some(jeton) { return None; }
     let a = u.path().trim_start_matches('/');
-    const OK: [&str; 22] = ["imprimer", "fenetre", "prive", "historique", "telechargements", "nouveau", "fermer", "rouvrir", "suivant", "precedent", "adresse", "chercher",
+    const OK: [&str; 24] = ["inspecter", "appareil", "imprimer", "fenetre", "prive", "historique", "telechargements", "nouveau", "fermer", "rouvrir", "suivant", "precedent", "adresse", "chercher",
         "zoom+", "zoom-", "zoom0", "favori", "reload", "back", "forward", "lecture", "son1", "son0"];
     OK.contains(&a).then(|| a.to_string())
 }
 
-/// Script injecté dans chaque page : raccourcis du Navigateur, son joué, mode muet et mode lecture.
-fn script_page(jeton: &str) -> String {
-    format!("(()=>{{const T={jeton:?};\n{}}})();", include_str!("page.js"))
+/// Script injecté dans chaque page : raccourcis du Navigateur, son joué, mode muet, mode lecture
+/// et outils de développement (F12). `dev` : la console est capturée dès le chargement.
+fn script_page(jeton: &str, dev: bool) -> String {
+    format!("(()=>{{const T={jeton:?},DEV={dev};\n{}\n{}}})();", include_str!("page.js"), include_str!("dev.js"))
 }
 
 /// Jeton secret d'une fenêtre : les pages ne le connaissent pas et ne peuvent donc pas imiter un raccourci.
@@ -246,6 +248,7 @@ fn etat(f: &Fen) -> EtatFen {
         onglets: f.onglets.iter().map(|o| OngletVu { id: o.id, titre: o.titre.clone(), url: o.url.clone(), interne: o.interne.clone(), chargement: o.chargement, zoom: o.zoom, epingle: o.epingle, son: o.son, muet: o.muet }).collect(),
         actif: f.actif,
         prive: f.prive,
+        appareil: f.appareil.map(|(l, h)| [l, h]),
     }
 }
 
@@ -273,25 +276,53 @@ fn disposer(app: &AppHandle, win: &str) {
     let (Ok(s), Ok(k)) = (w.inner_size(), w.scale_factor()) else { return };
     let s = s.to_logical::<f64>(k);
     let st = app.state::<WebState>();
-    let Some((haut, actif, vues)) = st.fen.lock().unwrap().get(win).map(|f| {
+    let Some((haut, actif, vues, appareil)) = st.fen.lock().unwrap().get(win).map(|f| {
         let a = f.onglets.iter().find(|o| o.id == f.actif);
         // Liste de suggestions ouverte : la barre passe devant la page (cachée le temps de la liste).
         let actif = a.filter(|o| o.vue && o.interne.is_none() && !f.liste).map(|o| o.id);
-        (f.haut, actif, f.onglets.iter().filter(|o| o.vue).map(|o| o.id).collect::<Vec<_>>())
+        (f.haut, actif, f.onglets.iter().filter(|o| o.vue).map(|o| o.id).collect::<Vec<_>>(), f.appareil)
     }) else { return };
     if let Some(b) = app.get_webview(&format!("{win}-bar")) {
-        let _ = b.set_size(LogicalSize::new(s.width, if actif.is_some() { haut } else { s.height }));
+        // Mode appareil : la barre dessine le fond autour de l'écran simulé.
+        let _ = b.set_size(LogicalSize::new(s.width, if actif.is_some() && appareil.is_none() { haut } else { s.height }));
     }
     for id in vues {
         let Some(v) = app.get_webview(&vue_label(win, id)) else { continue };
         if Some(id) == actif {
-            let _ = v.set_position(LogicalPosition::new(0.0, haut));
-            let _ = v.set_size(LogicalSize::new(s.width, (s.height - haut).max(0.0)));
+            if let Some((l, h)) = appareil {
+                let (pos, taille, z) = ecran_simule(s.width, s.height, haut, l, h);
+                let _ = v.set_position(pos);
+                let _ = v.set_size(taille);
+                let _ = v.set_zoom(z);
+            } else {
+                let _ = v.set_position(LogicalPosition::new(0.0, haut));
+                let _ = v.set_size(LogicalSize::new(s.width, (s.height - haut).max(0.0)));
+            }
             let _ = v.show();
         } else {
             let _ = v.hide();
         }
     }
+}
+
+/// Mode appareil : place et échelle de l'écran simulé (l × h pixels CSS), centré sous la barre et réduit s'il ne tient pas.
+fn ecran_simule(largeur: f64, hauteur: f64, haut: f64, l: f64, h: f64) -> (LogicalPosition<f64>, LogicalSize<f64>, f64) {
+    const MARGE: f64 = 16.0;
+    let (dl, dh) = ((largeur - 2.0 * MARGE).max(50.0), (hauteur - haut - 2.0 * MARGE).max(50.0));
+    let z = (dl / l).min(dh / h).min(1.0).max(0.1);
+    let (w, hh) = ((l * z).round(), (h * z).round());
+    (LogicalPosition::new(((largeur - w) / 2.0).round(), haut + MARGE), LogicalSize::new(w, hh), z)
+}
+
+/// Active (taille donnée) ou quitte le mode appareil ; en le quittant, chaque page retrouve son zoom.
+fn regler_appareil(app: &AppHandle, win: &str, taille: Option<(f64, f64)>) {
+    let taille = taille.map(|(l, h)| (l.clamp(200.0, 4000.0).round(), h.clamp(200.0, 4000.0).round()));
+    let Some(zooms) = avec_fen(app, win, |f| { f.appareil = taille; f.onglets.iter().filter(|o| o.vue).map(|o| (o.id, o.zoom)).collect::<Vec<_>>() }) else { return };
+    if taille.is_none() {
+        for (id, z) in zooms { if let Some(v) = app.get_webview(&vue_label(win, id)) { let _ = v.set_zoom(z); } }
+    }
+    publier(app, win);
+    disposer(app, win);
 }
 
 /// Donne le clavier à la barre (le focus peut être resté dans la page d'un onglet caché), puis la prévient.
@@ -356,9 +387,10 @@ fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()>
     let (w1, w2, w3, w5) = (win.to_string(), win.to_string(), win.to_string(), win.to_string());
     let j5 = jeton.clone();
     let z = if prive { 1.0 } else { zoom_site(app, url.as_str()) };
+    let dev = avec_donnees(app, |d| d.reglages.dev, false);
     modifier_onglet(app, win, id, |o| { o.vue = true; o.interne = None; o.url = url.to_string(); o.chargement = true; o.zoom = z; });
     let vue = WebviewBuilder::new(&label, WebviewUrl::External(url))
-        .initialization_script(script_page(&jeton))
+        .initialization_script(script_page(&jeton, dev))
         .incognito(prive)
         .on_navigation(move |u| {
             if let Some(a) = raccourci(&j5, u) {
@@ -390,6 +422,8 @@ fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()>
                 let mut avant = 1.0;
                 modifier_onglet(&a1, &w1, id, |o| { avant = o.zoom; o.zoom = z; });
                 if (avant - z).abs() > 0.001 { let _ = wv.set_zoom(z); }
+                // Mode appareil : la page garde l'échelle de l'écran simulé.
+                if avec_fen(&a1, &w1, |f| f.appareil.is_some()).unwrap_or(false) { disposer(&a1, &w1); }
             }
             if fini {
                 if muet { let _ = wv.eval("window.__lumenMuet&&__lumenMuet(true)"); }
@@ -539,6 +573,8 @@ fn vue_active(app: &AppHandle, win: &str) -> Option<(u32, Webview)> {
 
 fn zoomer(app: &AppHandle, win: &str, sens: i32) {
     let Some((id, v)) = vue_active(app, win) else { return };
+    // En mode appareil, l'échelle suit la taille de l'écran simulé.
+    if avec_fen(app, win, |f| f.appareil.is_some()).unwrap_or(false) { return; }
     let z = avec_fen(app, win, |f| f.onglets.iter().find(|o| o.id == id).map_or(1.0, |o| o.zoom)).unwrap_or(1.0);
     let i = ZOOMS.iter().position(|x| (*x - z).abs() < 0.001).unwrap_or(4) as i32;
     let n = if sens == 0 { 1.0 } else { ZOOMS[(i + sens).clamp(0, ZOOMS.len() as i32 - 1) as usize] };
@@ -606,6 +642,21 @@ fn action(app: &AppHandle, win: &str, a: &str) {
             let (m, c, t) = avec_fen(app, win, |f| (f.moteur.clone(), f.accent.clone(), f.theme.clone())).unwrap_or_default();
             let _ = ouvrir(app, None, &m, &c, &t, a == "prive");
         }
+        "inspecter" => {
+            // Inspecteur web du moteur (WebKit sur macOS et Linux, WebView2 sur Windows) : débogueur, points d'arrêt, chronologies.
+            if let Some((_, v)) = vue_active(app, win) { if v.is_devtools_open() { v.close_devtools(); } else { v.open_devtools(); } }
+        }
+        "appareil" => {
+            let actif = avec_fen(app, win, |f| f.appareil.is_some()).unwrap_or(false);
+            regler_appareil(app, win, if actif { None } else { Some((390.0, 844.0)) });
+        }
+        a if a.starts_with("dev:") => {
+            // Outils de développement de Lumen, dans la page (console, éléments, réseau…).
+            let c = &a[4..];
+            if c.chars().all(|x| x.is_ascii_lowercase()) {
+                if let Some((_, v)) = vue_active(app, win) { let _ = v.eval(format!("window.__lumenDev&&__lumenDev({c:?})")); let _ = v.set_focus(); }
+            }
+        }
         "lecture" => { if let Some((_, v)) = vue_active(app, win) { let _ = v.eval("window.__lumenLecture&&__lumenLecture()"); let _ = v.set_focus(); } }
         "traduire" => {
             // Traduction en français par Google Traduction, dans l'onglet actuel.
@@ -654,6 +705,10 @@ fn action(app: &AppHandle, win: &str, a: &str) {
         "zoom0" => zoomer(app, win, 0),
         "accueil" => page_interne(app, win, "accueil"),
         "historique" | "favoris" | "telechargements" | "reglages" => page_interne(app, win, a),
+        "mode_dev" => {
+            avec_donnees(app, |d| d.reglages.dev = !d.reglages.dev, true);
+            diffuser_donnees(app);
+        }
         "barre_favoris" => { avec_donnees(app, |d| d.barre_favoris = !d.barre_favoris, true); diffuser_donnees(app); }
         "effacer_historique" => { avec_donnees(app, |d| d.historique.clear(), true); diffuser_donnees(app); }
         "effacer_telechargements" => { avec_donnees(app, |d| d.telechargements.clear(), true); diffuser_donnees(app); }
@@ -680,12 +735,13 @@ fn ouvrir(app: &AppHandle, url: Option<Url>, moteur: &str, accent: &str, theme: 
     let titre = if prive { "Navigation privée" } else { "Navigateur" };
     let win = WindowBuilder::new(app, &label).title(titre).inner_size(1200.0, 800.0).min_inner_size(520.0, 360.0).build()?;
     app.state::<WebState>().fen.lock().unwrap().insert(label.clone(), Fen {
-        onglets: vec![], actif: 0, haut: HAUT, fermes: vec![], jeton: jeton(), moteur: moteur.into(), accent: accent.into(), theme: theme.into(), prive, liste: false,
+        onglets: vec![], actif: 0, haut: HAUT, fermes: vec![], jeton: jeton(), moteur: moteur.into(), accent: accent.into(), theme: theme.into(), prive, liste: false, appareil: None,
     });
     let size = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
     let reglages = serde_json::json!({ "moteur": moteur, "accent": accent, "theme": theme, "prive": prive, "bloqueur": bloqueur::DISPONIBLE });
     let barre = WebviewBuilder::new(format!("{label}-bar"), WebviewUrl::App("barre.html".into()))
-        .initialization_script(format!("window.__LUMEN_WEB = {reglages};"));
+        .initialization_script(format!("window.__LUMEN_WEB = {reglages};"))
+        .devtools(false);
     win.add_child(barre, LogicalPosition::new(0.0, 0.0), LogicalSize::new(size.width, size.height))?;
 
     let (a5, l3) = (app.clone(), label.clone());
@@ -881,6 +937,7 @@ pub async fn web_reglage(app: AppHandle, cle: String, valeur: serde_json::Value)
         match cle.as_str() {
             "moteur" => r.moteur = valeur.as_str().filter(|m| !m.is_empty()).map(str::to_string),
             "suggestions" => r.suggestions = valeur.as_bool().unwrap_or(true),
+            "dev" => r.dev = valeur.as_bool().unwrap_or(false),
             "bloqueur" => { r.bloqueur = valeur.as_bool().unwrap_or(true); bloq = true; }
             "exception" => { if let Some(s) = valeur.as_str() { d.basculer_exception(s); bloq = true; } }
             _ => {}
@@ -961,11 +1018,60 @@ pub async fn web_menu(app: AppHandle, webview: Webview, x: f64, y: f64) -> Resul
         Box::new(it("imprimer", "Imprimer…", web, Some("P")).map_err(err)?),
         Box::new(it("externe", "Ouvrir dans le navigateur de l’ordinateur", web, None).map_err(err)?),
         Box::new(sep().map_err(err)?),
+        Box::new(menu_dev(&app, &win, "Outils de développement").map_err(err)?),
         Box::new(it("reglages", "Réglages du navigateur", true, None).map_err(err)?),
     ];
     let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = items.iter().map(|b| b.as_ref()).collect();
     let menu = Menu::with_items(&app, &refs).map_err(err)?;
     webview.window().popup_menu_at(&menu, LogicalPosition::new(x, y)).map_err(err)
+}
+
+/// Outils de développement : panneau de Lumen (dans la page), Inspecteur web du moteur et mode appareil.
+fn menu_dev(app: &AppHandle, win: &str, titre: &str) -> tauri::Result<Submenu<tauri::Wry>> {
+    let web = vue_active(app, win).is_some();
+    let appareil = avec_fen(app, win, |f| f.appareil.is_some()).unwrap_or(false);
+    let dev = avec_donnees(app, |d| d.reglages.dev, false);
+    let (m, alt) = if cfg!(target_os = "macos") { ("Cmd", "Alt") } else { ("Ctrl", "Shift") };
+    let it = |id: &str, t: &str, acc: Option<String>| MenuItem::with_id(app, format!("nav:{id}"), t, web, acc.as_deref());
+    let sep = || PredefinedMenuItem::separator(app);
+    let a = |k: &str| Some(format!("{m}+{alt}+{k}"));
+    Submenu::with_items(app, titre, true, &[
+        &it("dev:panneau", "Panneau développeur", Some("F12".into()))?,
+        &it("dev:console", "Console JavaScript", a("J"))?,
+        &it("dev:viser", "Sélectionner un élément", Some(format!("{m}+Shift+C")))?,
+        &it("dev:elements", "Éléments et styles CSS", None)?,
+        &it("dev:reseau", "Réseau", None)?,
+        &it("dev:performances", "Performances", None)?,
+        &it("dev:stockage", "Stockage : cookies et données", None)?,
+        &it("dev:audit", "Audit : référencement, accessibilité", None)?,
+        &it("dev:source", "Code source de la page", Some(if cfg!(target_os = "macos") { "Cmd+Alt+U".into() } else { "Ctrl+U".into() }))?,
+        &sep()?,
+        &CheckMenuItem::with_id(app, "nav:appareil", "Mode appareil (téléphone, tablette)", web, appareil, Some(format!("{m}+{alt}+M")))?,
+        &CheckMenuItem::with_id(app, "nav:dev:contours", "Contours des éléments", web, false, None::<&str>)?,
+        &CheckMenuItem::with_id(app, "nav:dev:edition", "Modifier le texte de la page", web, false, None::<&str>)?,
+        &CheckMenuItem::with_id(app, "nav:dev:sanscss", "Désactiver les styles CSS", web, false, None::<&str>)?,
+        &sep()?,
+        &it("inspecter", "Inspecteur web avancé (débogueur)", a("I"))?,
+        &CheckMenuItem::with_id(app, "nav:mode_dev", "Mode développeur", true, dev, None::<&str>)?,
+    ])
+}
+
+/// Bouton </> de la barre (mode développeur) : les outils de développement.
+#[tauri::command]
+pub async fn web_menu_dev(app: AppHandle, webview: Webview, x: f64, y: f64) -> Result<(), String> {
+    let win = win_de(&webview);
+    let s = menu_dev(&app, &win, "Outils de développement").map_err(err)?;
+    let items = s.items().map_err(err)?;
+    let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = items.iter().map(|i| i as &dyn IsMenuItem<tauri::Wry>).collect();
+    let menu = Menu::with_items(&app, &refs).map_err(err)?;
+    webview.window().popup_menu_at(&menu, LogicalPosition::new(x, y)).map_err(err)
+}
+
+/// Mode appareil : taille de l'écran simulé (sans taille : quitter le mode appareil).
+#[tauri::command]
+pub async fn web_appareil(app: AppHandle, webview: Webview, largeur: Option<f64>, hauteur: Option<f64>) -> Result<(), String> {
+    regler_appareil(&app, &win_de(&webview), largeur.zip(hauteur));
+    Ok(())
 }
 
 /// Menu (natif) d'un onglet : actualiser, dupliquer, fermer, fermer les autres.
@@ -1001,6 +1107,17 @@ pub fn web_window(app: AppHandle, label: String, action: String) -> Result<(), S
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ecran_appareil() {
+        // Un téléphone tient dans une grande fenêtre : taille réelle, centré sous la barre.
+        let (p, t, z) = super::ecran_simule(1200.0, 1100.0, 120.0, 390.0, 844.0);
+        assert_eq!((z, t.width, t.height, p.x, p.y), (1.0, 390.0, 844.0, 405.0, 136.0));
+        // Fenêtre trop petite : l'écran est réduit, la page garde 390 pixels CSS de large (zoom).
+        let (_, t, z) = super::ecran_simule(800.0, 700.0, 100.0, 390.0, 844.0);
+        assert!((z - 568.0 / 844.0).abs() < 1e-9);
+        assert_eq!((t.width, t.height), (262.0, 568.0));
+    }
+
     use super::*;
 
     #[test]
@@ -1022,7 +1139,10 @@ mod tests {
         assert!(raccourci("k1", &u("lumen-nav://k1/bloqueur")).is_none(), "une page ne peut pas couper le bloqueur");
         assert_eq!(raccourci("k1", &u("lumen-nav://k1/son1")).as_deref(), Some("son1"));
         assert!(raccourci("k1", &u("https://k1/nouveau")).is_none());
-        assert!(script_page("k1").contains("const T=\"k1\""));
+        assert!(script_page("k1", false).contains("const T=\"k1\",DEV=false"));
+        assert!(script_page("k1", true).contains("__lumenDev"));
+        assert_eq!(raccourci("k1", &u("lumen-nav://k1/inspecter")).as_deref(), Some("inspecter"));
+        assert!(raccourci("k1", &u("lumen-nav://k1/mode_dev")).is_none(), "une page ne peut pas changer les réglages");
         let (a, b) = (jeton(), jeton());
         assert_ne!(a, b);
         assert_eq!(a.len(), 33);
