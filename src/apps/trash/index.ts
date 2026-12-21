@@ -1,6 +1,5 @@
 import './trash.css';
 import { $, $$, esc } from '../../core/dom';
-import { on } from '../../core/bus';
 import { ask } from '../../wm/dialog';
 import type { Win } from '../../wm/types';
 import { fs, type TrashItem } from '../../fs';
@@ -40,7 +39,6 @@ export function initTrash(w: Win): void {
     paint();
   };
   w.refresh = () => void r();
-  w.onclose = on('fs:changed', () => void r());
 
   list.onclick = e => {
     const row = (e.target as Element).closest<HTMLElement>('tr[data-id]');
