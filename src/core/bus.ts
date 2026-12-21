@@ -18,6 +18,8 @@ export interface Events {
   'events': [];
   /** Les fenêtres des autres applis ont changé (session Lumen OS sur Linux). */
   'ext:change': [];
+  /** Le journal des erreurs a changé. */
+  'journal': [];
 }
 type Any = (...a: never[]) => void;
 const L = new Map<keyof Events, Any[]>();

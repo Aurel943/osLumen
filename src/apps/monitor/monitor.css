@@ -26,3 +26,6 @@
 .mon .tr button.danger{color:#e0607e}
 .mon .note{margin:16px 0 0;color:var(--mut);font-size:13px;line-height:1.5}
 .mon .note a{color:var(--ac)}
+.mon .tr.jl{grid-template-columns:96px 110px minmax(0,1fr);font-size:12.5px}
+.mon .tr.jl .msg{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mon .jbtn{display:flex;gap:8px;justify-content:flex-end;margin:8px 0 0}

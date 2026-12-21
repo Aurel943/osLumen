@@ -34,6 +34,10 @@ import { openApp, reflow } from './wm/wm';
 import { focusOnClick, setShellMode } from './system/window';
 import { inTauri } from './core/env';
 import { S, loadSettings } from './settings/state';
+import { initJournal } from './core/journal';
+
+// Journal des erreurs : dès le début, pour ne rien manquer du démarrage.
+initJournal();
 
 // Appli de bureau : les réglages viennent du fichier de configuration, avant tout le reste.
 if (inTauri()) await (await import('./core/config')).initConfigFile().catch(() => { /* on garde le localStorage */ });
