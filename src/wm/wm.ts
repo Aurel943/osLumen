@@ -38,7 +38,7 @@ export function openApp(app: string, arg?: unknown): Win | undefined {
   const A = APPS[app]; if (!A) return;
   if (A.launch?.(arg)) return;
   emit('wm:opening');
-  if (A.single) { const ex = Object.values(W).find(w => w.app === app); if (ex) { restore(ex); return ex; } }
+  if (A.single) { const ex = Object.values(W).find(w => w.app === app); if (ex) { restore(ex); if (arg !== undefined) ex.reopen?.(arg); return ex; } }
   const id = 'w' + (++seq);
   const el = h('div', 'win', `<div class="tb">${ico(app, 18)}<span class="tt"></span><button class="b-min" aria-label="Réduire"><svg viewBox="0 0 12 12"><path d="M1.5 6h9"/></svg></button><button class="b-max" aria-label="Agrandir"><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5"/></svg></button><button class="b-x" aria-label="Fermer"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="bd"></div><i class="rz e"></i><i class="rz s"></i><i class="rz se"></i>`);
   const dw = wins.clientWidth, dh = wins.clientHeight;

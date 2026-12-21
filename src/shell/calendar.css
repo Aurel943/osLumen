@@ -10,3 +10,9 @@
 #cg .h{color:var(--mut);aspect-ratio:auto}
 #cg .o{opacity:.35}
 #cg .t{background:var(--ac);color:#fff;font-weight:700}
+#cagenda{margin:6px 0 0;display:grid;gap:4px;font-size:13px}
+#cagenda div{display:flex;gap:8px}
+#cagenda b{font-weight:600;min-width:42px;color:var(--mut)}
+#cg span[data-d]{cursor:pointer}
+#cg span[data-d]:hover:not(.t){background:var(--hov)}
+#cagenda small{color:var(--mut);font-size:12px}

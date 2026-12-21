@@ -34,6 +34,8 @@ export interface Win {
   arg?: unknown;
   title(t: string): void;
   refresh?: () => void;
+  /** Appli à fenêtre unique rouverte avec un argument (ex. un jour du calendrier). */
+  reopen?: (arg: unknown) => void;
   onresize?: () => void;
   onclose?: () => void;
   onkey?: (e: KeyboardEvent) => void;

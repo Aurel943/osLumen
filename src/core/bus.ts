@@ -14,16 +14,20 @@ export interface Events {
   'notif': [];
   /** L'état des mises à jour a changé (recherche, installation). */
   'updates': [];
+  /** Les événements du calendrier ont changé. */
+  'events': [];
   /** Les fenêtres des autres applis ont changé (session Lumen OS sur Linux). */
   'ext:change': [];
 }
 type Any = (...a: never[]) => void;
 const L = new Map<keyof Events, Any[]>();
 
-export function on<K extends keyof Events>(ev: K, f: (...a: Events[K]) => void): void {
+/** Abonne f à l'événement ; renvoie la fonction de désabonnement. */
+export function on<K extends keyof Events>(ev: K, f: (...a: Events[K]) => void): () => void {
   const fs = L.get(ev) ?? [];
   fs.push(f as Any);
   L.set(ev, fs);
+  return () => { const l = L.get(ev); if (l) L.set(ev, l.filter(x => x !== f)); };
 }
 export function emit<K extends keyof Events>(ev: K, ...a: Events[K]): void {
   L.get(ev)?.forEach(f => (f as (...x: Events[K]) => void)(...a));

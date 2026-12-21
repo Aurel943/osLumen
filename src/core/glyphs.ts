@@ -28,7 +28,9 @@ export const G = {
   air: '<path d="M10.5 3.5c0-1 3-1 3 0V9l7 4v2l-7-2v4.5l2.5 2V21l-4-1-4 1v-1.5l2.5-2V13l-7 2v-2l7-4z"/>',
   eco: '<path d="M5 19c0-8 5-13 15-14-1 10-6 15-14 15M5 19l7-7"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
-  dnd: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>'
+  dnd: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
+  cal: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2"/>',
+  trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>'
 };
 
 export const tile = (c: string, g: string, s: number): string =>
