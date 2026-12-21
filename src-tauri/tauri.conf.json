@@ -74,6 +74,7 @@
           "/usr/bin/lumen-os-session": "../linux/lumen-os-session",
           "/usr/share/xsessions/lumen-os.desktop": "../linux/lumen-os.desktop",
           "/usr/share/lumen-os/openbox-rc.xml": "../linux/openbox-rc.xml",
+          "/etc/pam.d/lumen-os": "../linux/lumen-os.pam",
           "/usr/libexec/lumen-os/lumen-maj": "../linux/lumen-maj",
           "/usr/share/polkit-1/actions/org.lumenos.maj.policy": "../linux/org.lumenos.maj.policy"
         }

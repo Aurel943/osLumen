@@ -3,6 +3,7 @@ mod config_cmd;
 mod ctl_cmd;
 mod exe_cmd;
 mod hw_cmd;
+mod lock_cmd;
 mod maj_cmd;
 mod notif_srv;
 mod pty_cmd;
@@ -119,6 +120,9 @@ pub fn run() {
             xwin_cmd::ext_window_action,
             xwin_cmd::screen_capture,
             xwin_cmd::idle_ms,
+            lock_cmd::lock_info,
+            lock_cmd::lock_engage,
+            lock_cmd::lock_unlock,
             hw_cmd::brightness_get,
             hw_cmd::brightness_set,
             hw_cmd::bt_list,

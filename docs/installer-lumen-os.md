@@ -81,7 +81,7 @@ Le script installe tout ce qu'il faut (environ 5 minutes selon la connexion), pu
 sudo reboot
 ```
 
-Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verrouillage : cliquez ou appuyez sur une touche.
+Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verrouillage : cliquez ou appuyez sur une touche, puis tapez le mot de passe de votre compte. Même avec l'ouverture automatique, l'ordinateur reste ainsi protégé.
 
 #### Options du script
 
@@ -106,7 +106,7 @@ Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verroui
 - **Boutique** (icône de sac dans la barre des tâches) : des milliers d'applis Linux de Flathub (LibreOffice, VLC, GIMP, Spotify, Discord, Steam…), installées en un clic pour votre compte, sans mot de passe. Elles apparaissent ensuite dans le menu Démarrer.
 - **Mises à jour** : Paramètres → Mises à jour. Lumen OS vérifie seul quelques minutes après l'ouverture de session, puis toutes les 6 heures. « Tout installer » met à jour le système, les applis de la Boutique et Lumen OS lui-même (le paquet téléchargé est vérifié avant l'installation), avec une seule demande de mot de passe.
 - **Arrêt** : le bouton d'alimentation du menu Démarrer éteint, redémarre ou met en veille la VM. « Fermer la session » quitte Lumen OS : avec l'ouverture automatique, la session se rouvre aussitôt ; avec `LUMEN_AUTOLOGIN=0`, on revient à l'écran de connexion.
-- **Code de verrouillage** : Paramètres → Compte → « Code de verrouillage » ; **Ctrl + Alt + L** verrouille l'écran. Avec un code, l'écran se verrouille aussi seul après 10 minutes sans activité (réglable ; jamais pendant une vidéo).
+- **Verrouillage** : le mot de passe de votre compte déverrouille l'écran (vérifié par le système, comme à l'écran de connexion ; après 5 essais manqués, il faut patienter 30 secondes). **Ctrl + Alt + L** verrouille ; l'écran se verrouille aussi au démarrage, avant la mise en veille et seul après 10 minutes sans activité (Paramètres → Compte ; jamais pendant une vidéo). Pendant le verrouillage, les fenêtres des autres applis sont masquées et ne reçoivent ni le clavier ni la souris ; elles reviennent au déverrouillage. En mode essai (ISO), aucun mot de passe n'est demandé.
 - **Pare-feu** : actif d'office (connexions entrantes refusées). `sudo ufw allow <port>` ouvre un port, par exemple pour un serveur.
 - **Sauvegarde** : Paramètres → Données → « Sauvegarder » range Bureau, Documents, Images, Musique et vos réglages dans une archive du dossier Sauvegardes (jusqu'à 1 Go ; au-delà, copiez vos dossiers sur une clé USB avec Fichiers). « Restaurer les réglages… » les remet ; pour les fichiers, ouvrez l'archive dans Fichiers puis « Extraire ici ».
 - **Fluidité** : sans carte graphique (machine virtuelle), Lumen OS allège seul ses effets (flou, animations). Paramètres → Système → « Effets visuels » pour choisir.

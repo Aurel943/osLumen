@@ -1,0 +1,4 @@
+#%PAM-1.0
+# Lumen OS : déverrouillage de l'écran avec le mot de passe du compte (comme à l'écran de connexion).
+@include common-auth
+@include common-account

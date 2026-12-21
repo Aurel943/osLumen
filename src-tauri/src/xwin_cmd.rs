@@ -245,6 +245,12 @@ pub async fn idle_ms() -> Option<u64> {
     { None }
 }
 
+/// Fenêtres des autres applis, et action sur l'une d'elles, pour le verrouillage de l'écran.
+#[cfg(target_os = "linux")]
+pub(crate) fn ext_list() -> Vec<ExtWin> { x::list() }
+#[cfg(target_os = "linux")]
+pub(crate) fn ext_act(id: u32, action: &str) -> Result<(), String> { x::act(id, action) }
+
 #[tauri::command]
 pub async fn ext_windows() -> Vec<ExtWin> {
     #[cfg(target_os = "linux")]
