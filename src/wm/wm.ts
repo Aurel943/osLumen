@@ -2,6 +2,7 @@ import { $, $$, h } from '../core/dom';
 import { emit, on } from '../core/bus';
 import { tile } from '../core/glyphs';
 import type { AppDef, Win } from './types';
+import { LAYOUTS, ZONE_NAMES, nextZone, zoneAt, zoneRect, type Zone } from './snap';
 
 export type { AppDef, Win } from './types';
 
@@ -44,14 +45,14 @@ export function openApp(app: string, arg?: unknown): Win | undefined {
   const ww = Math.min(A.w, dw - 16), wh = Math.min(A.h, dh - 16), k = seq % 6;
   const x = Math.max(8, Math.min(dw - ww - 8, (dw - ww) / 2 + (k - 2.5) * 30)), y = Math.max(8, Math.min(dh - wh - 8, (dh - wh) / 2 + (k - 2.5) * 26));
   Object.assign(el.style, { left: x + 'px', top: y + 'px', width: ww + 'px', height: wh + 'px' });
-  const w: Win = { id, app, el, body: $('.bd', el), max: false, title(t) { $('.tt', el).textContent = t; } };
+  const w: Win = { id, app, el, body: $('.bd', el), max: false, arg, title(t) { $('.tt', el).textContent = t; } };
   w.title(A.n); W[id] = w; wins.append(el);
   el.addEventListener('pointerdown', () => focus(w), true);
   $('.b-x', el).onclick = () => close(w);
   $('.b-min', el).onclick = () => minimize(w);
   $('.b-max', el).onclick = () => toggleMax(w);
   $('.tb', el).addEventListener('dblclick', e => { if (!(e.target as Element).closest('button')) toggleMax(w); });
-  dragWin(w); resizeWin(w);
+  dragWin(w); resizeWin(w); layoutFlyout(w);
   if (innerWidth < 700) toggleMax(w);
   focus(w);
   try { A.init(w, arg); } catch (err) { w.body.textContent = 'Erreur : ' + (err as Error).message; }
@@ -59,7 +60,7 @@ export function openApp(app: string, arg?: unknown): Win | undefined {
   return w;
 }
 
-const isMin = (w: Win): boolean => w.el.classList.contains('min');
+export const isMin = (w: Win): boolean => w.el.classList.contains('min');
 
 /** Fenêtre visible la plus haute, ou null. */
 export function topWin(): Win | null {
@@ -76,9 +77,10 @@ export function minimize(w: Win): void {
   if (active === w) { active = null; const t = topWin(); if (t) focus(t); else emit('wm:change'); }
 }
 export function restore(w: Win): void { w.el.classList.remove('min'); focus(w); }
-export function toggleMax(w: Win): void { w.max = !w.max; w.el.classList.toggle('max', w.max); w.onresize && w.onresize(); }
+export function toggleMax(w: Win): void { hideFlyout(); w.max = !w.max; w.el.classList.toggle('max', w.max); w.onresize && w.onresize(); emit('wm:change'); }
 export function close(w: Win): void {
   if (w.canClose && !w.canClose()) return;
+  hideFlyout();
   w.onclose && w.onclose();
   w.el.classList.add('closing'); setTimeout(() => w.el.remove(), 160);
   delete W[w.id]; if (active === w) { active = null; const t = topWin(); if (t) focus(t); }
@@ -87,21 +89,83 @@ export function close(w: Win): void {
 /** Relance le rendu des fenêtres d'une appli (ex. Paramètres après un changement de thème). */
 export function refreshApp(app: string): void { winsOf(app).forEach(w => w.refresh && w.refresh()); }
 
-type Snap = 'l' | 'r' | 'm' | null;
-
-/** Ancre la fenêtre sur la moitié gauche ou droite de l'écran (sa taille d'avant est gardée). */
-export function snapHalf(w: Win, side: 'l' | 'r'): void {
-  const el = w.el, r = wins.getBoundingClientRect();
+/** Ancre la fenêtre sur une zone de l'écran (moitié, quart, tiers…) ; sa taille d'avant est gardée. */
+export function snapTo(w: Win, z: Zone): void {
+  if (z === 'm') { if (!w.max) toggleMax(w); return; }
+  const el = w.el, R = zoneRect(z, wins.clientWidth, wins.clientHeight);
   if (w.max) { w.max = false; el.classList.remove('max'); }
   w.prev = w.prev || { w: el.style.width, h: el.style.height };
-  Object.assign(el.style, { left: side === 'l' ? '0px' : r.width / 2 + 'px', top: '0px', width: r.width / 2 + 'px', height: r.height + 'px' });
-  w.half = true; w.onresize && w.onresize();
+  Object.assign(el.style, { left: R.x + 'px', top: R.y + 'px', width: R.w + 'px', height: R.h + 'px' });
+  w.snap = z; w.onresize && w.onresize(); emit('wm:change');
 }
-function showSnap(s: Snap): void {
-  const p = $('#snap'); if (!s) { p.hidden = true; return; }
+/** Ancre sur la moitié gauche ou droite (ancien nom, gardé pour les autres modules). */
+export const snapHalf = (w: Win, side: 'l' | 'r'): void => snapTo(w, side);
+
+/** Décroche une fenêtre ancrée et lui rend sa taille d'avant, sans sortir du bureau. */
+export function unsnap(w: Win): void {
+  if (!w.snap) return;
+  const el = w.el;
+  w.snap = null;
+  if (w.prev) Object.assign(el.style, { width: w.prev.w, height: w.prev.h });
+  w.prev = null;
+  el.style.left = Math.max(0, Math.min(wins.clientWidth - el.offsetWidth, el.offsetLeft)) + 'px';
+  el.style.top = Math.max(0, Math.min(wins.clientHeight - el.offsetHeight, el.offsetTop)) + 'px';
+  w.onresize && w.onresize(); emit('wm:change');
+}
+
+/** Ctrl + Alt + flèche : moitiés, puis quarts avec haut et bas ; bas sans ancrage réduit la fenêtre. */
+export function snapKey(dir: 'left' | 'right' | 'up' | 'down'): void {
+  const w = active;
+  if (!w || isMin(w)) return;
+  const z = nextZone(w.snap ?? null, w.max, dir);
+  if (z === 'min') minimize(w);
+  else if (z === 'restore') { if (w.max) toggleMax(w); else unsnap(w); }
+  else snapTo(w, z);
+}
+
+/** Réapplique l'ancrage quand l'écran change de taille. */
+export function reflow(): void { Object.values(W).forEach(w => { if (w.snap) snapTo(w, w.snap); }); }
+
+function showSnap(z: Zone | null): void {
+  const p = $('#snap'); if (!z) { p.hidden = true; return; }
+  const R = zoneRect(z, 100, 100);
   p.hidden = false;
-  const R = { l: [0, 0, '50%', '100%'], r: ['50%', 0, '50%', '100%'], m: [0, 0, '100%', '100%'] }[s];
-  Object.assign(p.style, { left: R[0], top: R[1], width: R[2], height: R[3] }); p.style.zIndex = String(Z + 1);
+  Object.assign(p.style, { left: R.x + '%', top: R.y + '%', width: R.w + '%', height: R.h + '%' }); p.style.zIndex = String(Z + 1);
+}
+
+let fly: HTMLElement | null = null, flyTimer = 0, flyHide = 0;
+function hideFlyout(): void { clearTimeout(flyTimer); fly?.remove(); fly = null; }
+
+/** Menu des dispositions (moitiés, deux tiers, tiers, quarts) pour la fenêtre w, sous son bouton Agrandir. */
+export function showLayouts(w: Win): void {
+  hideFlyout();
+  if (isMin(w)) return;
+  const b = $('.b-max', w.el), f = h('div', 'snapfly', LAYOUTS.map(g => `<div class="sf-scr">${g.map(z => {
+    const R = zoneRect(z, 100, 100);
+    return `<button data-z="${z}" title="${ZONE_NAMES[z]}" aria-label="${ZONE_NAMES[z]}" style="left:${R.x}%;top:${R.y}%;width:${R.w}%;height:${R.h}%"></button>`;
+  }).join('')}</div>`).join(''));
+  f.setAttribute('role', 'menu'); f.setAttribute('aria-label', 'Dispositions');
+  document.body.append(f);
+  const r = b.getBoundingClientRect();
+  f.style.left = Math.max(6, Math.min(innerWidth - f.offsetWidth - 6, r.left + r.width / 2 - f.offsetWidth / 2)) + 'px';
+  f.style.top = r.bottom + 4 + 'px';
+  f.onclick = e => { const z = (e.target as Element).closest<HTMLElement>('[data-z]')?.dataset.z as Zone | undefined; if (z) { hideFlyout(); snapTo(w, z); focus(w); } };
+  f.onpointerenter = () => clearTimeout(flyHide);
+  f.onpointerleave = () => { flyHide = window.setTimeout(hideFlyout, 250); };
+  f.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); hideFlyout(); b.focus(); } };
+  fly = f;
+  $<HTMLElement>('button', f).focus({ preventScroll: true });
+}
+
+/** Le menu des dispositions s'ouvre au survol prolongé du bouton Agrandir. */
+function layoutFlyout(w: Win): void {
+  const b = $('.b-max', w.el);
+  b.addEventListener('pointerenter', e => {
+    if (e.pointerType === 'touch') return;
+    clearTimeout(flyHide); flyTimer = window.setTimeout(() => showLayouts(w), 450);
+  });
+  b.addEventListener('pointerleave', () => { clearTimeout(flyTimer); flyHide = window.setTimeout(hideFlyout, 250); });
+  b.addEventListener('pointerdown', hideFlyout);
 }
 
 /** Déplacement par la barre de titre, avec ancrage à gauche, à droite ou en haut (agrandir). */
@@ -110,7 +174,7 @@ function dragWin(w: Win): void {
   tb.addEventListener('pointerdown', e => {
     if ((e.target as Element).closest('button') || e.button !== 0) return;
     const el = w.el, r = wins.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
-    let ox = el.offsetLeft, oy = el.offsetTop, moved = false, snap: Snap = null;
+    let ox = el.offsetLeft, oy = el.offsetTop, moved = false, snap: Zone | null = null;
     tb.setPointerCapture(e.pointerId);
     const mv = (ev: PointerEvent) => {
       const dx = ev.clientX - sx, dy = ev.clientY - sy;
@@ -121,15 +185,15 @@ function dragWin(w: Win): void {
       }
       el.style.left = (ox + dx) + 'px'; el.style.top = Math.max(0, Math.min(r.height - 38, oy + dy)) + 'px';
       const px = ev.clientX - r.left, py = ev.clientY - r.top;
-      snap = px < 8 ? 'l' : px > r.width - 8 ? 'r' : py < 6 ? 'm' : null; showSnap(snap);
+      snap = zoneAt(px, py, r.width, r.height); showSnap(snap);
     };
     const up = () => {
       tb.removeEventListener('pointermove', mv); tb.removeEventListener('pointerup', up); tb.removeEventListener('pointercancel', up);
       el.classList.remove('drag'); showSnap(null);
-      if (snap === 'm') { if (!w.max) toggleMax(w); }
-      else if (snap) snapHalf(w, snap); else if (moved && w.half && w.prev) {
-        w.half = false; Object.assign(el.style, { width: w.prev.w, height: w.prev.h }); w.prev = null; w.onresize && w.onresize();
-      }
+      if (snap) snapTo(w, snap);
+      else if (moved && w.snap && w.prev) {
+        w.snap = null; Object.assign(el.style, { width: w.prev.w, height: w.prev.h }); w.prev = null; w.onresize && w.onresize(); emit('wm:change');
+      } else if (moved) emit('wm:change');
     };
     tb.addEventListener('pointermove', mv); tb.addEventListener('pointerup', up); tb.addEventListener('pointercancel', up);
   });
@@ -144,9 +208,9 @@ function resizeWin(w: Win): void {
     const mv = (ev: PointerEvent) => {
       if (!c.contains('s')) el.style.width = Math.max(280, sw + ev.clientX - sx) + 'px';
       if (!c.contains('e')) el.style.height = Math.max(200, sh + ev.clientY - sy) + 'px';
-      w.half = false; w.prev = null; w.onresize && w.onresize();
+      w.snap = null; w.prev = null; w.onresize && w.onresize();
     };
-    const up = () => { hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); };
+    const up = () => { hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); emit('wm:change'); };
     hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up);
   }));
 }

@@ -26,3 +26,10 @@
 .shot button{padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:var(--win2)}
 .shot button:hover{background:var(--hov)}
 .shot .pri{background:var(--ac);color:#fff;border-color:transparent}
+.switcher{position:fixed;inset:0;z-index:9400;display:grid;place-items:center;background:rgba(0,0,0,.18)}
+.sw-list{display:flex;gap:8px;max-width:calc(100vw - 40px);overflow-x:auto;padding:14px;background:var(--glass);backdrop-filter:blur(30px) saturate(1.4);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);color:var(--ink);animation:pop .12s}
+.sw-it{flex:none;width:150px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 8px 10px;border-radius:10px;border:2px solid transparent;font-size:13px;text-align:center}
+.sw-it span{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sw-it small{color:var(--mut);font-size:12px;margin-top:-6px}
+.sw-it:hover{background:var(--hov)}
+.sw-it.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
