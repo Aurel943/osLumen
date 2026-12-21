@@ -4,7 +4,7 @@ import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { decoderTexte, nomRefuse, plier } from './texte';
 import { emit } from '../core/bus';
 import { copyName } from './tree';
-import { FsError, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place } from './types';
+import { FsError, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place, type TrashBin, type TrashItem } from './types';
 
 const Home = { baseDir: BaseDirectory.Home };
 /** Dossiers ignorés par la recherche (lourds ou techniques). */
@@ -63,11 +63,23 @@ export async function createTauriFS(): Promise<FileSystem> {
   /** Nom d'un nouvel élément : refusé s'il contient un caractère interdit (/, :, ?…). */
   const nouveau = (nom: string | undefined) => { const r = nom === undefined ? null : nomRefuse(nom); if (r) throw new FsError('invalid', r); };
 
+  /** Corbeille du système (Linux, Windows) : seulement les éléments venus du dossier personnel. */
+  const sys = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args).catch(e => { throw /existe déjà/.test(String(e)) ? new FsError('exists', String(e).replace(/^existe déjà : /, '')) : new FsError('denied', String(e)); });
+  let canList: Promise<boolean> | null = null;
+  const bin: TrashBin = {
+    canList: () => (canList ??= invoke<boolean>('trash_can_list').catch(() => false)),
+    list: () => sys<TrashItem[]>('trash_list'),
+    restore: async ids => { try { await sys('trash_restore', { ids }); } finally { changed(); } },
+    purge: async ids => { await sys('trash_purge', { ids }); changed(); },
+    empty: async () => { await sys('trash_empty'); changed(); }
+  };
+
   const self: FileSystem = {
     kind: 'tauri',
     label: 'Dossier personnel de l’ordinateur',
     special: { desktop, documents, pictures },
     trash: null,
+    bin,
     async places(): Promise<Place[]> {
       const all: Place[] = [
         { path: [], label: 'Dossier personnel' }, { path: desktop, label: 'Bureau' }, { path: documents, label: 'Documents' },

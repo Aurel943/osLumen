@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { on } from '../core/bus';
 import type { AppDef } from './types';
-import { W, close, focus, getActive, initWM, minimize, openApp, resetWM, restore, setApps, toggleMax, topWin } from './wm';
+import { W, close, focus, getActive, initWM, minimize, openApp, resetWM, restore, setApps, snapKey, snapTo, toggleMax, topWin, unsnap } from './wm';
 
 const init = vi.fn();
 const app = (n: string, extra: Partial<AppDef> = {}): AppDef => ({ n, c: '#000', g: '', w: 400, h: 300, init, ...extra });
@@ -101,5 +101,39 @@ describe('gestionnaire de fenêtres', () => {
     expect(w.el.classList.contains('min')).toBe(true);
     w.el.querySelector<HTMLElement>('.b-x')!.click();
     expect(W[w.id]).toBeUndefined();
+  });
+});
+
+describe('ancrage', () => {
+  const host = document.getElementById('wins')!;
+  Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1200 });
+  Object.defineProperty(host, 'clientHeight', { configurable: true, value: 700 });
+  const box = (w: { el: HTMLElement }) => ['left', 'top', 'width', 'height'].map(k => w.el.style.getPropertyValue(k)).join(' ');
+
+  it('ancre en quart puis rend la taille d’avant', () => {
+    const w = openApp('a')!, avant = [w.el.style.width, w.el.style.height];
+    snapTo(w, 'br');
+    expect(box(w)).toBe('600px 350px 600px 350px');
+    expect(w.snap).toBe('br');
+    unsnap(w);
+    expect(w.snap).toBeNull();
+    expect([w.el.style.width, w.el.style.height]).toEqual(avant);
+  });
+  it('enchaîne moitié, quart et restauration au clavier', () => {
+    const w = openApp('a')!;
+    snapKey('left'); expect(w.snap).toBe('l');
+    snapKey('up'); expect(w.snap).toBe('tl');
+    expect(box(w)).toBe('0px 0px 600px 350px');
+    snapKey('right'); expect(w.snap).toBe('tr');
+    snapKey('down'); expect(w.snap).toBe('r');
+    snapKey('left'); expect(w.snap).toBeNull();
+    snapKey('up'); expect(w.max).toBe(true);
+    snapKey('down'); expect(w.max).toBe(false);
+    snapKey('down'); expect(w.el.classList.contains('min')).toBe(true);
+  });
+  it('découpe en tiers', () => {
+    const w = openApp('a')!;
+    snapTo(w, 'c2');
+    expect(box(w)).toBe('400px 0px 400px 700px');
   });
 });

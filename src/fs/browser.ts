@@ -1,7 +1,7 @@
 import { store } from '../core/store';
 import { emit } from '../core/bus';
 import { DEF, copyName, dir, getNode, txt, uniq, walk, type DirNode, type FNode } from './tree';
-import { FsError, b64ToBytes, bytesToB64, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place } from './types';
+import { FsError, b64ToBytes, bytesToB64, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place, type TrashBin, type TrashItem } from './types';
 import { isTextName } from './textNames';
 import { decoderTexte, nomRefuse, plier } from './texte';
 
@@ -10,6 +10,10 @@ const valide = (nom: string) => { const r = nomRefuse(nom); if (r) throw new FsE
 
 const TRASH = 'Corbeille';
 const entry = (name: string, n: FNode): Entry => ({ name, dir: n.t === 'dir', image: n.t === 'img' });
+/** Origine des éléments de la corbeille, par nom dans le dossier « Corbeille » (clé « trashinfo »). */
+type TrashInfo = Record<string, { name: string; origin: Path; at: number }>;
+const sizeOf = (n: FNode): number => n.t === 'dir' ? 0 : n.t === 'txt' ? new TextEncoder().encode(n.c).length : Math.floor((n.c.length - n.c.indexOf(',') - 1) * 3 / 4);
+const splitExt = (name: string, isDir: boolean): [string, string] => { const dot = name.lastIndexOf('.'); return dot > 0 && !isDir ? [name.slice(0, dot), name.slice(dot)] : [name, '']; };
 
 /**
  * Système de fichiers du mode navigateur : un arbre JSON dans le localStorage (« lumen.fs », format d'origine).
@@ -36,12 +40,57 @@ export function createBrowserFS(): FileSystem {
     if (!ok) throw new FsError('full');
   };
   const put = (p: Path, n: FNode): void => { const [d, name] = parentOf(p); d.c[name] = n; commit(); };
+  let info: TrashInfo = store.get<TrashInfo>('trashinfo', {});
+  if (!info || typeof info !== 'object') info = {};
+  const saveInfo = () => { store.set('trashinfo', info); };
+  const trashDir = (): DirNode | null => { const t = root.c[TRASH]; return t && t.t === 'dir' ? t : null; };
+
+  const bin: TrashBin = {
+    async canList() { return true; },
+    async list(): Promise<TrashItem[]> {
+      const t = trashDir();
+      if (!t) return [];
+      return Object.entries(t.c).map(([k, n]) => {
+        const i = info[k];
+        return { id: k, name: i?.name ?? k, origin: i?.origin ?? [], deletedAt: i?.at ?? 0, dir: n.t === 'dir', size: sizeOf(n) };
+      });
+    },
+    async restore(ids) {
+      const t = trashDir(); if (!t) return;
+      for (const id of ids) {
+        const n = t.c[id]; if (!n) continue;
+        const i = info[id], origin = i?.origin ?? [];
+        // Dossier d'origine recréé s'il a disparu ; jamais dans la corbeille elle-même.
+        let d = root;
+        for (const s of origin[0] === TRASH ? [] : origin) {
+          const c = d.c[s];
+          if (c && c.t !== 'dir') { d = root; break; }
+          if (!c) d.c[s] = dir();
+          d = d.c[s] as DirNode;
+        }
+        const [base, ext] = splitExt(i?.name ?? id, n.t === 'dir');
+        d.c[uniq(d, base, ext)] = n;
+        delete t.c[id]; delete info[id];
+      }
+      saveInfo(); commit();
+    },
+    async purge(ids) {
+      const t = trashDir(); if (!t) return;
+      for (const id of ids) { delete t.c[id]; delete info[id]; }
+      saveInfo(); commit();
+    },
+    async empty() {
+      const t = trashDir(); if (!t) return;
+      t.c = {}; info = {}; saveInfo(); commit();
+    }
+  };
 
   return {
     kind: 'browser',
     label: 'Local, dans ce navigateur',
     special: { desktop: ['Bureau'], documents: ['Documents'], pictures: ['Images'] },
     trash: [TRASH],
+    bin,
     async places(): Promise<Place[]> { return Object.keys(root.c).map(k => ({ path: [k], label: k })); },
     async stat(p) { const n = get(p); return n ? entry(p.at(-1) ?? '', n) : null; },
     async list(p) { const d = getDir(p); return Object.entries(d.c).map(([k, n]) => entry(k, n)); },
@@ -110,11 +159,11 @@ export function createBrowserFS(): FileSystem {
       if (!d.c[name]) throw new FsError('not-found', name);
       const n = d.c[name];
       delete d.c[name];
-      if (sameOrInside(p, [TRASH])) { commit(); return 'deleted'; }
+      if (sameOrInside(p, [TRASH])) { if (p.length === 2) { delete info[name]; saveInfo(); } commit(); return 'deleted'; }
       if (!root.c[TRASH] || root.c[TRASH].t !== 'dir') root.c[TRASH] = dir();
-      const t = root.c[TRASH] as DirNode, dot = name.lastIndexOf('.');
-      const [base, ext] = dot > 0 && n.t !== 'dir' ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
-      t.c[uniq(t, base, ext)] = n;
+      const t = root.c[TRASH] as DirNode, [base, ext] = splitExt(name, n.t === 'dir'), k = uniq(t, base, ext);
+      t.c[k] = n;
+      info[k] = { name, origin: p.slice(0, -1), at: Date.now() }; saveInfo();
       commit();
       return 'trash';
     },
@@ -122,6 +171,6 @@ export function createBrowserFS(): FileSystem {
       const s = plier(q);
       return walk(root, [], []).filter(p => plier(p.at(-1)!).includes(s)).slice(0, limit);
     },
-    async reset() { root = DEF(); commit(); }
+    async reset() { root = DEF(); info = {}; saveInfo(); commit(); }
   };
 }

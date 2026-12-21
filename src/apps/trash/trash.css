@@ -1,0 +1,10 @@
+.tr{display:flex;flex-direction:column;height:100%}
+.tr table{width:100%;border-collapse:collapse;font-size:13px}
+.tr .tl{flex:1;overflow:auto;outline:none}
+.tr th{position:sticky;top:0;background:var(--win);text-align:left;font-weight:600;color:var(--mut);padding:7px 10px;border-bottom:1px solid var(--line)}
+.tr td{padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.tr tbody tr{cursor:default}
+.tr tbody tr:hover{background:var(--hov)}
+.tr tbody tr.on{background:color-mix(in srgb,var(--ac) 20%,transparent)}
+.tr td:first-child{display:flex;align-items:center;gap:8px}
+.tr .note{margin:auto;color:var(--mut);text-align:center;padding:30px;max-width:420px}

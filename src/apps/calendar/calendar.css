@@ -1,0 +1,28 @@
+.cl{display:flex;height:100%}
+.cl-m{flex:1;display:flex;flex-direction:column;padding:14px 16px;min-width:0}
+.cl-h{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+.cl-h b{font-size:18px;flex:1}
+.cl-h button{padding:5px 10px;border-radius:6px;font-size:13px}
+.cl-h button:hover{background:var(--hov)}
+.cl-g{flex:1;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(6,minmax(0,1fr));gap:3px}
+.cl-g .wd{color:var(--mut);font-size:12px;text-align:center;padding-bottom:4px}
+.cl-g button{position:relative;border-radius:8px;border:1px solid var(--line);background:var(--win2);text-align:left;padding:5px 7px;font-size:13px;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.cl-g button:hover{background:var(--hov)}
+.cl-g button.out{opacity:.45}
+.cl-g button.today>span:first-child{background:var(--ac);color:#fff;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font-weight:700;margin:-2px 0 0 -3px}
+.cl-g button.sel{outline:2px solid var(--ac);outline-offset:-2px}
+.cl-g .ev{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;background:color-mix(in srgb,var(--ac) 18%,transparent);border-radius:4px;padding:0 4px}
+.cl-s{width:250px;flex:none;border-left:1px solid var(--line);background:var(--win2);padding:14px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.cl-s h3{margin:0;font-size:15px}
+.cl-s ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cl-s li{background:var(--win);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;display:flex;gap:8px;align-items:flex-start}
+.cl-s li span{flex:1;overflow-wrap:anywhere}
+.cl-s li small{display:block;color:var(--mut)}
+.cl-s li button{padding:2px 6px;border-radius:5px;color:var(--mut)}
+.cl-s li button:hover{background:var(--hov);color:var(--ink)}
+.cl-s form{display:grid;gap:8px;margin-top:auto;border-top:1px solid var(--line);padding-top:12px}
+.cl-s input,.cl-s select{font:inherit;font-size:14px;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);width:100%}
+.cl-s .two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cl-s .none{color:var(--mut);font-size:13px;margin:0}
+@media(max-width:620px){.cl{flex-direction:column}.cl-s{width:auto;border-left:0;border-top:1px solid var(--line)}}
+#cg span.ev{box-shadow:inset 0 -3px 0 -1px var(--ac)}

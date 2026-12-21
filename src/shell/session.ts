@@ -3,6 +3,8 @@ import { inTauri } from '../core/env';
 import { S } from '../settings/state';
 import { W, close, getActive } from '../wm/wm';
 import { handleShortcut } from './shortcuts';
+import { switcherKey } from './switcher';
+import { restoreSession } from './restore';
 import { closePanels } from './panelBase';
 import { toast } from './toast';
 import { menu, type MenuItem } from './contextmenu';
@@ -18,6 +20,7 @@ function enter(): void {
   $('#lock').classList.add('up');
   if (!greeted) {
     greeted = true;
+    restoreSession();
     isLive().then(live => setTimeout(() => live
       ? toast('Bienvenue dans l’essai de Lumen OS', 'Rien n’est modifié sur cet ordinateur. Pour garder Lumen OS, double-cliquez sur « Installer Lumen OS ».')
       : toast('Bienvenue sur Lumen OS', 'Double-cliquez une icône ou ouvrez le menu Démarrer.'), 600));
@@ -132,6 +135,7 @@ export function initSession(): void {
       if ($('#lock').classList.contains('ask')) { if (e.key === 'Escape') lock(); return; }
       unlock(); return;
     }
+    if (switcherKey(e)) return;
     if (e.key === 'Escape') { closePanels(); $('#ctx').hidden = true; return; }
     if (handleShortcut(e)) return;
     if ((e.target as Element).matches('input,textarea')) return;

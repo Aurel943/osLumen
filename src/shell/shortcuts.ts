@@ -1,5 +1,5 @@
 import { $ } from '../core/dom';
-import { W, close, getActive, minimize, openApp, restore, snapHalf, toggleMax } from '../wm/wm';
+import { W, close, getActive, isMin, minimize, openApp, restore, showLayouts, snapKey } from '../wm/wm';
 import { togglePanel } from './panels';
 import { lock } from './session';
 import { toggleFullscreen, onSummon } from '../system/window';
@@ -16,10 +16,11 @@ export const SHORTCUTS: [string, string, string, Action][] = [
   ['m', 'Ctrl + Alt + M', 'Moniteur système', () => openApp('monitor')],
   ['d', 'Ctrl + Alt + D', 'Afficher le bureau', () => Object.values(W).forEach(minimize)],
   ['w', 'Ctrl + Alt + W', 'Fermer la fenêtre active', () => { const a = getActive(); a && close(a); }],
-  ['arrowleft', 'Ctrl + Alt + ←', 'Ancrer à gauche', () => { const a = getActive(); a && snapHalf(a, 'l'); }],
-  ['arrowright', 'Ctrl + Alt + →', 'Ancrer à droite', () => { const a = getActive(); a && snapHalf(a, 'r'); }],
-  ['arrowup', 'Ctrl + Alt + ↑', 'Agrandir ou restaurer', () => { const a = getActive(); a && toggleMax(a); }],
-  ['arrowdown', 'Ctrl + Alt + ↓', 'Réduire', () => { const a = getActive(); a && minimize(a); }],
+  ['arrowleft', 'Ctrl + Alt + ←', 'Ancrer à gauche (moitié, ou quart depuis un quart)', () => snapKey('left')],
+  ['arrowright', 'Ctrl + Alt + →', 'Ancrer à droite (moitié, ou quart depuis un quart)', () => snapKey('right')],
+  ['arrowup', 'Ctrl + Alt + ↑', 'Agrandir, ou quart du haut depuis une moitié', () => snapKey('up')],
+  ['arrowdown', 'Ctrl + Alt + ↓', 'Restaurer, quart du bas depuis une moitié, ou réduire', () => snapKey('down')],
+  ['z', 'Ctrl + Alt + Z', 'Dispositions de la fenêtre active', () => { const a = getActive(); a && !isMin(a) && showLayouts(a); }],
   ['l', 'Ctrl + Alt + L', 'Verrouiller', lock]
 ];
 

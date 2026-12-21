@@ -17,8 +17,9 @@
 .mon .tbl>.mut{margin:0;padding:12px 14px}
 .mon .tr{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,1.4fr) auto auto;gap:10px;align-items:center;padding:7px 12px;border-top:1px solid var(--line)}
 .mon .tr:first-child{border-top:0}
-.mon .tr.pr{grid-template-columns:1fr 70px 80px;font-variant-numeric:tabular-nums}
+.mon .tr.pr{grid-template-columns:1fr 70px 80px 74px;font-variant-numeric:tabular-nums}
 .mon .tr.pr span+span{text-align:right;color:var(--mut)}
+.mon .tr.pr>.mut{text-align:center}
 .mon .tr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mon .tr button{border:1px solid var(--line);background:var(--win);color:inherit;border-radius:6px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
 .mon .tr button:hover{background:var(--hov)}

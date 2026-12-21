@@ -70,6 +70,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   ${hwSection()}
   <h3>Système</h3>
   <div class="card"><span>Effets visuels<br><small style="color:var(--mut)">Allégés : sans flou ni animation, plus fluide sur un petit PC ou une machine virtuelle</small></span><div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+  ${tg('restore', S.restore, 'Rouvrir les fenêtres de la dernière session', 'Au déverrouillage, les fenêtres reprennent leur place')}
   <div class="card"><span>Moteur de recherche<br><small style="color:var(--mut)">Pour le Navigateur et la recherche sur le web</small></span><select data-search aria-label="Moteur de recherche">${Object.entries(MOTEURS).map(([k, m]) => `<option value="${k}" ${S.search === k ? 'selected' : ''}>${m.n}</option>`).join('')}</select></div>
   ${tg('full', full, 'Plein écran', 'Aussi avec la touche F11')}
   ${app ? tg('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : tg('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session')) : `<div class="card"><span>Appli de bureau<br><small style="color:var(--mut)">Vos vrais fichiers, un vrai terminal, vos applis installées et les vraies mesures du système (Windows, macOS, Linux)</small></span><a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a></div>`}
@@ -121,6 +122,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     else if (d.tg === 'full') { setFullscreen(!full).catch(() => toast('Plein écran refusé par le navigateur')).finally(() => setTimeout(sync, 150)); return; }
     else if (d.tg === 'shell') { S.shell = !S.shell; setShellMode(S.shell).catch(() => {}).finally(() => setTimeout(sync, 150)); }
     else if (d.tg === 'auto') { setAutostart(!auto).then(() => toast(auto ? 'Lumen OS ne démarrera plus avec la session' : 'Lumen OS démarrera avec la session'), err => toast('Réglage impossible', String(err))).finally(sync); return; }
+    else if (d.tg === 'restore') S.restore = !S.restore;
     else if (d.tg) S.night = !S.night;
     else if ('reset' in d) {
       // En mode Tauri, la réinitialisation ne touche jamais aux vrais fichiers.

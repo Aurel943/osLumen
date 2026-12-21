@@ -1,3 +1,5 @@
+import type { Zone } from './snap';
+
 /** Description d'une appli enregistrée auprès du gestionnaire de fenêtres. */
 export interface AppDef {
   /** Nom affiché. */
@@ -25,11 +27,15 @@ export interface Win {
   el: HTMLElement;
   body: HTMLElement;
   max: boolean;
-  /** Ancrée sur une moitié d'écran, avec sa taille d'avant. */
-  half?: boolean;
+  /** Zone d'ancrage (moitié, quart, tiers…), avec la taille d'avant pour la décrocher. */
+  snap?: Zone | null;
   prev?: { w: string; h: string } | null;
+  /** Argument d'ouverture (ex. chemin du fichier), gardé pour rouvrir la session. */
+  arg?: unknown;
   title(t: string): void;
   refresh?: () => void;
+  /** Appli à fenêtre unique rouverte avec un argument (ex. un jour du calendrier). */
+  reopen?: (arg: unknown) => void;
   onresize?: () => void;
   onclose?: () => void;
   onkey?: (e: KeyboardEvent) => void;

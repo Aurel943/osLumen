@@ -5,7 +5,17 @@
 import { inTauri } from '../core/env';
 
 export interface Battery { level: number; charging: boolean }
-export interface Proc { name: string; cpu: number; mem: number }
+export interface Proc {
+  pid: number; name: string; cpu: number; mem: number;
+  /** Arrêtable depuis le Moniteur (même utilisateur, ni Lumen OS ni un de ses parents). */
+  killable: boolean;
+}
+
+/** Demande l'arrêt d'un processus de l'ordinateur (appli de bureau seulement). */
+export async function killProcess(p: Pick<Proc, 'pid' | 'name'>): Promise<void> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('kill_process', { pid: p.pid, name: p.name }).catch(e => { throw new Error(String(e)); });
+}
 export interface SysInfo {
   source: 'système' | 'navigateur';
   os: string;
