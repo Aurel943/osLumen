@@ -2,7 +2,9 @@ import './monitor.css';
 import { esc } from '../../core/dom';
 import { on } from '../../core/bus';
 import { W, close, focus, getApps, restore, type Win } from '../../wm/wm';
-import { bytes, duration, type SysInfo } from '../../system/info';
+import { bytes, duration, killProcess, type SysInfo } from '../../system/info';
+import { ask } from '../../wm/dialog';
+import { toast } from '../../shell/toast';
 import { lastInfo } from '../../system/live';
 import { DOWNLOAD_URL } from '../../system/download';
 
@@ -44,7 +46,7 @@ export function initMonitor(w: Win): void {
 <h3>Fenêtres de Lumen <span>${wins.length}</span></h3>
 <div class="tbl">${wins.length ? wins.map(x => `<div class="tr"><span>${esc(apps[x.app]?.n ?? x.app)}</span><span class="mut">${$t(x) !== apps[x.app]?.n ? esc($t(x)) : ''}</span><button data-go="${x.id}">Afficher</button><button data-end="${x.id}" class="danger">Fin de tâche</button></div>`).join('') : '<p class="mut">Aucune fenêtre ouverte.</p>'}</div>
 ${web ? `<p class="note">Dans un navigateur, le processeur, le débit et les autres programmes sont masqués pour protéger votre vie privée. <a href="${DOWNLOAD_URL}" target="_blank" rel="noopener">L’appli de bureau</a> affiche les vraies mesures de l’ordinateur.</p>`
-    : `<h3>Processus de l’ordinateur <span>les plus actifs</span></h3><div class="tbl">${i.procs.map(p => `<div class="tr pr"><span>${esc(p.name)}</span><span>${p.cpu.toFixed(1)} %</span><span>${bytes(p.mem)}</span></div>`).join('')}</div>`}
+    : `<h3>Processus de l’ordinateur <span>les plus actifs</span></h3><div class="tbl">${i.procs.map(p => `<div class="tr pr"><span title="Processus n° ${p.pid}">${esc(p.name)}</span><span>${p.cpu.toFixed(1)} %</span><span>${bytes(p.mem)}</span>${p.killable ? `<button data-kill="${p.pid}" data-name="${esc(p.name)}" class="danger" aria-label="Arrêter ${esc(p.name)}">Arrêter</button>` : '<span class="mut" title="Processus du système, d’un autre utilisateur ou de Lumen OS">—</span>'}</div>`).join('')}</div>`}
 </div>`;
   };
   const $t = (x: Win) => x.el.querySelector('.tt')?.textContent ?? '';
@@ -65,6 +67,13 @@ ${web ? `<p class="note">Dans un navigateur, le processeur, le débit et les aut
   w.onclose = () => { alive = false; };
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
+    if (t.dataset.kill) {
+      const p = { pid: +t.dataset.kill, name: t.dataset.name ?? '' };
+      ask(w.el, `Arrêter « ${p.name} » ? Les données non enregistrées de ce programme seront perdues.`, null, () => {
+        killProcess(p).then(() => toast('Processus arrêté', p.name), err => toast('Arrêt impossible', `${p.name} : ${(err as Error).message}`));
+      });
+      return;
+    }
     const x = W[t.dataset.go ?? t.dataset.end ?? ''];
     if (!x) return;
     if (t.dataset.end) close(x); else { restore(x); focus(x); }

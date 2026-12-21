@@ -83,6 +83,7 @@ pub fn run() {
             trash_cmd::trash_purge,
             trash_cmd::trash_empty,
             sysinfo_cmd::system_info,
+            sysinfo_cmd::kill_process,
             pty_cmd::pty_spawn,
             pty_cmd::pty_write,
             pty_cmd::pty_resize,
