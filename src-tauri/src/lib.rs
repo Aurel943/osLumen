@@ -1,6 +1,8 @@
+mod a11y_cmd;
 mod apps_cmd;
 mod config_cmd;
 mod ctl_cmd;
+mod ecrans;
 mod exe_cmd;
 mod hw_cmd;
 mod lock_cmd;
@@ -67,6 +69,7 @@ pub fn run() {
             // Le raccourci peut être déjà pris par une autre appli : Lumen OS démarre quand même.
             let _ = app.global_shortcut().register(summon);
             notif_srv::start(app.handle());
+            ecrans::start(app.handle());
             // Lancé avec la session (--shell) : plein écran sans bordure, comme un vrai bureau.
             if std::env::args().any(|a| a == "--shell") {
                 if let Some(w) = app.get_webview_window("main") {
@@ -123,6 +126,7 @@ pub fn run() {
             lock_cmd::lock_info,
             lock_cmd::lock_engage,
             lock_cmd::lock_unlock,
+            a11y_cmd::screen_reader,
             hw_cmd::brightness_get,
             hw_cmd::brightness_set,
             hw_cmd::bt_list,

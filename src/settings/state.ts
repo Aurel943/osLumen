@@ -25,8 +25,10 @@ export interface Settings { theme: Theme; accent: string; wall: number; night: b
   /** Effets visuels (flou, animations) ; « auto » les allège sans carte graphique ou si le système demande moins d'animations. */ fx: Fx;
   /** Verrouillage automatique après ce nombre de minutes d'inactivité (0 : jamais), si un code est défini. */ lockAfter: number;
   /** Moteur de recherche du Navigateur (clé de MOTEURS). */ search: string;
-  /** Rouvrir les fenêtres de la dernière session au déverrouillage. */ restore: boolean }
-export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false, fx: 'auto', lockAfter: 10, search: 'google', restore: true };
+  /** Rouvrir les fenêtres de la dernière session au déverrouillage. */ restore: boolean;
+  /** Historique du presse-papiers (Ctrl + Alt + V). */ clipHist: boolean;
+  /** Accessibilité : contraste élevé, taille de l'affichage (%, appli de bureau). */ contrast: boolean; zoom: number }
+export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false, fx: 'auto', lockAfter: 10, search: 'google', restore: true, clipHist: true, contrast: false, zoom: 100 };
 
 /** Réglages persistants (clé « set » du stockage), chargés par loadSettings au démarrage. */
 export const S: Settings = { ...DEFAULTS };

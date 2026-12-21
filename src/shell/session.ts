@@ -6,6 +6,8 @@ import { handleShortcut } from './shortcuts';
 import { switcherKey } from './switcher';
 import { restoreSession } from './restore';
 import { closePanels } from './panelBase';
+import { closeTaskView } from './taskview';
+import { closeClipboard } from './clipboard';
 import { toast } from './toast';
 import { menu, type MenuItem } from './contextmenu';
 import { ask } from '../wm/dialog';
@@ -65,7 +67,7 @@ export function unlock(): void {
 }
 
 export function lock(): void {
-  closePanels();
+  closePanels(); closeTaskView(); closeClipboard();
   const l = $('#lock'); l.classList.remove('up', 'ask');
   $<HTMLInputElement>('#lkP').value = '';
   setInert(true);
@@ -177,7 +179,7 @@ export function initSession(): void {
       unlock(); return;
     }
     if (switcherKey(e)) return;
-    if (e.key === 'Escape') { closePanels(); $('#ctx').hidden = true; return; }
+    if (e.key === 'Escape') { closePanels(); closeTaskView(); closeClipboard(); $('#ctx').hidden = true; return; }
     if (handleShortcut(e)) return;
     if ((e.target as Element).matches('input,textarea')) return;
     const a = getActive();

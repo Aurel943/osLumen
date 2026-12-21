@@ -1,0 +1,12 @@
+#clipp{position:fixed;bottom:58px;left:50%;transform:translateX(-50%);z-index:9150;width:min(380px,calc(100vw - 20px));max-height:min(460px,calc(100vh - 80px));display:flex;flex-direction:column;background:var(--glass);-webkit-backdrop-filter:blur(30px) saturate(1.5);backdrop-filter:blur(30px) saturate(1.5);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);color:var(--ink);animation:clIn .14s ease-out}
+@keyframes clIn{from{opacity:0;transform:translate(-50%,10px)}}
+#clipp header{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 8px}
+#clipp header button{font-size:12.5px;color:var(--ac);padding:4px 8px;border-radius:6px}
+#clipp header button:hover{background:var(--hov)}
+#clipp .cl-list{overflow:auto;padding:0 8px 8px;display:grid;gap:6px}
+#clipp .cl-it{display:flex;align-items:flex-start;gap:4px;background:var(--win);border:1px solid var(--line);border-radius:8px}
+#clipp .cl-txt{flex:1;text-align:left;padding:8px 10px;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:13px}
+#clipp .cl-txt:hover{background:var(--hov)}
+#clipp .cl-rm{width:26px;height:26px;margin:4px;border-radius:6px;color:var(--mut);font-size:16px;line-height:1}
+#clipp .cl-rm:hover{background:var(--hov);color:var(--ink)}
+#clipp .cl-empty{margin:6px 8px 10px;color:var(--mut);font-size:13px}

@@ -13,7 +13,8 @@ import { clearPin, hasPin, pinSupported, setPin } from '../../shell/pin';
 import { accountLock, lockSecured } from '../../shell/session';
 import { inTauri } from '../../core/env';
 import { DOWNLOAD_URL } from '../../system/download';
-import { errText, exeSupport, exeTool, type ExeSupport } from '../../system/controls';
+import { errText, exeSupport, exeTool, screenReader, type ExeSupport } from '../../system/controls';
+import { clearClipboard } from '../../shell/clipboard';
 import { getAutostart, isFullscreen, setAutostart, setFullscreen, setShellMode } from '../../system/window';
 import { lumenOutdated } from '../../system/controls';
 import { U, installAll, pending, refreshUpdates } from '../../system/updates';
@@ -52,9 +53,9 @@ function updatesCard(app: boolean): string {
 
 export function initSettings(w: Win, arg?: unknown): void {
   const app = inTauri();
-  let full = false, auto: boolean | null = null, pinEdit = false, busyBk = false, exe: ExeSupport | null = null;
+  let full = false, auto: boolean | null = null, pinEdit = false, busyBk = false, exe: ExeSupport | null = null, reader: boolean | null = null;
   const sync = async () => {
-    [full, auto, exe] = await Promise.all([isFullscreen().catch(() => false), getAutostart(), exeSupport()]);
+    [full, auto, exe, reader] = await Promise.all([isFullscreen().catch(() => false), getAutostart(), exeSupport(), screenReader()]);
     if (w.el.isConnected) w.refresh!();
   };
   const tg = (k: string, on: boolean, label: string, sub: string) =>
@@ -68,10 +69,16 @@ export function initSettings(w: Win, arg?: unknown): void {
   <div class="card"><span>Luminosité</span><input type="range" min="30" max="100" value="${S.bright}" data-r="bright" aria-label="Luminosité"></div>
   <div class="card"><span>Volume</span><input type="range" min="0" max="100" value="${S.vol}" data-r="vol" aria-label="Volume"></div>
   <div class="card"><span>Mode nuit<br><small style="color:var(--mut)">Teinte plus chaude, plus douce pour les yeux le soir</small></span><button class="tg ${S.night ? 'on' : ''}" data-tg="night" aria-label="Mode nuit" aria-pressed="${S.night}"></button></div>
+  <h3>Accessibilité</h3>
+  ${tg('contrast', S.contrast, 'Contraste élevé', 'Textes et bordures plus marqués, sans transparence ni animation ; contour épais autour de l’élément choisi au clavier')}
+  <div class="card"><span>Taille de l’affichage<br><small style="color:var(--mut)">${app ? 'Textes, icônes et fenêtres' : 'Dans un navigateur : Ctrl + + et Ctrl + − agrandissent ou réduisent la page'}</small></span>${app ? `<select data-zoom aria-label="Taille de l’affichage">${[100, 110, 125, 150, 175, 200].map(z => `<option value="${z}" ${S.zoom === z ? 'selected' : ''}>${z} %</option>`).join('')}</select>` : ''}</div>
+  ${reader === null ? '' : tg('reader', reader, 'Lecteur d’écran (Orca)', 'Lit à voix haute l’interface et les applis ; Orca + Q pour l’arrêter')}
+  <div class="card"><span>Au clavier<br><small style="color:var(--mut)">Tab et Maj + Tab passent d’un élément à l’autre, Entrée ou Espace l’activent. Alt + Q change de fenêtre, Ctrl + Alt + Tab ouvre la vue des tâches ; tous les raccourcis sont dans À propos.</small></span></div>
   ${hwSection()}
   <h3>Système</h3>
   <div class="card"><span>Effets visuels<br><small style="color:var(--mut)">Allégés : sans flou ni animation, plus fluide sur un petit PC ou une machine virtuelle</small></span><div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
   ${tg('restore', S.restore, 'Rouvrir les fenêtres de la dernière session', 'Au déverrouillage, les fenêtres reprennent leur place')}
+  ${tg('clip', S.clipHist, 'Historique du presse-papiers', 'Ctrl + Alt + V : les derniers textes copiés, prêts à être recollés (jamais les mots de passe)')}
   <div class="card"><span>Moteur de recherche<br><small style="color:var(--mut)">Pour le Navigateur et la recherche sur le web</small></span><select data-search aria-label="Moteur de recherche">${Object.entries(MOTEURS).map(([k, m]) => `<option value="${k}" ${S.search === k ? 'selected' : ''}>${m.n}</option>`).join('')}</select></div>
   ${tg('full', full, 'Plein écran', 'Aussi avec la touche F11')}
   ${app ? tg('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : tg('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session')) : `<div class="card"><span>Appli de bureau<br><small style="color:var(--mut)">Vos vrais fichiers, un vrai terminal, vos applis installées et les vraies mesures du système (Windows, macOS, Linux)</small></span><a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a></div>`}
@@ -124,6 +131,9 @@ export function initSettings(w: Win, arg?: unknown): void {
     else if (d.tg === 'shell') { S.shell = !S.shell; setShellMode(S.shell).catch(() => {}).finally(() => setTimeout(sync, 150)); }
     else if (d.tg === 'auto') { setAutostart(!auto).then(() => toast(auto ? 'Lumen OS ne démarrera plus avec la session' : 'Lumen OS démarrera avec la session'), err => toast('Réglage impossible', String(err))).finally(sync); return; }
     else if (d.tg === 'restore') S.restore = !S.restore;
+    else if (d.tg === 'contrast') S.contrast = !S.contrast;
+    else if (d.tg === 'clip') { S.clipHist = !S.clipHist; if (!S.clipHist) clearClipboard(); }
+    else if (d.tg === 'reader') { screenReader(!reader).then(v => { reader = v; if (w.el.isConnected) w.refresh!(); }); return; }
     else if (d.tg) S.night = !S.night;
     else if ('reset' in d) {
       // En mode Tauri, la réinitialisation ne touche jamais aux vrais fichiers.
@@ -155,6 +165,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
     if ('lockafter' in t.dataset) { S.lockAfter = +t.value; saveS(); return; }
+    if ('zoom' in t.dataset) { S.zoom = +t.value; saveS(); apply(); return; }
     if ('search' in t.dataset) { S.search = t.value; saveS(); return; }
     hwChange(w, t);
   });

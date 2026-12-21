@@ -1,5 +1,7 @@
 import { $ } from '../core/dom';
-import { W, close, getActive, isMin, minimize, openApp, restore, showLayouts, snapKey } from '../wm/wm';
+import { close, curDesk, deskWins, getActive, isMin, minimize, openApp, restore, showLayouts, snapKey, switchDesk } from '../wm/wm';
+import { toggleTaskView } from './taskview';
+import { toggleClipboard } from './clipboard';
 import { togglePanel } from './panels';
 import { lock } from './session';
 import { toggleFullscreen, onSummon } from '../system/window';
@@ -14,13 +16,17 @@ export const SHORTCUTS: [string, string, string, Action][] = [
   ['t', 'Ctrl + Alt + T', 'Terminal', () => openApp('term')],
   ['e', 'Ctrl + Alt + E', 'Fichiers', () => openApp('files')],
   ['m', 'Ctrl + Alt + M', 'Moniteur système', () => openApp('monitor')],
-  ['d', 'Ctrl + Alt + D', 'Afficher le bureau', () => Object.values(W).forEach(minimize)],
+  ['d', 'Ctrl + Alt + D', 'Afficher le bureau', () => deskWins().forEach(minimize)],
   ['w', 'Ctrl + Alt + W', 'Fermer la fenêtre active', () => { const a = getActive(); a && close(a); }],
   ['arrowleft', 'Ctrl + Alt + ←', 'Ancrer à gauche (moitié, ou quart depuis un quart)', () => snapKey('left')],
   ['arrowright', 'Ctrl + Alt + →', 'Ancrer à droite (moitié, ou quart depuis un quart)', () => snapKey('right')],
   ['arrowup', 'Ctrl + Alt + ↑', 'Agrandir, ou quart du haut depuis une moitié', () => snapKey('up')],
   ['arrowdown', 'Ctrl + Alt + ↓', 'Restaurer, quart du bas depuis une moitié, ou réduire', () => snapKey('down')],
   ['z', 'Ctrl + Alt + Z', 'Dispositions de la fenêtre active', () => { const a = getActive(); a && !isMin(a) && showLayouts(a); }],
+  ['tab', 'Ctrl + Alt + Tab', 'Vue des tâches et bureaux virtuels', () => toggleTaskView()],
+  ['pageup', 'Ctrl + Alt + Page préc.', 'Bureau virtuel précédent', () => switchDesk(curDesk() - 1)],
+  ['pagedown', 'Ctrl + Alt + Page suiv.', 'Bureau virtuel suivant', () => switchDesk(curDesk() + 1)],
+  ['v', 'Ctrl + Alt + V', 'Historique du presse-papiers', () => toggleClipboard()],
   ['l', 'Ctrl + Alt + L', 'Verrouiller', lock]
 ];
 

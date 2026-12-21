@@ -45,6 +45,14 @@ export const lockInfo = (): Promise<LockInfo | null> => (inTauri() ? orNull(call
 export const lockEngage = (): Promise<void> => (inTauri() ? call<void>('lock_engage').catch(() => undefined) : Promise.resolve());
 /** Lève le verrouillage ; avec le mot de passe du compte, rejette (message lisible) s'il est faux. */
 export const lockUnlock = (password?: string): Promise<void> => (inTauri() ? call<void>('lock_unlock', { password: password ?? null }) : Promise.resolve());
+/** Lecteur d'écran Orca (session Lumen OS) : null s'il n'est pas disponible, sinon son état après la demande. */
+export const screenReader = (on?: boolean): Promise<boolean | null> => (inTauri() ? call<boolean | null>('screen_reader', { on: on ?? null }).catch(() => null) : Promise.resolve(null));
+/** Taille de l'affichage de l'appli de bureau (1 = 100 %). */
+export async function setZoom(f: number): Promise<void> {
+  if (!inTauri()) return;
+  const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+  await getCurrentWebview().setZoom(f);
+}
 export const installSystem = (): Promise<void> => call('install_system');
 /** Ouvre un fichier (chemin relatif au dossier personnel) avec l'appli par défaut de l'ordinateur. */
 export const exeSupport = (): Promise<ExeSupport | null> => (inTauri() ? orNull(call<ExeSupport>('exe_support')) : Promise.resolve(null));

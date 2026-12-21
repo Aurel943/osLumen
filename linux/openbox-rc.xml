@@ -43,5 +43,14 @@
       <layer>below</layer>
       <skip_taskbar>yes</skip_taskbar>
     </application>
+    <!-- Fond d'écran des écrans supplémentaires : sous tout, jamais le clavier. -->
+    <application title="Lumen OS fond">
+      <decor>no</decor>
+      <focus>no</focus>
+      <fullscreen>yes</fullscreen>
+      <layer>below</layer>
+      <skip_taskbar>yes</skip_taskbar>
+      <skip_pager>yes</skip_pager>
+    </application>
   </applications>
 </openbox_config>

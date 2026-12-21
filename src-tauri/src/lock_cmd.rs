@@ -291,7 +291,7 @@ mod guard {
             let _ = w.set_focus();
         }
         // Les autres fenêtres de Lumen OS (outils du Navigateur…) sont cachées elles aussi.
-        for (label, w) in app.webview_windows() { if label != "main" { let _ = w.hide(); } }
+        for (label, w) in app.webview_windows() { if label != "main" && !label.starts_with("fond-") { let _ = w.hide(); } }
         std::thread::spawn(move || {
             // Tant que l'écran est verrouillé : les fenêtres qui apparaissent sont réduites, et la capture est
             // reprise si elle a échoué (une autre appli tenait déjà le clavier, un menu ouvert…).
@@ -310,7 +310,7 @@ mod guard {
             // Dans la session, Lumen OS est le bureau : sous les fenêtres des applis.
             let _ = w.set_always_on_bottom(true);
         }
-        for (label, w) in app.webview_windows() { if label != "main" { let _ = w.show(); } }
+        for (label, w) in app.webview_windows() { if label != "main" && !label.starts_with("fond-") { let _ = w.show(); } }
         let (ids, active) = std::mem::take(&mut *HIDDEN.lock().unwrap_or_else(|e| e.into_inner()));
         let alive: Vec<u32> = ext_list().iter().map(|w| w.id).collect();
         // Rendues dans leur ordre, celle qui avait le clavier en dernier pour qu'elle le retrouve.
