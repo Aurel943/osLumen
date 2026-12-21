@@ -19,6 +19,30 @@ export interface Special {
   pictures: Path;
 }
 
+/** Élément de la corbeille. */
+export interface TrashItem {
+  id: string;
+  name: string;
+  /** Dossier d'origine. */
+  origin: Path;
+  /** Date de suppression (ms). */
+  deletedAt: number;
+  dir: boolean;
+  /** Taille en octets (0 pour un dossier). */
+  size: number;
+}
+
+/** Corbeille consultable : liste, restauration, suppression définitive. */
+export interface TrashBin {
+  /** false si le système ne laisse pas lire sa corbeille (macOS). */
+  canList(): Promise<boolean>;
+  list(): Promise<TrashItem[]>;
+  /** Remet les éléments à leur place d'origine (un suffixe « (2) » si le nom est pris, en mode navigateur). */
+  restore(ids: string[]): Promise<void>;
+  purge(ids: string[]): Promise<void>;
+  empty(): Promise<void>;
+}
+
 export type FsErrorCode = 'not-found' | 'not-dir' | 'exists' | 'full' | 'denied' | 'invalid';
 const MSG: Record<FsErrorCode, string> = {
   'not-found': 'introuvable',
@@ -44,6 +68,8 @@ export interface FileSystem {
   readonly special: Special;
   /** Dossier corbeille visible dans Fichiers, s'il y en a un (navigateur). */
   readonly trash: Path | null;
+  /** Contenu de la corbeille, pour l'appli Corbeille. */
+  readonly bin: TrashBin;
   places(): Promise<Place[]>;
   stat(p: Path): Promise<Entry | null>;
   list(p: Path): Promise<Entry[]>;

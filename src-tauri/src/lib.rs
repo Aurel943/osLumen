@@ -77,6 +77,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             trash_cmd::move_to_trash,
+            trash_cmd::trash_can_list,
+            trash_cmd::trash_list,
+            trash_cmd::trash_restore,
+            trash_cmd::trash_purge,
+            trash_cmd::trash_empty,
             sysinfo_cmd::system_info,
             pty_cmd::pty_spawn,
             pty_cmd::pty_write,

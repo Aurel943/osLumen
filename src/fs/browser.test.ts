@@ -97,3 +97,35 @@ describe('système de fichiers du navigateur', () => {
     expect((await f.list([])).map(e => e.name)).toEqual(['Bureau', 'Documents', 'Images', 'Musique', 'Téléchargements']);
   });
 });
+
+describe('corbeille du navigateur', () => {
+  it('garde l’origine, restaure à sa place et recrée le dossier', async () => {
+    await f.remove(['Documents', 'Projets', 'Idées.txt']);
+    await f.remove(['Documents', 'Projets']);
+    const items = await f.bin.list();
+    expect(items.map(i => [i.name, i.origin])).toEqual([['Idées.txt', ['Documents', 'Projets']], ['Projets', ['Documents']]]);
+    expect(items[0].size).toBeGreaterThan(0);
+    expect(items[1].dir).toBe(true);
+    await f.bin.restore([items[0].id]);
+    expect((await f.list(['Documents', 'Projets'])).map(e => e.name)).toEqual(['Idées.txt']);
+    expect((await f.bin.list()).map(i => i.name)).toEqual(['Projets']);
+  });
+  it('renomme à la restauration si le nom est repris', async () => {
+    await f.remove(['Documents', 'Bienvenue.txt']);
+    await f.writeText(['Documents', 'Bienvenue.txt'], 'nouveau');
+    const [i] = await f.bin.list();
+    await f.bin.restore([i.id]);
+    expect((await f.list(['Documents'])).map(e => e.name)).toContain('Bienvenue (2).txt');
+  });
+  it('l’origine survit au rechargement ; purge et vidage suppriment', async () => {
+    await f.remove(['Bureau', 'Mémo.txt']);
+    await f.remove(['Documents', 'Bienvenue.txt']);
+    const g = createBrowserFS(), items = await g.bin.list();
+    expect(items.find(i => i.name === 'Mémo.txt')?.origin).toEqual(['Bureau']);
+    await g.bin.purge([items[0].id]);
+    expect(await g.bin.list()).toHaveLength(1);
+    await g.bin.empty();
+    expect(await g.bin.list()).toEqual([]);
+    expect(await g.bin.canList()).toBe(true);
+  });
+});
