@@ -4,6 +4,7 @@ import { closePanels } from './panelBase';
 import { renderMenu } from './startmenu';
 import { openQuick } from './quick';
 import { openCal } from './calendar';
+import { openWidgets } from './widgets';
 
 /** Ouvre ou ferme un panneau ; un seul est ouvert à la fois. */
 export function togglePanel(id: string): void {
@@ -14,6 +15,7 @@ export function togglePanel(id: string): void {
   if (id === 'menu') { $<HTMLInputElement>('#q').value = ''; $('#all').hidden = true; renderMenu(); setTimeout(() => $('#q').focus(), 30); }
   if (id === 'quick') openQuick();
   if (id === 'cal') openCal();
+  if (id === 'wdg') openWidgets();
 }
 
 export function initPanels(): void {

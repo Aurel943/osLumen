@@ -26,6 +26,7 @@ export const SHORTCUTS: [string, string, string, Action][] = [
   ['tab', 'Ctrl + Alt + Tab', 'Vue des tâches et bureaux virtuels', () => toggleTaskView()],
   ['pageup', 'Ctrl + Alt + Page préc.', 'Bureau virtuel précédent', () => switchDesk(curDesk() - 1)],
   ['pagedown', 'Ctrl + Alt + Page suiv.', 'Bureau virtuel suivant', () => switchDesk(curDesk() + 1)],
+  ['g', 'Ctrl + Alt + G', 'Widgets (météo, agenda, note rapide)', () => togglePanel('wdg')],
   ['v', 'Ctrl + Alt + V', 'Historique du presse-papiers', () => toggleClipboard()],
   ['l', 'Ctrl + Alt + L', 'Verrouiller', lock]
 ];

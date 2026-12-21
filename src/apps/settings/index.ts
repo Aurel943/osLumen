@@ -15,6 +15,7 @@ import { inTauri } from '../../core/env';
 import { DOWNLOAD_URL } from '../../system/download';
 import { errText, exeSupport, exeTool, screenReader, type ExeSupport } from '../../system/controls';
 import { clearClipboard } from '../../shell/clipboard';
+import { canInstall, installSite } from '../../system/offline';
 import { getAutostart, isFullscreen, setAutostart, setFullscreen, setShellMode } from '../../system/window';
 import { lumenOutdated } from '../../system/controls';
 import { U, installAll, pending, refreshUpdates } from '../../system/updates';
@@ -81,7 +82,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   ${tg('clip', S.clipHist, 'Historique du presse-papiers', 'Ctrl + Alt + V : les derniers textes copiés, prêts à être recollés (jamais les mots de passe)')}
   <div class="card"><span>Moteur de recherche<br><small style="color:var(--mut)">Pour le Navigateur et la recherche sur le web</small></span><select data-search aria-label="Moteur de recherche">${Object.entries(MOTEURS).map(([k, m]) => `<option value="${k}" ${S.search === k ? 'selected' : ''}>${m.n}</option>`).join('')}</select></div>
   ${tg('full', full, 'Plein écran', 'Aussi avec la touche F11')}
-  ${app ? tg('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : tg('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session')) : `<div class="card"><span>Appli de bureau<br><small style="color:var(--mut)">Vos vrais fichiers, un vrai terminal, vos applis installées et les vraies mesures du système (Windows, macOS, Linux)</small></span><a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a></div>`}
+  ${app ? tg('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : tg('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session')) : `<div class="card"><span>Appli de bureau<br><small style="color:var(--mut)">Vos vrais fichiers, un vrai terminal, vos applis installées et les vraies mesures du système (Windows, macOS, Linux)</small></span><a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a></div>` + (canInstall() ? `<div class="card"><span>Installer ce site comme une appli<br><small style="color:var(--mut)">Une icône sur cet appareil ; Lumen OS s’ouvre alors aussi sans connexion</small></span><button data-pwa>Installer</button></div>` : '')}
   ${exe && !exe.native ? `<div class="card"><span>Programmes .exe<br><small style="color:var(--mut)">${exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? '')}</small></span>${exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : ''}</div>` : ''}
   <h3>Mises à jour</h3>${updatesCard(app)}
   <h3>Compte</h3><div class="card"><span>Nom affiché</span><input type="text" value="${esc(S.user)}" data-name maxlength="30" aria-label="Nom affiché"></div>
@@ -124,6 +125,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     else if ('chk' in d) { refreshUpdates(); return; }
     else if ('upd' in d) { ask(w.el, U.info?.appUpdate ? 'Installer la nouvelle version ? Lumen OS redémarrera : enregistrez d’abord vos documents ouverts.' : 'Installer toutes les mises à jour maintenant ?', null, () => installAll()); return; }
     else if (d.exe) { exeTool(d.exe as 'uninstaller' | 'winecfg').catch(err => toast('Ouverture impossible', errText(err), 'error')); return; }
+    else if ('pwa' in d) { installSite().then(ok => { if (ok) toast('Lumen OS est installé', 'Il s’ouvre depuis l’icône de cet appareil, même hors ligne.'); w.refresh!(); }); return; }
     else if ('pinset' in d) { pinEdit = true; w.refresh!(); setTimeout(() => w.body.querySelector<HTMLInputElement>('[data-pinf] input')?.focus(), 20); return; }
     else if ('pincancel' in d) { pinEdit = false; w.refresh!(); return; }
     else if ('pinoff' in d) { return ask(w.el, 'Retirer le code de verrouillage ?', null, () => { clearPin(); w.refresh!(); toast('Code de verrouillage retiré'); }); }

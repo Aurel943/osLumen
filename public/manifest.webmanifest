@@ -1,0 +1,17 @@
+{
+  "name": "Lumen OS",
+  "short_name": "Lumen OS",
+  "description": "Un bureau complet dans le navigateur : fenêtres, fichiers, applis, utilisable même hors ligne.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#0b3d3a",
+  "theme_color": "#0b3d3a",
+  "icons": [
+    { "src": "icons/lumen-256.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "icons/lumen-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/lumen-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
