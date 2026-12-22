@@ -2,16 +2,32 @@
 
 Deux façons d'installer Lumen OS :
 
-- **L'image ISO (la plus simple)** : on démarre une machine virtuelle ou un PC sur `lumen-os_amd64.iso`, on essaie Lumen OS, puis on l'installe avec son installateur graphique en français. Pour processeur Intel ou AMD.
-- **Le script** : sur une Debian ou une Ubuntu déjà installée sans bureau, une commande installe Lumen OS. C'est la méthode pour les Mac à puce Apple (UTM, processeur ARM).
+- **L'image ISO (la plus simple)** : on démarre une machine virtuelle ou un PC sur l'image, on essaie Lumen OS, puis on l'installe avec son installateur graphique en français. `lumen-os_amd64.iso` pour un processeur Intel ou AMD, `lumen-os_arm64.iso` pour une machine virtuelle sur un Mac à puce Apple.
+- **Le script** : sur une Debian ou une Ubuntu déjà installée sans bureau, une commande installe Lumen OS.
 
 ## Méthode 1 : l'image ISO
+
+Une image ISO ne crée pas de machine virtuelle toute seule : c'est un disque d'installation, à mettre dans une machine créée avec un logiciel de virtualisation (ou à copier sur une clé USB pour un vrai PC).
+
+### Sur un Mac à puce Apple (M1, M2, M3…), avec UTM
+
+1. Téléchargez **`lumen-os_arm64.iso`** sur <https://github.com/Aurel943/osLumen/releases/latest>, et l'appli gratuite [UTM](https://mac.getutm.app/) (bouton « Download » ; la version de l'App Store est la même, payante).
+2. Dans UTM : « Créer une nouvelle machine virtuelle » → **Virtualiser** → **Linux**.
+3. À « Image ISO de démarrage », choisissez `lumen-os_arm64.iso`. Ne cochez rien d'autre.
+4. Mémoire : **4096 Mo** (8192 si le Mac en a 16 Go). Processeurs : **4**. Disque : **30 Go**. Passez l'étape du dossier partagé, donnez un nom (« Lumen OS »), puis « Enregistrer ».
+5. Lancez la machine avec ▶. Lumen OS s'ouvre en mode essai : double-cliquez sur **« Installer Lumen OS »** et choisissez « Effacer le disque » (celui de la machine virtuelle, pas celui du Mac).
+6. À la fin, éteignez la machine, retirez l'image (dans UTM, sur la page de la machine : menu du lecteur CD/DVD → « Effacer »), puis relancez-la : elle démarre sur votre Lumen OS.
+
+N'utilisez pas l'image `amd64` sur ces Mac : le processeur Intel y serait imité, et tout serait très lent. Les programmes .exe ne marchent pas sur ARM.
+
+### Sur un PC (ou un Mac Intel)
 
 1. Téléchargez **`lumen-os_amd64.iso`** sur <https://github.com/Aurel943/osLumen/releases/latest> (environ 1,6 Go).
 2. Créez une machine virtuelle (VirtualBox : type « Linux », version « Debian (64-bit) ») avec **2 processeurs, 4 Go de mémoire et 25 Go de disque**, et mettez l'ISO dans son lecteur optique. Hyper-V : dans les réglages de sécurité de la VM, choisissez le modèle « Microsoft UEFI Certificate Authority », ou désactivez le démarrage sécurisé.
 3. Démarrez la machine. Le menu « Essayer ou installer Lumen OS » se lance tout seul après 5 secondes, puis le logo Lumen OS s'affiche et le bureau s'ouvre en **mode essai** : rien n'est écrit sur le disque.
-4. Double-cliquez sur **« Installer Lumen OS »** sur le bureau. L'installateur demande, en français : la langue, le fuseau horaire, le clavier, le disque (« Effacer le disque » dans une machine virtuelle), puis votre nom et votre mot de passe. Cochez « Se connecter automatiquement » si vous ne voulez pas taper le mot de passe à chaque démarrage.
+4. Double-cliquez sur **« Installer Lumen OS »** sur le bureau. L'installateur demande, en français : la langue, le fuseau horaire, le clavier, le disque (« Effacer le disque » dans une machine virtuelle), puis votre nom et votre mot de passe. Laissez cochée la case « Démarrer la session sans demander de mot de passe » : Lumen OS demande quand même le mot de passe, sur son propre écran de verrouillage. Décochée, il serait demandé deux fois.
 5. Cliquez sur « Installer » (environ 10 minutes), puis sur « Redémarrer maintenant », et retirez l'ISO du lecteur. La machine démarre ensuite directement sur Lumen OS.
+6. Au premier démarrage, un assistant règle en une minute Internet, l'apparence, la sécurité et la sauvegarde (à revoir quand on veut : Paramètres → Système → « Revoir l'accueil »).
 
 **Sur un vrai PC** : copiez l'ISO sur une clé USB (avec balenaEtcher, ou Rufus en mode « image DD »), démarrez le PC sur la clé (touche F12, F11 ou Échap au démarrage selon la marque), essayez Lumen OS, puis installez-le. Attention : « Effacer le disque » supprime tout ce qu'il contient ; pour garder le système déjà présent, choisissez « Installer à côté ».
 
@@ -30,7 +46,7 @@ Il faut compter une vingtaine de minutes, surtout pour installer Debian.
 | Votre ordinateur | Logiciel de virtualisation (gratuit) | Image Debian à télécharger |
 | --- | --- | --- |
 | Windows ou Linux (processeur Intel/AMD) | [VirtualBox](https://www.virtualbox.org/wiki/Downloads) | `debian-13.x.x-amd64-netinst.iso` |
-| Mac avec puce Apple (M1, M2, M3…) | [UTM](https://mac.getutm.app/) | `debian-13.x.x-arm64-netinst.iso` |
+| Mac avec puce Apple (M1, M2, M3… ; plus simple avec l'image ISO, voir la méthode 1) | [UTM](https://mac.getutm.app/) | `debian-13.x.x-arm64-netinst.iso` |
 | Mac Intel | VirtualBox ou UTM | `debian-13.x.x-amd64-netinst.iso` |
 | Linux | GNOME Boxes ou virt-manager (QEMU/KVM) | `debian-13.x.x-amd64-netinst.iso` |
 | Windows Pro | Hyper-V (déjà inclus) ou VirtualBox | `debian-13.x.x-amd64-netinst.iso` |
@@ -105,10 +121,15 @@ Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verroui
 - **Matériel** (Paramètres → Écran et Appareils) : résolution des écrans et deuxième écran (Étendre, Dupliquer, un seul ; sans réponse en 15 secondes, l'ancien affichage revient), appareils Bluetooth (rechercher, associer, connecter, oublier), imprimantes. La luminosité suit les touches du clavier sur un portable. À la mise en veille, l'écran se verrouille.
 - **Boutique** (icône de sac dans la barre des tâches) : des milliers d'applis Linux de Flathub (LibreOffice, VLC, GIMP, Spotify, Discord, Steam…), installées en un clic pour votre compte, sans mot de passe. Elles apparaissent ensuite dans le menu Démarrer.
 - **Mises à jour** : Paramètres → Mises à jour. Lumen OS vérifie seul quelques minutes après l'ouverture de session, puis toutes les 6 heures. « Tout installer » met à jour le système, les applis de la Boutique et Lumen OS lui-même (la signature du paquet téléchargé est vérifiée avant l'installation), avec une seule demande de mot de passe.
+- **Revenir en arrière** (Lumen OS installé depuis l'image ISO, disque Btrfs) : le système est copié tout seul avant chaque mise à jour, et les 5 dernières copies sont gardées. Si une mise à jour se passe mal : Paramètres → Mises à jour → « Revenir en arrière ». Si l'ordinateur ne s'ouvre plus : appuyez sur Échap au démarrage, puis choisissez « Revenir en arrière (avant une mise à jour) » et une copie ; Lumen OS propose ensuite de la garder. Vos fichiers personnels ne reculent jamais. Un Lumen OS installé avant cette nouveauté n'a pas ce découpage du disque : il faut le réinstaller pour en profiter.
 - **Bureaux virtuels** : bouton à droite de la loupe ou **Ctrl + Alt + Tab** ; « Nouveau bureau », glisser une fenêtre sur un bureau pour l'y déplacer, **Ctrl + Alt + Page préc. / Page suiv.** pour passer d'un bureau à l'autre.
 - **Presse-papiers** : **Ctrl + Alt + V** montre les derniers textes copiés ; un clic les recolle.
 - **Plusieurs écrans** : Lumen OS reste sur l'écran principal ; les autres affichent le fond d'écran et accueillent les fenêtres des applis.
 - **Administration** : Paramètres → Administration : comptes, ouverture automatique de la session, nom de l'ordinateur, pare-feu et ports, services, place utilisée et nettoyage, erreurs du système. Le mot de passe est demandé à chaque action. En supprimant un compte, vous pouvez garder ses fichiers : ils sont rangés dans `/home/comptes-supprimes`, que seul un administrateur peut lire (`sudo ls /home/comptes-supprimes`).
+- **Partages réseau** : appli « Partages réseau » (ou Fichiers → Réseau). Elle cherche les NAS et les autres ordinateurs, ou ouvre une adresse comme `nas.local/photos`. Le partage apparaît ensuite dans Fichiers. Son mot de passe est gardé, si vous le voulez, dans le coffre chiffré. Attention : un fichier supprimé sur un partage ne va pas dans la corbeille.
+- **VPN** : Paramètres → Réseau → « Ajouter un VPN », avec le fichier WireGuard (`.conf`) ou OpenVPN (`.ovpn`) donné par votre fournisseur ou votre travail.
+- **Numérisation** : appli « Numérisation », avec un scanner ou une imprimante multifonction, par câble ou sur le Wi-Fi : une ou plusieurs pages, enregistrées en PDF ou en images. La plupart des appareils récents marchent sans pilote ; certains modèles anciens ne sont pas reconnus.
+- **Mots de passe** : le Navigateur propose de les enregistrer et les remplit d'un clic. Ils sont dans un coffre chiffré qui s'ouvre avec le mot de passe de votre compte et se ferme au verrouillage. L'appli « Mots de passe » les montre, en invente de solides, signale ceux qui sont faibles ou réutilisés, et sait importer ceux d'un autre navigateur (fichier CSV).
 - **Accessibilité** : Paramètres → Accessibilité : contraste élevé, taille de l'affichage, lecteur d'écran Orca (à installer d'abord : `sudo apt install orca`).
 - **Arrêt** : le bouton d'alimentation du menu Démarrer éteint, redémarre ou met en veille la VM. « Fermer la session » quitte Lumen OS : avec l'ouverture automatique, la session se rouvre aussitôt ; avec `LUMEN_AUTOLOGIN=0`, on revient à l'écran de connexion.
 - **Verrouillage** : le mot de passe de votre compte déverrouille l'écran (vérifié par le système, comme à l'écran de connexion ; après 5 essais manqués, il faut patienter 30 secondes). **Ctrl + Alt + L** verrouille ; l'écran se verrouille aussi au démarrage, avant la mise en veille et seul après 10 minutes sans activité (Paramètres → Compte et sécurité ; jamais pendant une vidéo). Pendant le verrouillage, les fenêtres des autres applis sont masquées et ne reçoivent ni le clavier ni la souris ; elles reviennent au déverrouillage. En mode essai (ISO), aucun mot de passe n'est demandé.
@@ -117,6 +138,7 @@ Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verroui
   - **Quarantaine** : le fichier y est rendu illisible. « Restaurer » le rend à sa place s'il s'agit d'une erreur, et il n'est plus signalé.
   - **Limites** : le moteur est ClamAV, un logiciel libre qui reconnaît surtout les menaces déjà connues ; il ne surveille pas le comportement des programmes en marche. Une analyse utilise environ 1 Go de mémoire pendant qu'elle dure : avec 2 Go, elle peut échouer. Les fichiers de plus de 500 Mo ne sont pas analysés.
   - **Correctifs de sécurité automatiques** : ceux du système (Debian ou Ubuntu) s'installent une fois par jour, sans rien demander. L'appli Sécurité permet de les couper. Lumen OS lui-même ne se met à jour que si vous le demandez.
+  - **Sites dangereux** : le Navigateur bloque les sites d'hameçonnage et les sites piégés connus. Les listes se téléchargent une fois par jour et sont consultées sur l'ordinateur : aucune adresse visitée n'est envoyée. Un site tout nouveau peut ne pas encore y être.
   - **Pages web isolées** : l'interface et les pages du Navigateur tournent dans un bac à sable. Si un problème d'affichage en vient, `LUMEN_ISOLEMENT=0` dans `/etc/environment` le coupe.
 - **Pare-feu** : actif d'office (connexions entrantes refusées). `sudo ufw allow <port>` ouvre un port, par exemple pour un serveur.
 - **Sauvegarde** : Paramètres → Sauvegarde. « Sauvegarder » range Bureau, Documents, Images, Musique et vos réglages dans une archive du dossier Sauvegardes, sur l'ordinateur ou sur un disque externe (conseillé : vos fichiers survivent alors à une panne). La sauvegarde automatique, chaque jour ou chaque semaine, est à activer au même endroit ; elle garde les 3 dernières et efface les plus anciennes. « Restauration » remet les fichiers, les réglages ou les deux, sans jamais remplacer un fichier actuel : l'ancienne version est posée à côté, avec « (sauvegarde) ».
@@ -160,6 +182,6 @@ Les programmes .exe demandent un processeur Intel ou AMD : ils ne marchent pas d
 ## Limites
 
 - Comme SteamOS ou ChromeOS, Lumen OS s'appuie sur le noyau Linux et sur Debian, cachés sous son bureau : pilotes, sécurité et applis Linux viennent de là. Les programmes .exe passent par une couche de compatibilité : la plupart marchent, pas tous.
-- L'ISO est démarrée automatiquement à chaque version dans une machine virtuelle UEFI avec le démarrage sécurisé actif, jusqu'au bureau ; elle n'a pas encore été essayée sur de vrais PC ni dans chaque logiciel de virtualisation.
-- L'ISO est pour les processeurs Intel et AMD (64 bits). Sur ARM (Mac à puce Apple, Raspberry Pi…), installez une Debian arm64 puis Lumen OS avec le script (méthode 2) ; les programmes .exe n'y marchent pas.
+- À chaque version, chaque image est installée automatiquement dans une machine virtuelle (démarrage sécurisé actif sur PC), puis le système installé est essayé : mot de passe, antivirus, administration, mise à jour, retour en arrière. Une image qui échoue n'est pas publiée. Elles n'ont pas encore été essayées sur de vrais PC ni dans chaque logiciel de virtualisation.
+- L'image `arm64` est faite pour les machines virtuelles (UTM, Parallels, VMware sur Mac à puce Apple). Elle ne démarre pas sur un Raspberry Pi ni directement sur un Mac : pour ces cartes, installez une Debian arm64 puis Lumen OS avec le script (méthode 2). Les programmes .exe ne marchent pas sur ARM.
 - Le script a été testé sur Debian dans un conteneur, et la session complète (Openbox, son, réseau simulé) sous un écran virtuel. Il n'a pas encore été essayé dans chacun des logiciels de virtualisation listés ci-dessus : signalez tout problème dans les [issues du dépôt](https://github.com/Aurel943/osLumen/issues).
