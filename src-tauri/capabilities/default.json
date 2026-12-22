@@ -12,6 +12,7 @@
     "core:window:allow-set-decorations",
     "core:window:allow-set-focus",
     "core:webview:allow-set-webview-zoom",
+    "core:webview:allow-print",
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",

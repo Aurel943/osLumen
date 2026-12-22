@@ -4,7 +4,6 @@
 
 use serde::Serialize;
 use std::process::{Command, Output, Stdio};
-use tauri::Manager;
 
 /// Lance un programme du système, sorties en anglais (les analyses en dépendent), sans fenêtre console sous Windows.
 /// Arrêté au bout de `secs` secondes : certains outils attendent indéfiniment un service absent (bluetoothctl sans bluetoothd).
@@ -538,8 +537,7 @@ pub async fn power(app: tauri::AppHandle, action: String) -> Result<(), String> 
 /// Ouvre un fichier du dossier personnel avec l'appli par défaut de l'ordinateur (PDF, vidéo, tableur…).
 #[tauri::command]
 pub fn open_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    let target = crate::trash_cmd::resolve_in_home(&home, &path)?;
+    let target = crate::files_cmd::resolve(&app, &path)?;
     let t = target.to_string_lossy().into_owned();
     let (prog, args): (&str, Vec<&str>) = match std::env::consts::OS {
         "windows" => ("explorer", vec![t.as_str()]),

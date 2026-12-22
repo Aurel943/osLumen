@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fenetre, ouvrir } from './aide';
+import { fenetre, ouvrir, pret } from './aide';
 
 test('hors ligne : après une première visite, le site se recharge et les applis s’ouvrent sans réseau', async ({ page, context }) => {
   const erreurs: string[] = [];
@@ -13,6 +13,7 @@ test('hors ligne : après une première visite, le site se recharge et les appli
 
   await context.setOffline(true);
   await page.reload();
+  await pret(page);
   await expect(page.locator('#lock')).toBeVisible();
   await page.locator('#lock').click();
   await expect(page.locator('#lock')).toHaveClass(/up/);

@@ -1,14 +1,19 @@
 mod a11y_cmd;
 mod apps_cmd;
 mod config_cmd;
+mod audio_cmd;
+mod backup_cmd;
 mod ctl_cmd;
+mod drives_cmd;
 mod ecrans;
 mod exe_cmd;
+mod files_cmd;
 mod hw_cmd;
 mod lock_cmd;
 mod maj_cmd;
 mod notif_srv;
 mod pty_cmd;
+mod region_cmd;
 mod store_cmd;
 mod sysinfo_cmd;
 mod trash_cmd;
@@ -86,6 +91,23 @@ pub fn run() {
             trash_cmd::trash_restore,
             trash_cmd::trash_purge,
             trash_cmd::trash_empty,
+            drives_cmd::drives,
+            drives_cmd::drive_mount,
+            drives_cmd::drive_eject,
+            files_cmd::dir_details,
+            files_cmd::fs_transfer,
+            backup_cmd::backup_create,
+            backup_cmd::backup_settings,
+            backup_cmd::backup_restore,
+            audio_cmd::audio_devices,
+            audio_cmd::audio_busy,
+            audio_cmd::audio_select,
+            audio_cmd::mic_set,
+            region_cmd::region_get,
+            region_cmd::keyboard_set,
+            region_cmd::system_region_set,
+            hw_cmd::screen_off,
+            hw_cmd::night_set,
             sysinfo_cmd::system_info,
             sysinfo_cmd::kill_process,
             pty_cmd::pty_spawn,

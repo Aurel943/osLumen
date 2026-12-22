@@ -84,7 +84,7 @@ export function initSimTerm(w: Win): void {
       const logo = ['    .--.    ', ' .-(    )-. ', '(__________)', '  ʟᴜᴍᴇɴ  ᴏꜱ ', '            '];
       const rows = [
         `${user()}@lumen`,
-        `Système    ${i.os} (via ${i.source === 'système' ? 'l’appli de bureau' : 'le navigateur'})`,
+        `Système    ${i.os} (via ${i.source === 'système' ? 'Lumen OS' : 'le navigateur'})`,
         `Processeur ${i.cores} cœur${i.cores > 1 ? 's' : ''}`,
         `Mémoire    ${mem}`,
         `Batterie   ${i.battery ? `${i.battery.level} %${i.battery.charging ? ' (en charge)' : ''}` : 'inconnue'}`,

@@ -12,7 +12,7 @@ type Action = () => void;
 
 /** Raccourcis clavier de Lumen OS (affichés dans À propos). Ctrl + Alt + touche, plus F11. */
 export const SHORTCUTS: [string, string, string, Action][] = [
-  [' ', 'Ctrl + Alt + Espace', 'Menu Démarrer (partout, dans l’appli de bureau)', () => togglePanel('menu')],
+  [' ', 'Ctrl + Alt + Espace', 'Menu Démarrer (partout, dans Lumen OS installé)', () => togglePanel('menu')],
   ['t', 'Ctrl + Alt + T', 'Terminal', () => openApp('term')],
   ['e', 'Ctrl + Alt + E', 'Fichiers', () => openApp('files')],
   ['m', 'Ctrl + Alt + M', 'Moniteur système', () => openApp('monitor')],

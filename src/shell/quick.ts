@@ -47,7 +47,7 @@ export async function refreshReal(): Promise<void> {
 /** Pourquoi une tuile est grisée (texte de l'infobulle), ou '' si elle est utilisable. */
 function disabled(k: TileKey): string {
   if (k === 'bt' || k === 'air') {
-    if (!app) return 'Disponible dans l’appli de bureau';
+    if (!app) return 'Disponible dans Lumen OS installé';
     if (k === 'bt' && radios?.bluetooth == null) return 'Aucun Bluetooth pilotable sur cet ordinateur';
     if (k === 'air' && !radios?.canToggleWifi && radios?.bluetooth == null) return 'Non disponible sur cet ordinateur';
   }
@@ -73,7 +73,7 @@ function renderNet(): void {
   if (!app) {
     const i = lastInfo();
     box.innerHTML = head('') + `<div class="nst"><b class="${online() ? 'ok' : 'ko'}">${online() ? 'Connecté à Internet' : 'Hors ligne'}</b><small>${i?.link ? 'Type de connexion : ' + esc(i.link) : 'Type de connexion non communiqué'}</small></div>
-<p class="nmsg">Sur le site, le Wi-Fi est celui de votre appareil : un navigateur ne peut ni lister les réseaux ni les changer. Dans <a href="${DOWNLOAD_URL}" target="_blank" rel="noopener">l’appli de bureau</a>, cette liste montre les vrais réseaux et permet de s’y connecter.</p>`;
+<p class="nmsg">Sur le site, le Wi-Fi est celui de votre appareil : un navigateur ne peut ni lister les réseaux ni les changer. Dans <a href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Lumen OS installé</a>, cette liste montre les vrais réseaux et permet de s’y connecter.</p>`;
     return;
   }
   const on = !!radios?.wifi;
@@ -215,6 +215,7 @@ export function initQuick(): void {
     apply(); renderQuick();
     if (!Q.mute) play('tick');
   };
+  $('#qo').onclick = () => openApp('settings', 'son');
   $('#qs').onclick = () => openApp('settings');
   // Dans l'appli, l'état réel peut changer ailleurs (touches du clavier, autre appli) : on le relit régulièrement.
   if (app) { refreshReal(); setInterval(() => { if (!document.hidden) refreshReal(); }, 8000); }

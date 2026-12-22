@@ -8,3 +8,19 @@
 .ck input{width:76px;font-size:16px;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--win2)}
 .laps{list-style:none;padding:0;margin:8px auto 0;max-width:220px;font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px}
 .tml{width:100%;color:var(--mut);font-size:13px}
+.ck .mut{color:var(--mut);font-size:12.5px;margin:8px 0 0}
+.als{list-style:none;margin:0;padding:0;display:grid;gap:6px;text-align:left}
+.als li{display:flex;align-items:center;gap:12px;background:var(--win2);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.als li.off b,.als li.off span{opacity:.5}
+.als b{font-size:20px;font-variant-numeric:tabular-nums}
+.als span{flex:1;overflow-wrap:anywhere}
+.als small{display:block;color:var(--mut)}
+.als [data-ax]{padding:3px 7px;border-radius:5px;color:var(--mut)}
+.als [data-ax]:hover{background:var(--hov)}
+.ck .alf input[type=time]{width:112px}
+.ck .alf input[name=l]{width:150px;font-size:14px;padding:8px}
+.dys label{position:relative;cursor:pointer}
+.dys input{position:absolute;opacity:0;inset:0;width:100%!important;height:100%;margin:0;cursor:pointer}
+.dys span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--hov);font-size:13px}
+.dys input:checked+span{background:var(--ac);color:#fff}
+.dys input:focus-visible+span{outline:2px solid var(--ac);outline-offset:2px}

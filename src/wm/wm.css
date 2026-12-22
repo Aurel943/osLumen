@@ -28,6 +28,7 @@
 .fbar>button,.fbar label{padding:6px 10px;border-radius:6px;font-size:13px;display:flex;align-items:center;gap:6px}
 .fbar>button:hover:not(:disabled){background:var(--hov)}
 .fbar>button:disabled{opacity:.4;cursor:default}
+.fbar button.on{background:color-mix(in srgb,var(--ac) 20%,transparent)}
 .fstat{padding:4px 12px;font-size:13px;color:var(--mut);border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .snapfly{position:fixed;z-index:9300;display:grid;grid-template-columns:repeat(2,96px);gap:10px;padding:12px;background:var(--glass);backdrop-filter:blur(30px);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh);animation:pop .12s}
 .sf-scr{position:relative;height:58px;border-radius:6px;background:var(--hov);border:1px solid var(--line)}

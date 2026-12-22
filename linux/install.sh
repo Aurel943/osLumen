@@ -52,8 +52,8 @@ PKGS+=("$(first firefox-esr epiphany-browser)")
 for p in spice-vdagent open-vm-tools-desktop; do have "$p" && PKGS+=("$p"); done
 # Boutique d'applis (Flatpak) et fenêtre de mot de passe des mises à jour.
 for p in flatpak lxpolkit; do have "$p" && PKGS+=("$p"); done
-# Matériel : luminosité, Bluetooth, imprimantes ; codecs pour le Lecteur (MP3, H.264…).
-for p in ufw brightnessctl bluez cups system-config-printer \
+# Matériel : luminosité, Bluetooth, imprimantes, clés USB ; codecs pour le Lecteur (MP3, H.264…).
+for p in ufw brightnessctl bluez cups system-config-printer udisks2 exfatprogs ntfs-3g \
          gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav; do have "$p" && PKGS+=("$p"); done
 
 say "Installation du bureau de base (Xorg, son, réseau, navigateur)"

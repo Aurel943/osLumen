@@ -25,18 +25,21 @@ pub(crate) fn fetch(url: &str, json: Option<&str>, secs: u64) -> Result<String, 
 }
 
 #[derive(Serialize, Debug, PartialEq)]
-pub struct Asset { pub url: String, pub sha256: Option<String> }
+pub struct Asset { pub url: String, pub sha256: Option<String>, /** Adresse de la signature (« ….deb.sig »). */ pub sig: Option<String> }
 
-/// Dernière version publiée : numéro, page, et paquet .deb pour ce processeur (avec son empreinte SHA-256).
+/// Dernière version publiée : numéro, page, et paquet .deb pour ce processeur (avec son empreinte SHA-256 et sa signature).
 pub fn parse_release(json: &str, arch: &str) -> Option<(u32, String, Option<Asset>)> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     let n = v["tag_name"].as_str()?.strip_prefix("build-")?.parse().ok()?;
     let page = v["html_url"].as_str().unwrap_or_default().to_string();
     let want = format!("lumen-os_{arch}.deb");
+    let sig = v["assets"].as_array()?.iter().find(|a| a["name"].as_str() == Some(format!("{want}.sig").as_str()))
+        .and_then(|a| a["browser_download_url"].as_str()).map(str::to_string);
     let deb = v["assets"].as_array()?.iter().find(|a| a["name"].as_str() == Some(want.as_str())).and_then(|a| {
         Some(Asset {
             url: a["browser_download_url"].as_str()?.to_string(),
             sha256: a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_string),
+            sig,
         })
     });
     Some((n, page, deb))
@@ -116,13 +119,38 @@ fn sha256(p: &Path) -> Result<String, String> {
     out.split_whitespace().next().map(str::to_string).ok_or_else(|| "empreinte illisible".into())
 }
 
-/// Télécharge la nouvelle version de Lumen OS et vérifie qu'elle n'a pas été modifiée en route.
-fn download_lumen(dir: &Path) -> Result<PathBuf, String> {
+/// Texte minisign rangé en base64 par l'outil de signature de Tauri.
+fn minisign_text(b64: &str) -> Option<String> {
+    use base64::Engine;
+    String::from_utf8(base64::engine::general_purpose::STANDARD.decode(b64.trim()).ok()?).ok()
+}
+
+/// Vérifie que le fichier a été signé avec la clé de Lumen OS, pour cette version précise : un paquet plus ancien,
+/// même signé, est refusé.
+pub fn check_signature(data: &[u8], sig: &str, pubkey: &str, build: u32) -> Result<(), String> {
+    let ko = || "la signature du paquet n’est pas celle de Lumen OS : installation annulée".to_string();
+    let key = minisign_text(pubkey).and_then(|t| minisign_verify::PublicKey::decode(&t).ok()).ok_or("clé de vérification illisible")?;
+    let sig = minisign_text(sig).and_then(|t| minisign_verify::Signature::decode(&t).ok()).ok_or_else(ko)?;
+    key.verify(data, &sig, false).map_err(|_| ko())?;
+    // Le commentaire est couvert par la signature.
+    let want = format!("version:1.1.{build}");
+    if sig.trusted_comment().split_whitespace().any(|w| w == want) { Ok(()) } else { Err(ko()) }
+}
+
+/// Clé publique de tauri.conf.json, la même que pour Windows, macOS et l'AppImage.
+fn pubkey(app: &tauri::AppHandle) -> Option<String> {
+    app.config().plugins.0.get("updater")?["pubkey"].as_str().map(str::to_string)
+}
+
+/// Télécharge la nouvelle version de Lumen OS et vérifie qu'elle vient bien de Lumen OS et n'a pas été modifiée.
+fn download_lumen(dir: &Path, pubkey: &str) -> Result<PathBuf, String> {
     let j = fetch(&format!("https://api.github.com/repos/{REPO}/releases/latest"), None, 20)?;
     let (n, _, asset) = parse_release(&j, deb_arch()).ok_or("réponse inattendue du serveur des versions")?;
     if build_number().is_some_and(|b| b >= n) { return Err("Lumen OS est déjà à jour".into()); }
     let a = asset.ok_or("aucun paquet pour ce processeur dans la dernière version")?;
     let want = a.sha256.ok_or("empreinte du paquet absente : téléchargement refusé")?;
+    let sig = a.sig.ok_or("signature du paquet absente : téléchargement refusé")?;
+    let sig = ok_for("curl", &["-fsSL", "--retry", "3", "--max-time", "60", &sig], 200).map_err(|_| "téléchargement de la signature impossible".to_string())?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let p = dir.join(format!("lumen-os_{}_build{n}.deb", deb_arch()));
     ok_for("curl", &["-fsSL", "--retry", "3", "--max-time", "900", "-o", &p.to_string_lossy(), &a.url], 920)
@@ -130,6 +158,10 @@ fn download_lumen(dir: &Path) -> Result<PathBuf, String> {
     if !sha256(&p)?.eq_ignore_ascii_case(&want) {
         let _ = std::fs::remove_file(&p);
         return Err("le fichier téléchargé est abîmé ou modifié : installation annulée".into());
+    }
+    if let Err(e) = std::fs::read(&p).map_err(|e| e.to_string()).and_then(|d| check_signature(&d, &sig, pubkey, n)) {
+        let _ = std::fs::remove_file(&p);
+        return Err(e);
     }
     Ok(p)
 }
@@ -140,9 +172,10 @@ pub async fn updates_install(app: tauri::AppHandle, lumen: bool) -> Result<(), S
     use tauri::Manager;
     if lumen && app_updatable() && !Path::new(HELPER).exists() { return app_update(&app).await; }
     if !cfg!(target_os = "linux") || !Path::new(HELPER).exists() { return Err("les mises à jour se font dans les réglages de l’ordinateur".into()); }
+    let key = pubkey(&app).ok_or("clé de vérification absente")?;
     let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        let deb = if lumen { Some(download_lumen(&cache.join("maj"))?) } else { None };
+        let deb = if lumen { Some(download_lumen(&cache.join("maj"), &key)?) } else { None };
         let mut args = vec![HELPER.to_string(), "installer".into()];
         if let Some(d) = &deb { args.push(d.to_string_lossy().into_owned()); }
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -170,10 +203,25 @@ mod tests {
     fn lit_la_derniere_version() {
         let j = r#"{"tag_name":"build-15","html_url":"https://x/build-15","assets":[
             {"name":"lumen-os_arm64.deb","browser_download_url":"https://x/a.deb","digest":"sha256:aa"},
+            {"name":"lumen-os_amd64.deb.sig","browser_download_url":"https://x/b.deb.sig"},
             {"name":"lumen-os_amd64.deb","browser_download_url":"https://x/b.deb","digest":"sha256:bb"}]}"#;
-        assert_eq!(parse_release(j, "amd64"), Some((15, "https://x/build-15".into(), Some(Asset { url: "https://x/b.deb".into(), sha256: Some("bb".into()) }))));
+        assert_eq!(parse_release(j, "amd64"), Some((15, "https://x/build-15".into(), Some(Asset { url: "https://x/b.deb".into(), sha256: Some("bb".into()), sig: Some("https://x/b.deb.sig".into()) }))));
         assert_eq!(parse_release(r#"{"tag_name":"v2","assets":[]}"#, "amd64"), None);
         assert_eq!(parse_release(r#"{"tag_name":"build-3","assets":[]}"#, "amd64").unwrap().2, None);
+    }
+
+    #[test]
+    fn signature_du_paquet() {
+        // Clé d'essai, sans rapport avec celle des versions publiées.
+        const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERBRDcxM0I1RDA1RDIzM0UKUldRK0kxM1F0UlBYMnVDcGlRY3F3SGVXMHl6QTgvdEN6OGtOSkUybDJXcmdGUW5HYW9GbTRkdmsK";
+        const SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRK0kxM1F0UlBYMm9DWEdhWkNTR2Q1b1VSNVRXLzUvdjQ1SjBRWFRlbjhEK0Vkc1hDdEs2cnpESmNuZTl3M1JRcm5GcVV3ZXU1RFVXcGhVWlFHT0FqM3pNVzBkV2hGVmdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTM1NTk4CWZpbGU6ZXNzYWkuZGViCXZlcnNpb246MS4xLjYwCmdCRmwya2hQdEs4QUttQXBLUGdpcjcwOW9aR2NRenN3TnhTbUZSY3RwNDFQWUorT3c2MlJYMlQ1cUdCcVozallIazRHd1RURnZHOTcrMUxEbkV2RUFBPT0K";
+        let deb = b"paquet de test\n";
+        assert_eq!(check_signature(deb, SIG, KEY, 60), Ok(()));
+        assert!(check_signature(b"paquet modifie\n", SIG, KEY, 60).is_err());
+        assert!(check_signature(deb, SIG, KEY, 61).is_err());
+        assert!(check_signature(deb, "", KEY, 60).is_err());
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert!(check_signature(deb, SIG, conf["plugins"]["updater"]["pubkey"].as_str().unwrap(), 60).is_err_and(|e| e.contains("signature")));
     }
 
     #[test]

@@ -16,6 +16,8 @@ import { errText, idleMs, isLive, isSession, lockEngage, lockInfo, lockUnlock, p
 
 let greeted = false, fails = 0, waitUntil = 0, checking = false;
 let acct: LockInfo | null = null, infoReady = false, infoP: Promise<void> = Promise.resolve();
+/** Écran verrouillé. */
+export const isLocked = (): boolean => locked();
 const locked = () => !$('#lock').classList.contains('up');
 
 /** Session Lumen OS installée : le mot de passe du compte déverrouille l'écran (vérifié par le système). */
@@ -25,7 +27,7 @@ export const lockSecured = (): boolean => !!accountLock() || hasPin();
 
 /** Pendant le verrouillage, rien derrière l'écran ne reçoit le clavier (Tab) ni la souris. */
 function setInert(on: boolean): void {
-  for (const el of document.body.children) if (!['lock', 'boot', 'sleep', 'off'].includes(el.id)) (el as HTMLElement).inert = on;
+  for (const el of document.body.children) if (!['lock', 'boot', 'sleep', 'off', 'ring'].includes(el.id)) (el as HTMLElement).inert = on;
 }
 
 /** Lève le verrouillage côté système, puis ouvre le bureau ; false si le mot de passe est refusé. */

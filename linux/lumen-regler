@@ -1,0 +1,44 @@
+#!/bin/sh
+# Réglages de tout l'ordinateur, lancé avec pkexec par Paramètres > Clavier, langue et heure.
+#   lumen-regler langue fr_FR.UTF-8     langue des applis (prise en compte à la prochaine ouverture de session)
+#   lumen-regler fuseau Europe/Paris    fuseau horaire
+#   lumen-regler clavier fr oss         clavier de l'écran de connexion et de la console
+set -eu
+export LC_ALL=C
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+RACINE="${LUMEN_RACINE:-}"
+[ "$(id -u)" != 0 ] || RACINE=""
+
+propre() { case "$1" in -*|*[!A-Za-z0-9_@.-]*) echo "valeur refusée" >&2; exit 2 ;; esac; }
+
+case "${1:-}" in
+  langue)
+    l="${2:-}"; propre "$l"
+    grep -q "^$l UTF-8" "$RACINE/usr/share/i18n/SUPPORTED" || { echo "langue inconnue du système" >&2; exit 2; }
+    if [ -f "$RACINE/etc/locale.gen" ] && ! grep -q "^$l UTF-8" "$RACINE/etc/locale.gen"; then
+      sed -i "s/^# *\($l UTF-8\)/\1/" "$RACINE/etc/locale.gen"
+      grep -q "^$l UTF-8" "$RACINE/etc/locale.gen" || echo "$l UTF-8" >> "$RACINE/etc/locale.gen"
+    fi
+    [ -n "$RACINE" ] || locale-gen >/dev/null
+    [ -n "$RACINE" ] || update-locale "LANG=$l" LANGUAGE LC_ALL
+    ;;
+  fuseau)
+    z="${2:-}"
+    case "$z" in ''|/*|-*|*..*|*[!A-Za-z0-9_+/-]*) echo "fuseau refusé" >&2; exit 2 ;; esac
+    [ -f "$RACINE/usr/share/zoneinfo/$z" ] || { echo "fuseau inconnu du système" >&2; exit 2; }
+    [ -n "$RACINE" ] || timedatectl set-timezone "$z"
+    ;;
+  clavier)
+    k="${2:-}"; v="${3:-}"; propre "$k"; propre "$v"
+    [ -n "$k" ] || { echo "clavier manquant" >&2; exit 2; }
+    f="$RACINE/etc/default/keyboard"
+    [ -f "$f" ] || printf 'XKBMODEL="pc105"\nXKBOPTIONS=""\nBACKSPACE="guess"\n' > "$f"
+    sed -i '/^XKBLAYOUT=/d;/^XKBVARIANT=/d' "$f"
+    printf 'XKBLAYOUT="%s"\nXKBVARIANT="%s"\n' "$k" "$v" >> "$f"
+    [ -n "$RACINE" ] || { command -v setupcon >/dev/null 2>&1 && setupcon --save-only >/dev/null 2>&1; } || true
+    ;;
+  *)
+    echo "usage : lumen-regler langue|fuseau|clavier valeur [variante]" >&2
+    exit 64
+    ;;
+esac

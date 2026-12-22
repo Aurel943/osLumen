@@ -5,6 +5,8 @@ import type { Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
 import { errText } from '../../system/controls';
+import { syncNight } from '../../system/nuit';
+import { apply } from '../../settings/apply';
 
 interface Display { name: string; primary: boolean; active: boolean; current: string | null; preferred: string | null; modes: string[]; x: number }
 interface BtDevice { mac: string; name: string; paired: boolean; connected: boolean; kind: string }
@@ -42,11 +44,12 @@ export async function hwLoad(w: Win): Promise<void> {
   if (w.el.isConnected) w.refresh!();
 }
 
-export function hwSection(): string {
+/** Écrans : résolution et disposition. */
+export function displaysSection(): string {
   if (!inTauri()) return '';
   const ds = H.displays, out: string[] = [];
   if (ds.length) {
-    out.push('<h3>Écrans</h3>');
+    out.push('<div class="sg"><h3>Écrans</h3>');
     ds.forEach((d, i) => out.push(`<div class="card"><span>${esc(screenName(d, i))}${d.primary ? '<br><small style="color:var(--mut)">Écran principal</small>' : ''}</span>${d.active
       ? `<select data-res="${esc(d.name)}" aria-label="Résolution de ${esc(screenName(d, i))}">${d.modes.map(m => `<option value="${esc(m)}" ${m === d.current ? 'selected' : ''}>${res(m)}${m === d.preferred ? ' (recommandée)' : ''}</option>`).join('')}</select>`
       : '<small style="color:var(--mut)">Éteint</small>'}</div>`));
@@ -56,10 +59,18 @@ export function hwSection(): string {
       out.push(`<div class="card"><span>Plusieurs écrans</span><div class="seg">${opt('extend', 'Étendre', cur === 'extend')}${opt('mirror', 'Dupliquer', cur === 'mirror')}${opt('only:' + x, 'Seulement le 1er', cur === 'only' && a === x)}${opt('only:' + y, 'Seulement le 2e', cur === 'only' && a === y)}</div></div>`);
       void b;
     }
+    out.push('</div>');
   }
+  return out.join('');
+}
+
+/** Appareils : Bluetooth et imprimantes. */
+export function devicesSection(): string {
+  if (!inTauri()) return '';
+  const out: string[] = [];
   if (H.bt) {
     const paired = H.bt.filter(d => d.paired).sort((a, b) => +b.connected - +a.connected), found = H.bt.filter(d => !d.paired);
-    out.push('<h3>Bluetooth</h3>');
+    out.push('<div class="sg"><h3>Bluetooth</h3>');
     for (const d of paired) {
       const busy = H.busy.has(d.mac), kind = KIND[d.kind] ? KIND[d.kind] + ' · ' : '';
       out.push(`<div class="card"><span>${esc(d.name)}<br><small style="color:var(--mut)">${kind}${busy ? 'Patientez…' : d.connected ? 'Connecté' : 'Associé, non connecté'}</small></span><span class="btns">${busy ? '' : `${d.connected ? `<button data-bt="disconnect" data-mac="${d.mac}">Déconnecter</button>` : `<button data-bt="connect" data-mac="${d.mac}">Connecter</button>`}<button data-bt="remove" data-mac="${d.mac}" data-n="${esc(d.name)}">Oublier</button>`}</span></div>`);
@@ -70,15 +81,16 @@ export function hwSection(): string {
       out.push(`<div class="card"><span>${esc(d.name)}<br><small style="color:var(--mut)">${busy ? 'Association… acceptez sur l’appareil si demandé' : 'Trouvé à proximité'}</small></span>${busy ? '' : `<span class="btns"><button class="pri" data-bt="pair" data-mac="${d.mac}">Associer</button></span>`}</div>`);
     }
   }
+  if (H.bt) out.push('</div>');
   if (H.printers) {
-    out.push('<h3>Imprimantes</h3>');
+    out.push('<div class="sg"><h3>Imprimantes</h3>');
     for (const p of H.printers) out.push(`<div class="card"><span>${esc(p.name.replace(/_/g, ' '))}<br><small style="color:var(--mut)">${p.default ? 'Par défaut · ' : ''}${p.ready ? 'Prête' : 'Hors service'}</small></span></div>`);
-    out.push(`<div class="card"><span>${H.printers.length ? '' : 'Aucune imprimante pour l’instant. Les imprimantes réseau récentes sont souvent trouvées toutes seules. '}Pour en ajouter une à la main :</span><span class="btns"><button data-prn>Ajouter une imprimante…</button></span></div>`);
+    out.push(`<div class="card"><span>${H.printers.length ? '' : 'Aucune imprimante pour l’instant. Les imprimantes réseau récentes sont souvent trouvées toutes seules. '}Pour en ajouter une à la main :</span><span class="btns"><button data-prn>Ajouter une imprimante…</button></span></div></div>`);
   }
   return out.join('');
 }
 
-const refreshDisplays = async (w: Win) => { H.displays = await call<Display[]>('displays').catch(() => H.displays); if (w.el.isConnected) w.refresh!(); };
+const refreshDisplays = async (w: Win) => { void syncNight(apply, true); H.displays = await call<Display[]>('displays').catch(() => H.displays); if (w.el.isConnected) w.refresh!(); };
 
 /** Change l'affichage, puis demande s'il convient ; sans réponse en 15 secondes, revient à l'ancien. */
 async function changeDisplay(w: Win, args: Record<string, unknown>, back: Record<string, unknown>): Promise<void> {

@@ -2,12 +2,19 @@
 import type { Path } from './types';
 export type { Path } from './types';
 
-export interface DirNode { t: 'dir'; c: Record<string, FNode> }
-export interface TxtNode { t: 'txt'; c: string }
-export interface ImgNode { t: 'img'; c: string }
+interface Meta {
+  /** Date de modification (ms). */
+  m?: number;
+}
+/** Fichier : contenu dans `c`, ou rangé à part (IndexedDB) sous l'identifiant `r`, avec sa taille `s` en octets. */
+interface Leaf extends Meta { c: string; r?: string; s?: number }
+export interface DirNode extends Meta { t: 'dir'; c: Record<string, FNode> }
+export interface TxtNode extends Leaf { t: 'txt' }
+export interface ImgNode extends Leaf { t: 'img' }
 /** Autre fichier (archive, PDF, son…) : contenu en base64. */
-export interface BinNode { t: 'bin'; c: string }
-export type FNode = DirNode | TxtNode | ImgNode | BinNode;
+export interface BinNode extends Leaf { t: 'bin' }
+export type FileNode = TxtNode | ImgNode | BinNode;
+export type FNode = DirNode | FileNode;
 
 export const txt = (c: string): TxtNode => ({ t: 'txt', c });
 export const dir = (c?: Record<string, FNode>): DirNode => ({ t: 'dir', c: c || {} });

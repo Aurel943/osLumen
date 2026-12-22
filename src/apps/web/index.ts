@@ -27,7 +27,7 @@ export function initWeb(w: Win, arg?: unknown): void {
   w.body.innerHTML = `<div class="nav"><h2>Rechercher sur le web</h2>
   <form data-f><input type="search" data-q placeholder="Rechercher ou saisir une adresse" aria-label="Rechercher ou saisir une adresse"><select data-m aria-label="Moteur de recherche">${Object.entries(MOTEURS).map(([k, m]) => `<option value="${k}" ${S.search === k ? 'selected' : ''}>${esc(m.n)}</option>`).join('')}</select><button class="pri">Rechercher</button></form>
   <div class="raccourcis">${RACCOURCIS.map(([n, u]) => `<button data-u="${esc(u)}">${esc(n)}</button>`).join('')}</div>
-  <p class="mut">Ici, les pages s’ouvrent dans un nouvel onglet. Dans l’appli Lumen OS, elles s’ouvrent dans une vraie fenêtre de navigation.</p></div>`;
+  <p class="mut">Ici, les pages s’ouvrent dans un nouvel onglet. Dans Lumen OS installé, elles s’ouvrent dans une vraie fenêtre de navigation.</p></div>`;
   const q = w.body.querySelector<HTMLInputElement>('[data-q]')!;
   w.body.querySelector<HTMLFormElement>('[data-f]')!.onsubmit = e => { e.preventDefault(); if (q.value.trim()) ouvrir(q.value); };
   w.body.querySelector<HTMLSelectElement>('[data-m]')!.onchange = e => { S.search = (e.target as HTMLSelectElement).value; saveS(); };

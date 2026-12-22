@@ -8,7 +8,8 @@ import { ask } from '../wm/dialog';
 import { openFile } from '../apps/openFile';
 import { fileIco } from '../apps/fileIcon';
 import { confirmRemove, fsFail } from '../apps/remove';
-import { menu } from './contextmenu';
+import { undo, undoLabel, undoRename } from '../apps/undo';
+import { menu, type MenuItem } from './contextmenu';
 import { G, tile } from '../core/glyphs';
 import { errText, installSystem, isLive } from '../system/controls';
 import { toast } from './toast';
@@ -50,7 +51,7 @@ export function initDesktop(): void {
       const f = d.dataset.f, p = [...desk, f];
       return menu(e.clientX, e.clientY, [
         ['Ouvrir', () => openIcon(d)],
-        ['Renommer', () => ask(document.body, 'Nouveau nom', f, v => { if (v !== f) fs().rename(p, v).catch(() => { /* nom pris : rien */ }); })],
+        ['Renommer', () => ask(document.body, 'Nouveau nom', f, v => { if (v !== f) fs().rename(p, v).then(() => undoRename(p, v), err => fsFail('Renommage impossible', err)); })],
         '-',
         ['Supprimer', () => confirmRemove(document.body, p)]
       ]);
@@ -59,6 +60,7 @@ export function initDesktop(): void {
     menu(e.clientX, e.clientY, [
       ['Nouveau dossier', async () => { try { await fs().mkdir([...desk, await freeName(desk, 'Nouveau dossier', '')]); } catch (err) { fsFail('Création impossible', err); } }],
       ['Nouveau fichier texte', async () => { try { await fs().writeText([...desk, await freeName(desk, 'Nouveau document', '.txt')], ''); } catch (err) { fsFail('Création impossible', err); } }],
+      ...(undoLabel() ? [[`Annuler : ${undoLabel()}`, () => void undo()] as MenuItem] : []),
       '-',
       ['Fond d’écran suivant', () => { S.wall = (S.wall + 1) % WALLS.length; saveS(); apply(); refreshApp('settings'); }],
       ['Personnaliser', () => openApp('settings')],

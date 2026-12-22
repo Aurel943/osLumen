@@ -10,6 +10,17 @@
 .crumb span{color:var(--mut)}
 .fbar .ib{padding:6px}
 .fbar .ib svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fside h4{margin:12px 9px 4px;font-size:12px;color:var(--mut);font-weight:600}
+.fside button>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fside button:disabled{opacity:.5}
+.drv{display:flex;align-items:center}
+.drv>button:first-child{flex:1;min-width:0}
+.fside .ej{width:auto;flex:none;padding:6px}
+.ej svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.fnav{flex-wrap:nowrap}
+.fnav>.ib{flex:none}
+.fnav .crumb{min-width:0}
+.fq{width:150px;flex:none;padding:5px 9px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:inherit;font:inherit;font-size:13px}
 .fgrid{flex:1;overflow:auto;padding:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));align-content:start;gap:4px;outline:none}
 .fi{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border-radius:6px;font-size:13px;text-align:center}
 .fi span{overflow-wrap:anywhere;line-height:1.25}
@@ -19,3 +30,16 @@
 @media(max-width:620px){.fside{display:none}}
 .fi.cut{opacity:.5}
 .fi.drop,.fside .drop,.crumb .drop{outline:2px solid var(--ac);outline-offset:-2px;background:var(--hov)}
+.fgrid.list{display:block;padding:0 10px 10px}
+.fhead,.list .fi{display:grid;grid-template-columns:minmax(0,1fr) 124px 108px 76px;gap:10px;align-items:center;width:100%}
+.fhead{position:sticky;top:0;z-index:1;background:var(--win);border-bottom:1px solid var(--line)}
+.fhead button{padding:7px 0;font-size:12px;color:var(--mut);text-align:left}
+.fhead button[aria-pressed]{color:inherit;font-weight:600}
+.fhead button:first-child{padding-left:8px}
+.fhead button:last-child,.list .sz{text-align:right;padding-right:8px}
+.list .fi{text-align:left;padding:4px 0 4px 8px;border-radius:5px}
+.list .fi>span{color:var(--mut);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list .fi .nm{display:flex;align-items:center;gap:9px;color:inherit;font-size:13px}
+.list .nm>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.list .nm small{display:block;color:var(--mut);font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:620px){.fhead,.list .fi{grid-template-columns:minmax(0,1fr) 76px}.fhead button:nth-child(2),.fhead button:nth-child(3),.list .fi>span:nth-child(2),.list .fi>span:nth-child(3){display:none}.fq{width:110px}}

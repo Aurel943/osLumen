@@ -36,6 +36,7 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
 }));
 
 const { createTauriFS, relativeToHome } = await import('./tauri');
+const { roots } = await import('./disks');
 
 beforeEach(() => {
   invoke.mockClear();
@@ -101,5 +102,25 @@ describe('système de fichiers Tauri', () => {
     const f = await createTauriFS();
     expect(await f.search('photo', 10)).toEqual([['Documents', 'Sous', 'photo.JPG']]);
     expect(await f.search('id', 10)).toEqual([]);
+  });
+  it('disque externe : chemins absolus, copie et déplacement par la commande Rust', async () => {
+    const f = await createTauriFS();
+    (home as Node & { dir: true }).c.media = D({ ana: D({ CLE: D({ 'x.txt': F('clé'), 'Vidéos': D() }) }) });
+    await expect(f.list(['disque:CLE'])).rejects.toMatchObject({ code: 'not-found' });
+    roots.set('disque:CLE', '/media/ana/CLE');
+    try {
+      expect((await f.places()).at(-1)).toEqual({ path: ['disque:CLE'], label: 'CLE', disk: true });
+      expect(await f.readText(['disque:CLE', 'x.txt'])).toBe('clé');
+      await f.move(['disque:CLE', 'x.txt'], ['disque:CLE', 'Vidéos']);
+      expect(invoke).not.toHaveBeenCalled();
+      invoke.mockImplementation(async () => {});
+      await f.copy(['Documents', 'note.txt'], ['disque:CLE']);
+      expect(invoke).toHaveBeenLastCalledWith('fs_transfer', { from: 'Documents/note.txt', dir: 'disque:CLE', name: 'note.txt', cut: false });
+      await f.move(['disque:CLE', 'Vidéos', 'x.txt'], ['Documents']);
+      expect(invoke).toHaveBeenLastCalledWith('fs_transfer', { from: 'disque:CLE/Vidéos/x.txt', dir: 'Documents', name: 'x.txt', cut: true });
+      // La racine d'un disque ne se copie, ne se déplace ni ne se supprime.
+      await expect(f.remove(['disque:CLE'])).rejects.toMatchObject({ code: 'denied' });
+      await expect(f.move(['disque:CLE'], ['Documents'])).rejects.toMatchObject({ code: 'denied' });
+    } finally { roots.clear(); }
   });
 });

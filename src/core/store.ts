@@ -40,6 +40,7 @@ export const store = {
       for (const [k, v] of Object.entries(o)) if (k !== 'fs' && typeof v === 'string') B.set(k, v);
     } catch { /* stockage plein */ }
   },
+  remove(k: string): void { try { B.remove(k); } catch { /* stockage indisponible */ } },
   clear(): void {
     try { B.keys().forEach(k => B.remove(k)); } catch { /* stockage indisponible */ }
   }

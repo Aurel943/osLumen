@@ -1,9 +1,11 @@
 import './settings.css';
-import { esc } from '../../core/dom';
+import { $, $$, esc } from '../../core/dom';
+import { G, tile } from '../../core/glyphs';
 import { store } from '../../core/store';
-import { S, ACC, WALLS, wallURL, saveS, resetSettings, loadSettings, type Fx, type Theme } from '../../settings/state';
+import { S, ACC, WALLS, wallURL, saveS, resetSettings, type Fx, type Theme } from '../../settings/state';
 import { apply } from '../../settings/apply';
 import { fs } from '../../fs';
+import { plier } from '../../fs/texte';
 import { resetRecent } from '../../fs/recent';
 import type { Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
@@ -13,24 +15,22 @@ import { clearPin, hasPin, pinSupported, setPin } from '../../shell/pin';
 import { accountLock, lockSecured } from '../../shell/session';
 import { inTauri } from '../../core/env';
 import { DOWNLOAD_URL } from '../../system/download';
-import { errText, exeSupport, exeTool, screenReader, type ExeSupport } from '../../system/controls';
+import { errText, exeSupport, exeTool, lumenOutdated, screenReader, type ExeSupport } from '../../system/controls';
 import { clearClipboard } from '../../shell/clipboard';
 import { canInstall, installSite } from '../../system/offline';
 import { getAutostart, isFullscreen, setAutostart, setFullscreen, setShellMode } from '../../system/window';
-import { lumenOutdated } from '../../system/controls';
 import { U, installAll, pending, refreshUpdates } from '../../system/updates';
 import { on } from '../../core/bus';
 import { setBrightness } from '../../system/brightness';
-import { hwChange, hwClick, hwLoad, hwSection } from './hardware';
-import { backupNow, listBackups, restoreSettings } from '../../system/backup';
-import { menu } from '../../shell/contextmenu';
-import { openApp } from '../../wm/wm';
+import { checkNight } from '../../system/nuit';
+import { devicesSection, displaysSection, hwChange, hwClick, hwLoad } from './hardware';
 import { MOTEURS } from '../../web/moteurs';
+import { card, group, minutes, select, toggle } from './cartes';
+import { backupSection, energySection, regionSection, soundSection, sysChange, sysClick, sysLoad } from './systeme';
 
-/** Paramètres : thème, accent, fond d'écran, luminosité, volume, mode nuit, nom, réinitialisation. */
 /** Section « Mises à jour » : version installée, nouveautés, bouton d'installation. */
 function updatesCard(app: boolean): string {
-  if (!app) return '<div class="card"><span>Version en ligne<br><small style="color:var(--mut)">Toujours la dernière : rien à installer.</small></span></div>';
+  if (!app) return '<div class="card"><span>Version en ligne<br><small class="mut">Toujours la dernière : rien à installer.</small></span></div>';
   const u = U.info, n = pending(u);
   const ver = u?.build ? `Lumen OS, version ${u.build}` : 'Lumen OS, version de développement';
   let sub: string, btn = '';
@@ -49,76 +49,110 @@ function updatesCard(app: boolean): string {
     if (u.system === null && !lumenOutdated(u)) sub += ' Les mises à jour du système se font dans les réglages de l’ordinateur.';
   }
   const busy = U.checking || U.installing;
-  return `<div class="card" id="maj"><span>${ver}<br><small style="color:var(--mut)">${sub}</small></span><span class="btns"><button data-chk ${busy ? 'disabled' : ''}>Rechercher</button>${busy ? '' : btn}</span></div>`;
+  return `<div class="card" id="maj"><span>${ver}<br><small class="mut">${sub}</small></span><span class="btns"><button data-chk ${busy ? 'disabled' : ''}>Rechercher</button>${busy ? '' : btn}</span></div>`;
 }
 
+type Cat = 'apparence' | 'ecran' | 'son' | 'appareils' | 'energie' | 'region' | 'acces' | 'compte' | 'systeme' | 'maj' | 'donnees';
+const CATS: [Cat, string, string, string][] = [
+  ['apparence', 'Apparence', G.paint, '#e0607e'], ['ecran', 'Écran', G.ecran, '#3d8bfd'], ['son', 'Son', G.music, '#7c5cd6'], ['appareils', 'Appareils', G.bt, '#4aa3df'],
+  ['energie', 'Alimentation', G.eco, '#5b8c3a'], ['region', 'Clavier et langue', G.kbd, '#6c7a89'], ['acces', 'Accessibilité', G.acces, '#2a9d8f'], ['compte', 'Compte et sécurité', G.lock, '#d9a400'],
+  ['systeme', 'Système', G.settings, '#5f6e7d'], ['maj', 'Mises à jour', G.update, '#2a9d8f'], ['donnees', 'Sauvegarde', G.save, '#ff7a59']
+];
+
+/** Paramètres : catégories à gauche, cartes à droite, et une recherche dans toutes les cartes. */
 export function initSettings(w: Win, arg?: unknown): void {
-  const app = inTauri();
-  let full = false, auto: boolean | null = null, pinEdit = false, busyBk = false, exe: ExeSupport | null = null, reader: boolean | null = null;
+  const app = inTauri(), isCat = (a: unknown): a is Cat => CATS.some(([c]) => c === a);
+  let full = false, auto: boolean | null = null, pinEdit = false, exe: ExeSupport | null = null, reader: boolean | null = null;
+  let cat: Cat = isCat(arg) ? arg : 'apparence', query = '';
   const sync = async () => {
     [full, auto, exe, reader] = await Promise.all([isFullscreen().catch(() => false), getAutostart(), exeSupport(), screenReader()]);
     if (w.el.isConnected) w.refresh!();
   };
-  const tg = (k: string, on: boolean, label: string, sub: string) =>
-    `<div class="card"><span>${label}<br><small style="color:var(--mut)">${sub}</small></span><button class="tg ${on ? 'on' : ''}" data-tg="${k}" aria-label="${label}" aria-pressed="${on}"></button></div>`;
-  const r = () => {
-    w.body.innerHTML = `<div class="set"><h2>Paramètres</h2><p style="color:var(--mut);margin:0">Personnalisez Lumen OS. ${app ? 'Les choix sont enregistrés dans le fichier de configuration de l’appli.' : 'Les choix restent enregistrés dans ce navigateur.'}</p>
-  <h3>Thème</h3><div class="card"><span>Mode de couleur</span><div class="seg">${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<button data-th="${k}" class="${S.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-  <div class="card"><span>Couleur d’accentuation</span><div class="acc">${ACC.map(c => `<button data-ac="${c}" style="background:${c}" class="${S.accent === c ? 'on' : ''}" aria-label="Accent ${c}"></button>`).join('')}</div></div>
-  <h3>Fond d’écran</h3><div class="walls">${WALLS.map((x, i) => `<button data-wl="${i}" class="${S.wall === i ? 'on' : ''}" style="background-image:${wallURL(i).replace(/"/g, "'")}">${x.n}</button>`).join('')}</div>
-  <h3>Affichage et son</h3>
-  <div class="card"><span>Luminosité</span><input type="range" min="30" max="100" value="${S.bright}" data-r="bright" aria-label="Luminosité"></div>
-  <div class="card"><span>Volume</span><input type="range" min="0" max="100" value="${S.vol}" data-r="vol" aria-label="Volume"></div>
-  <div class="card"><span>Mode nuit<br><small style="color:var(--mut)">Teinte plus chaude, plus douce pour les yeux le soir</small></span><button class="tg ${S.night ? 'on' : ''}" data-tg="night" aria-label="Mode nuit" aria-pressed="${S.night}"></button></div>
-  <h3>Accessibilité</h3>
-  ${tg('contrast', S.contrast, 'Contraste élevé', 'Textes et bordures plus marqués, sans transparence ni animation ; contour épais autour de l’élément choisi au clavier')}
-  <div class="card"><span>Taille de l’affichage<br><small style="color:var(--mut)">${app ? 'Textes, icônes et fenêtres' : 'Dans un navigateur : Ctrl + + et Ctrl + − agrandissent ou réduisent la page'}</small></span>${app ? `<select data-zoom aria-label="Taille de l’affichage">${[100, 110, 125, 150, 175, 200].map(z => `<option value="${z}" ${S.zoom === z ? 'selected' : ''}>${z} %</option>`).join('')}</select>` : ''}</div>
-  ${reader === null ? '' : tg('reader', reader, 'Lecteur d’écran (Orca)', 'Lit à voix haute l’interface et les applis ; Orca + Q pour l’arrêter')}
-  <div class="card"><span>Au clavier<br><small style="color:var(--mut)">Tab et Maj + Tab passent d’un élément à l’autre, Entrée ou Espace l’activent. Alt + Q change de fenêtre, Ctrl + Alt + Tab ouvre la vue des tâches ; tous les raccourcis sont dans À propos.</small></span></div>
-  ${hwSection()}
-  <h3>Système</h3>
-  <div class="card"><span>Effets visuels<br><small style="color:var(--mut)">Allégés : sans flou ni animation, plus fluide sur un petit PC ou une machine virtuelle</small></span><div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-  ${tg('restore', S.restore, 'Rouvrir les fenêtres de la dernière session', 'Au déverrouillage, les fenêtres reprennent leur place')}
-  ${tg('clip', S.clipHist, 'Historique du presse-papiers', 'Ctrl + Alt + V : les derniers textes copiés, prêts à être recollés (jamais les mots de passe)')}
-  <div class="card"><span>Moteur de recherche<br><small style="color:var(--mut)">Pour le Navigateur et la recherche sur le web</small></span><select data-search aria-label="Moteur de recherche">${Object.entries(MOTEURS).map(([k, m]) => `<option value="${k}" ${S.search === k ? 'selected' : ''}>${m.n}</option>`).join('')}</select></div>
-  ${tg('full', full, 'Plein écran', 'Aussi avec la touche F11')}
-  ${app ? tg('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : tg('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session')) : `<div class="card"><span>Appli de bureau<br><small style="color:var(--mut)">Vos vrais fichiers, un vrai terminal, vos applis installées et les vraies mesures du système (Windows, macOS, Linux)</small></span><a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a></div>` + (canInstall() ? `<div class="card"><span>Installer ce site comme une appli<br><small style="color:var(--mut)">Une icône sur cet appareil ; Lumen OS s’ouvre alors aussi sans connexion</small></span><button data-pwa>Installer</button></div>` : '')}
-  ${exe && !exe.native ? `<div class="card"><span>Programmes .exe<br><small style="color:var(--mut)">${exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? '')}</small></span>${exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : ''}</div>` : ''}
-  <h3>Mises à jour</h3>${updatesCard(app)}
-  <h3>Compte</h3><div class="card"><span>Nom affiché</span><input type="text" value="${esc(S.user)}" data-name maxlength="30" aria-label="Nom affiché"></div>
-  ${accountLock() ? `<div class="card"><span>Déverrouillage<br><small style="color:var(--mut)">Avec le mot de passe du compte « ${esc(accountLock()!.login)} », demandé au démarrage et pour déverrouiller l’écran (Ctrl + Alt + L pour verrouiller). Pendant le verrouillage, les autres applis sont masquées et ne reçoivent ni le clavier ni la souris.</small></span></div>` : `<div class="card"><span>Code de verrouillage<br><small style="color:var(--mut)">${hasPin() ? 'Demandé pour déverrouiller l’écran (Ctrl + Alt + L pour verrouiller)' : 'Aucun : un clic suffit pour déverrouiller'}</small></span>${!pinSupported() ? '<small style="color:var(--mut)">Indisponible ici</small>' : pinEdit
-    ? `<form class="pinf" data-pinf><input type="password" name="a" placeholder="Nouveau code" minlength="4" maxlength="64" required aria-label="Nouveau code"><input type="password" name="b" placeholder="Confirmer" required aria-label="Confirmer le code"><button type="button" data-pincancel>Annuler</button><button class="pri">Enregistrer</button></form>`
-    : `<span class="btns">${hasPin() ? '<button data-pinoff>Retirer</button>' : ''}<button data-pinset>${hasPin() ? 'Changer' : 'Définir un code'}</button></span>`}</div>`}
-  <div class="card"><span>Verrouillage automatique<br><small style="color:var(--mut)">${lockSecured() ? 'Après un moment sans toucher au clavier ni à la souris (jamais pendant une vidéo)' : 'Définissez d’abord un code de verrouillage'}</small></span><select data-lockafter aria-label="Verrouillage automatique" ${lockSecured() ? '' : 'disabled'}>${[0, 5, 10, 15, 30].map(m => `<option value="${m}" ${S.lockAfter === m ? 'selected' : ''}>${m ? `Après ${m} min` : 'Jamais'}</option>`).join('')}</select></div>
-  <h3>Données</h3><div class="card"><span>Sauvegarde<br><small style="color:var(--mut)">Bureau, Documents, Images, Musique et réglages, dans une archive du dossier « Sauvegardes ». Copiez-la sur une clé USB pour la garder à l’abri.</small></span><span class="btns"><button data-bkr>Restaurer les réglages…</button><button class="pri" data-bk ${busyBk ? 'disabled' : ''}>${busyBk ? 'Sauvegarde…' : 'Sauvegarder'}</button></span></div><div class="card"><span>${fs().reset ? 'Effacer fichiers, dessins et réglages, et revenir à l’état de départ' : 'Revenir aux réglages de départ (vos fichiers ne sont pas touchés)'}</span><button class="danger" data-reset>Réinitialiser</button></div></div>`;
+  w.body.innerHTML = `<div class="setx"><nav class="snav" aria-label="Catégories"><input type="search" class="sq" placeholder="Rechercher un réglage" aria-label="Rechercher un réglage" autocomplete="off">${CATS.map(([c, n, g, col]) => `<button data-cat="${c}">${tile(col, g, 22)}<span>${n}</span></button>`).join('')}</nav><div class="set"></div></div>`;
+  const box = $('.set', w.body), q = $<HTMLInputElement>('.sq', w.body);
+  const range = (k: string, label: string, min: number, v: number) => card(label, '', `<input type="range" min="${min}" max="100" value="${v}" data-r="${k}" aria-label="${label}">`);
+  const html: Record<Cat, () => string> = {
+    apparence: () => group('Thème',
+      card('Mode de couleur', '', `<div class="seg">${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<button data-th="${k}" class="${S.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'thème sombre clair'),
+      card('Couleur d’accentuation', '', `<div class="acc">${ACC.map(c => `<button data-ac="${c}" style="background:${c}" class="${S.accent === c ? 'on' : ''}" aria-label="Accent ${c}"></button>`).join('')}</div>`))
+      + group('Fond d’écran', `<div class="walls card-l" data-w="fond d’écran image">${WALLS.map((x, i) => `<button data-wl="${i}" class="${S.wall === i ? 'on' : ''}" style="background-image:${wallURL(i).replace(/"/g, "'")}">${x.n}</button>`).join('')}</div>`)
+      + group('Effets', card('Effets visuels', 'Allégés : sans flou ni animation, plus fluide sur un petit PC ou une machine virtuelle', `<div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'animations flou')),
+    ecran: () => group('Affichage',
+      range('bright', 'Luminosité', 30, S.bright),
+      toggle('night', S.night, 'Mode nuit', 'Teinte plus chaude, plus douce pour les yeux le soir'),
+      toggle('nightAuto', S.nightAuto, 'Mode nuit automatique', 'S’active et se coupe tout seul aux heures choisies', 'horaire programmer'),
+      S.nightAuto ? card('Horaires du mode nuit', '', `<label>De <input type="time" data-time="nightFrom" value="${S.nightFrom}" aria-label="Début du mode nuit" required></label><label>à <input type="time" data-time="nightTo" value="${S.nightTo}" aria-label="Fin du mode nuit" required></label>`) : '',
+      card('Taille de l’affichage', app ? 'Textes, icônes et fenêtres' : 'Dans un navigateur : Ctrl + + et Ctrl + − agrandissent ou réduisent la page', app ? select('zoom', 'Taille de l’affichage', [100, 110, 125, 150, 175, 200].map(z => [String(z), `${z} %`]), String(S.zoom)) : '', 'zoom grossir échelle')) + displaysSection(),
+    son: soundSection,
+    appareils: () => devicesSection() || group('Appareils', card('Bluetooth et imprimantes', app ? 'Ils se règlent dans les paramètres de l’ordinateur.' : 'Dans Lumen OS installé, ils se règlent ici. Sur le site, ce sont ceux de votre appareil.', '', 'casque souris clavier imprimer')),
+    energie: energySection,
+    region: regionSection,
+    acces: () => group('Voir',
+      toggle('contrast', S.contrast, 'Contraste élevé', 'Textes et bordures plus marqués, sans transparence ni animation ; contour épais autour de l’élément choisi au clavier'),
+      card('Textes plus grands', 'Dans Écran › Taille de l’affichage', '<span class="btns"><button data-cat="ecran">Ouvrir</button></span>', 'zoom grossir')) + group('Entendre et naviguer',
+      reader === null ? '' : toggle('reader', reader, 'Lecteur d’écran (Orca)', 'Lit à voix haute l’interface et les applis ; Orca + Q pour l’arrêter'),
+      card('Au clavier', 'Tab et Maj + Tab passent d’un élément à l’autre, Entrée ou Espace l’activent. Alt + Q change de fenêtre, Ctrl + Alt + Tab ouvre la vue des tâches ; tous les raccourcis sont dans À propos.', '', 'raccourcis')),
+    compte: () => group('Compte', card('Nom affiché', '', `<input type="text" value="${esc(S.user)}" data-name maxlength="30" aria-label="Nom affiché">`, 'utilisateur')) + group('Verrouillage',
+      accountLock() ? card('Déverrouillage', `Avec le mot de passe du compte « ${esc(accountLock()!.login)} », demandé au démarrage et pour déverrouiller l’écran (Ctrl + Alt + L pour verrouiller). Pendant le verrouillage, les autres applis sont masquées et ne reçoivent ni le clavier ni la souris.`)
+        : card('Code de verrouillage', hasPin() ? 'Demandé pour déverrouiller l’écran (Ctrl + Alt + L pour verrouiller)' : 'Aucun : un clic suffit pour déverrouiller', !pinSupported() ? '<small class="mut">Indisponible ici</small>' : pinEdit
+          ? '<form class="pinf" data-pinf><input type="password" name="a" placeholder="Nouveau code" minlength="4" maxlength="64" required aria-label="Nouveau code"><input type="password" name="b" placeholder="Confirmer" required aria-label="Confirmer le code"><button type="button" data-pincancel>Annuler</button><button class="pri">Enregistrer</button></form>'
+          : `<span class="btns">${hasPin() ? '<button data-pinoff>Retirer</button>' : ''}<button data-pinset>${hasPin() ? 'Changer' : 'Définir un code'}</button></span>`, 'mot de passe pin'),
+      card('Verrouillage automatique', lockSecured() ? 'Après un moment sans toucher au clavier ni à la souris (jamais pendant une vidéo)' : 'Définissez d’abord un code de verrouillage', select('num="lockAfter"', 'Verrouillage automatique', minutes([0, 5, 10, 15, 30]), String(S.lockAfter), lockSecured() ? '' : 'disabled'))),
+    systeme: () => group('Fenêtres et recherche',
+      toggle('restore', S.restore, 'Rouvrir les fenêtres de la dernière session', 'Au déverrouillage, les fenêtres reprennent leur place'),
+      toggle('clip', S.clipHist, 'Historique du presse-papiers', 'Ctrl + Alt + V : les derniers textes copiés, prêts à être recollés (jamais les mots de passe)', 'copier coller'),
+      card('Moteur de recherche', 'Pour le Navigateur et la recherche sur le web', select('search', 'Moteur de recherche', Object.entries(MOTEURS).map(([k, m]) => [k, m.n]), S.search))) + group(app ? 'Démarrage' : 'Lumen OS sur votre appareil',
+      toggle('full', full, 'Plein écran', 'Aussi avec la touche F11'),
+      app ? toggle('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : toggle('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session'))
+        : card('Installer Lumen OS', 'Ce site est une démo. Le vrai système s’installe sur un PC ou une machine virtuelle : vrais fichiers, applis, Wi-Fi, son…', `<a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a>`, 'télécharger iso')
+          + (canInstall() ? card('Installer ce site comme une appli', 'Une icône sur cet appareil ; Lumen OS s’ouvre alors aussi sans connexion', '<span class="btns"><button data-pwa>Installer</button></span>') : ''))
+      + (exe && !exe.native ? group('Programmes .exe', card('Programmes .exe', exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? ''), exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : '', 'désinstaller')) : ''),
+    maj: () => group('Mises à jour', updatesCard(app)),
+    donnees: () => backupSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
   };
-  w.refresh = () => { const y = w.body.scrollTop; r(); w.body.scrollTop = y; };
+
+  /** Montre la catégorie choisie ou, pendant une recherche, les cartes trouvées dans toutes les catégories. */
+  const r = () => {
+    const words = plier(query).split(/\s+/).filter(Boolean);
+    box.innerHTML = CATS.filter(([c]) => query || c === cat).map(([c, n]) => `<section data-c="${c}"><h2>${n}</h2>${html[c]()}</section>`).join('') + '<p class="mut rien" hidden>Aucun réglage trouvé.</p>';
+    if (words.length) {
+      const hit = (t: string) => { const p = plier(t); return words.every(x => p.includes(x)); };
+      $$('section', box).forEach(s => {
+        const head = $('h2', s).textContent!;
+        $$('.sg', s).forEach(g => {
+          const t = `${head} ${$('h3', g).textContent}`;
+          $$('.card,.card-l', g).forEach(x => { x.hidden = !hit(`${t} ${x.dataset.w ?? ''} ${x.classList.contains('card') ? $('span', x)?.textContent ?? '' : ''}`); });
+          g.hidden = !$('.card:not([hidden]),.card-l:not([hidden])', g);
+        });
+        s.hidden = !$('.sg:not([hidden])', s);
+      });
+      $('.rien', box).hidden = !!$('section:not([hidden])', box);
+    }
+    $$('.snav [data-cat]', w.body).forEach(b => { const o = !query && b.dataset.cat === cat; b.classList.toggle('on', o); if (o) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  };
+  /** Élément retrouvé après un nouveau dessin : même balise, mêmes données. */
+  const sig = (e: Element) => e.tagName + (e.getAttribute('name') ?? '') + JSON.stringify({ ...(e as HTMLElement).dataset });
+  w.refresh = () => {
+    const y = box.scrollTop, a = document.activeElement, focus = a && box.contains(a) ? sig(a) : '';
+    // Un rafraîchissement ne doit ni effacer une saisie en cours, ni rendre le clavier au bureau.
+    const typed = $$<HTMLInputElement>('input[name],[data-essai],[data-name]', box).map(i => [sig(i), i.value] as const);
+    const at = a instanceof HTMLInputElement && focus && a.type !== 'time' && a.type !== 'range' ? a.selectionStart : null;
+    r(); box.scrollTop = y;
+    for (const i of $$<HTMLInputElement>('input[name],[data-essai],[data-name]', box)) { const v = typed.find(([s]) => s === sig(i)); if (v) i.value = v[1]; }
+    if (!focus) return;
+    const e = $$<HTMLInputElement>('button,input,select,a', box).find(x => sig(x) === focus);
+    e?.focus({ preventScroll: true });
+    if (at !== null) e?.setSelectionRange?.(at, at);
+  };
+  const open = (c: Cat) => { cat = c; query = q.value = ''; w.arg = c; r(); box.scrollTop = 0; };
+  w.reopen = a => { if (isCat(a)) open(a); };
+  q.oninput = () => { query = q.value.trim(); r(); box.scrollTop = 0; };
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
-    if (hwClick(w, t)) return;
+    if (t.dataset.cat) return open(t.dataset.cat as Cat);
+    if (hwClick(w, t) || sysClick(w, t)) return;
     const d = t.dataset;
     if (d.fx) S.fx = d.fx as Fx;
-    else if ('bk' in d) {
-      busyBk = true; w.refresh!();
-      backupNow().then(
-        n => toast('Sauvegarde terminée', `« ${n} », dans le dossier Sauvegardes. Cliquez pour l’afficher.`, 'notif', () => openApp('files', ['Sauvegardes'])),
-        err => toast('Sauvegarde impossible', errText(err), 'error')
-      ).finally(() => { busyBk = false; if (w.el.isConnected) w.refresh!(); });
-      return;
-    }
-    else if ('bkr' in d) {
-      const b = t.getBoundingClientRect();
-      listBackups().then(list => {
-        if (!list.length) { toast('Aucune sauvegarde', 'Cliquez d’abord sur « Sauvegarder ».'); return; }
-        menu(b.left, b.bottom + 4, list.slice(0, 12).map(n => [n.replace(/\.zip$/i, ''), () => ask(w.el, `Remplacer vos réglages par ceux de « ${n.replace(/\.zip$/i, '')} » ? Vos fichiers ne changent pas.`, null, () => {
-          restoreSettings(n).then(() => {
-            loadSettings(); apply(); w.refresh!();
-            toast('Réglages restaurés', 'Pour récupérer des fichiers, ouvrez la sauvegarde dans Fichiers puis « Extraire ici ».');
-          }, err => toast('Restauration impossible', errText(err), 'error'));
-        })]));
-      }, err => toast('Sauvegardes illisibles', errText(err), 'error'));
-      return;
-    }
     else if (d.th) S.theme = d.th as Theme;
     else if (d.ac) S.accent = d.ac;
     else if (d.wl) S.wall = +d.wl;
@@ -136,7 +170,9 @@ export function initSettings(w: Win, arg?: unknown): void {
     else if (d.tg === 'contrast') S.contrast = !S.contrast;
     else if (d.tg === 'clip') { S.clipHist = !S.clipHist; if (!S.clipHist) clearClipboard(); }
     else if (d.tg === 'reader') { screenReader(!reader).then(v => { reader = v; if (w.el.isConnected) w.refresh!(); }); return; }
-    else if (d.tg) S.night = !S.night;
+    else if (d.tg === 'battAlert') S.battAlert = !S.battAlert;
+    else if (d.tg === 'nightAuto') { S.nightAuto = !S.nightAuto; saveS(); checkNight(apply); }
+    else if (d.tg === 'night') S.night = !S.night;
     else if ('reset' in d) {
       // En mode Tauri, la réinitialisation ne touche jamais aux vrais fichiers.
       const f = fs();
@@ -166,16 +202,16 @@ export function initSettings(w: Win, arg?: unknown): void {
   });
   w.body.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
-    if ('lockafter' in t.dataset) { S.lockAfter = +t.value; saveS(); return; }
+    if (t.dataset.time) { if (t.value) { S[t.dataset.time as 'nightFrom' | 'nightTo'] = t.value; saveS(); checkNight(apply); } return; }
     if ('zoom' in t.dataset) { S.zoom = +t.value; saveS(); apply(); return; }
     if ('search' in t.dataset) { S.search = t.value; saveS(); return; }
-    hwChange(w, t);
+    if (!hwChange(w, t)) sysChange(w, t);
   });
   r();
   sync();
   hwLoad(w);
+  void sysLoad(w);
   on('updates', () => { if (w.el.isConnected) w.refresh!(); });
   if (app && !U.info && !U.checking) refreshUpdates();
-  if (arg === 'maj') setTimeout(() => w.body.querySelector('#maj')?.scrollIntoView({ block: 'center' }), 50);
   document.addEventListener('fullscreenchange', () => { if (w.el.isConnected) sync(); });
 }
