@@ -2,8 +2,10 @@ mod a11y_cmd;
 mod apps_cmd;
 mod config_cmd;
 mod ctl_cmd;
+mod drives_cmd;
 mod ecrans;
 mod exe_cmd;
+mod files_cmd;
 mod hw_cmd;
 mod lock_cmd;
 mod maj_cmd;
@@ -86,6 +88,11 @@ pub fn run() {
             trash_cmd::trash_restore,
             trash_cmd::trash_purge,
             trash_cmd::trash_empty,
+            drives_cmd::drives,
+            drives_cmd::drive_mount,
+            drives_cmd::drive_eject,
+            files_cmd::dir_details,
+            files_cmd::fs_transfer,
             sysinfo_cmd::system_info,
             sysinfo_cmd::kill_process,
             pty_cmd::pty_spawn,

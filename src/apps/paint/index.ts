@@ -1,6 +1,6 @@
 import './paint.css';
 import { $, $$ } from '../../core/dom';
-import { fs, freeName, FsError } from '../../fs';
+import { fs, freeName, FsError, showPath } from '../../fs';
 import type { Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
@@ -52,7 +52,7 @@ export function initPaint(w: Win): void {
         t.getContext('2d')!.drawImage(cv, 0, 0, cw * (devicePixelRatio || 1), chh * (devicePixelRatio || 1), 0, 0, cw, chh);
         try {
           await fs().writeImage([...pics, n], t.toDataURL('image/png'));
-          toast('Dessin enregistré', [...pics, n].join(' / '));
+          toast('Dessin enregistré', showPath([...pics, n]));
         } catch (e) {
           if (e instanceof FsError && e.code === 'full') toast('Dessin gardé pour cette session', 'Le stockage du navigateur est plein.');
           else toast('Enregistrement impossible', (e as Error).message);

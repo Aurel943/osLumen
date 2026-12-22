@@ -1,5 +1,5 @@
 //! Programmes .exe et .msi : lancés tels quels sous Windows, avec la couche de compatibilité Wine ailleurs.
-//! L'interface ne passe qu'un chemin relatif au dossier personnel, vérifié par `resolve_in_home`.
+//! L'interface ne passe qu'un chemin du dossier personnel ou d'un disque externe, vérifié par `files_cmd::resolve`.
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -99,7 +99,7 @@ pub fn exe_support(app: tauri::AppHandle) -> Result<ExeSupport, String> {
 #[tauri::command]
 pub fn exe_run(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    let target = crate::trash_cmd::resolve_in_home(&home, &path)?;
+    let target = crate::files_cmd::resolve(&app, &path)?;
     let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let kind = kind_of(&name).ok_or("ce fichier n’est pas un programme .exe ou .msi")?;
     let t = target.to_string_lossy().into_owned();

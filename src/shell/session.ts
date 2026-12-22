@@ -16,6 +16,8 @@ import { errText, idleMs, isLive, isSession, lockEngage, lockInfo, lockUnlock, p
 
 let greeted = false, fails = 0, waitUntil = 0, checking = false;
 let acct: LockInfo | null = null, infoReady = false, infoP: Promise<void> = Promise.resolve();
+/** Écran verrouillé. */
+export const isLocked = (): boolean => locked();
 const locked = () => !$('#lock').classList.contains('up');
 
 /** Session Lumen OS installée : le mot de passe du compte déverrouille l'écran (vérifié par le système). */

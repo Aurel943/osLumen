@@ -63,6 +63,7 @@
           "curl",
           "ufw",
           "brightnessctl",
+          "udisks2",
           "bluez",
           "cups",
           "system-config-printer",

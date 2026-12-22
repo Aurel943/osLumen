@@ -1,16 +1,26 @@
 import { fs, removalKind, type Path } from '../fs';
 import { ask } from '../wm/dialog';
 import { toast } from '../shell/toast';
+import { undo, undoLabel, undoRemove } from './undo';
 
 /** Suppression avec confirmation : corbeille quand c'est possible, sinon définitive (le message le dit). */
-export function confirmRemove(host: HTMLElement, p: Path, done?: () => void): void {
-  const n = p.at(-1)!, toTrash = removalKind(p) === 'trash';
-  ask(host, toTrash ? `Envoyer « ${n} » à la corbeille ?` : `Supprimer définitivement « ${n} » ?`, null, async () => {
-    try {
-      const r = await fs().remove(p);
-      toast(r === 'trash' ? 'Envoyé à la corbeille' : 'Supprimé', n);
-      done && done();
-    } catch (e) { toast('Suppression impossible', `${n} : ${(e as Error).message}`); }
+export function confirmRemove(host: HTMLElement, p: Path | Path[], done?: () => void): void {
+  const l = (Array.isArray(p[0]) ? p : [p]) as Path[];
+  if (!l.length) return;
+  const n = l.length === 1 ? `« ${l[0].at(-1)} »` : `ces ${l.length} éléments`, toTrash = removalKind(l[0]) === 'trash';
+  ask(host, toTrash ? `Envoyer ${n} à la corbeille ?` : `Supprimer définitivement ${n} ?`, null, async () => {
+    const gone: Path[] = [], ko: string[] = [];
+    for (const x of l) {
+      try { if ((await fs().remove(x)) === 'trash') gone.push(x); }
+      catch (e) { ko.push(`${x.at(-1)} : ${(e as Error).message}`); }
+    }
+    if (ko.length) toast('Suppression impossible', ko.slice(0, 3).join(' · ') + (ko.length > 3 ? '…' : ''), 'error');
+    if (ko.length < l.length) {
+      const back = gone.length > 0 && await undoRemove(gone), label = undoLabel();
+      const t = l.length === 1 ? l[0].at(-1)! : `${l.length - ko.length} éléments`;
+      toast(toTrash ? 'Envoyé à la corbeille' : 'Supprimé', back ? `${t} · cliquez pour annuler` : t, 'notif', back ? () => { if (undoLabel() === label) void undo(); } : undefined);
+    }
+    done && done();
   });
 }
 

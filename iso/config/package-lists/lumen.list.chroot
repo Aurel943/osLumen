@@ -84,6 +84,10 @@ lxpolkit
 ufw
 brightnessctl
 cups
+# Clés USB et disques externes (formats exFAT et NTFS compris)
+udisks2
+exfatprogs
+ntfs-3g
 system-config-printer
 gstreamer1.0-plugins-good
 gstreamer1.0-plugins-bad

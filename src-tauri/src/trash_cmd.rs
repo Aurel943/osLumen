@@ -44,8 +44,7 @@ pub fn resolve_in_home(home: &Path, rel: &str) -> Result<PathBuf, String> {
 /// Commande appelée par l'interface : `invoke('move_to_trash', { path })`.
 #[tauri::command]
 pub fn move_to_trash(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    let target = resolve_in_home(&home, &path)?;
+    let target = crate::files_cmd::resolve(&app, &path)?;
     trash::delete(&target).map_err(|e| format!("corbeille indisponible : {e}"))
 }
 
@@ -55,7 +54,7 @@ pub fn move_to_trash(app: tauri::AppHandle, path: String) -> Result<(), String> 
 pub struct TrashDto {
     id: String,
     name: String,
-    /// Dossier d'origine, relatif au dossier personnel.
+    /// Dossier d'origine, relatif au dossier personnel (ou « disque:NOM », … sur un disque externe).
     origin: Vec<String>,
     /// Date de suppression, en millisecondes.
     deleted_at: i64,
@@ -95,10 +94,17 @@ mod bin {
 
     /// Éléments de la corbeille venant du dossier personnel, avec leur dossier d'origine.
     fn items(home: &Path) -> Result<Vec<(trash::TrashItem, Vec<String>)>, String> {
+        // Une clé USB a sa propre corbeille : ses éléments sont montrés tant qu'elle est branchée.
+        let disks = crate::drives_cmd::mounted();
+        let origin = |parent: &Path| origin_in_home(home, parent).or_else(|| disks.iter().find_map(|(seg, root)| {
+            let mut o = origin_in_home(root, parent)?;
+            o.insert(0, seg.clone());
+            Some(o)
+        }));
         Ok(os::list()
             .map_err(|e| format!("corbeille illisible : {e}"))?
             .into_iter()
-            .filter_map(|i| origin_in_home(home, &i.original_parent).map(|o| (i, o)))
+            .filter_map(|i| origin(&i.original_parent).map(|o| (i, o)))
             .collect())
     }
 

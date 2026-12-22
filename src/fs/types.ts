@@ -10,7 +10,7 @@ export interface Entry {
 }
 
 /** Dossier proposé dans la colonne de gauche de Fichiers. */
-export interface Place { path: Path; label: string }
+export interface Place { path: Path; label: string; /** Clé USB ou disque externe. */ disk?: boolean }
 
 /** Dossiers usuels. */
 export interface Special {
@@ -18,6 +18,9 @@ export interface Special {
   documents: Path;
   pictures: Path;
 }
+
+/** Taille (octets, 0 pour un dossier) et date de modification (ms, 0 si inconnue). */
+export interface Detail { size: number; mtime: number }
 
 /** Élément de la corbeille. */
 export interface TrashItem {
@@ -58,7 +61,7 @@ export class FsError extends Error {
 
 /**
  * Tous les accès aux fichiers passent par cette interface.
- * Deux implémentations : navigateur (localStorage) et Tauri (vrais fichiers, limités au dossier personnel).
+ * Deux implémentations : navigateur (IndexedDB) et Tauri (vrais fichiers, limités au dossier personnel et aux disques externes branchés).
  * Chaque modification émet « fs:changed » sur le bus.
  */
 export interface FileSystem {
@@ -73,6 +76,8 @@ export interface FileSystem {
   places(): Promise<Place[]>;
   stat(p: Path): Promise<Entry | null>;
   list(p: Path): Promise<Entry[]>;
+  /** Taille et date des éléments d'un dossier, par nom. */
+  details(p: Path): Promise<Record<string, Detail>>;
   readText(p: Path): Promise<string>;
   /** URL affichable dans une balise <img>. */
   readImage(p: Path): Promise<string>;
@@ -94,8 +99,8 @@ export interface FileSystem {
   copy(p: Path, dir: Path): Promise<string>;
   /** Envoie à la corbeille quand c'est possible ; sinon supprime définitivement. */
   remove(p: Path): Promise<'trash' | 'deleted'>;
-  /** Chemins dont le nom contient q (sans casse), au plus limit. */
-  search(q: string, limit: number): Promise<Path[]>;
+  /** Chemins dont le nom contient q (sans casse), au plus limit ; seulement sous `from` s'il est donné. */
+  search(q: string, limit: number, from?: Path): Promise<Path[]>;
   /** Navigateur seulement : revient au contenu de départ. */
   reset?(): Promise<void>;
 }

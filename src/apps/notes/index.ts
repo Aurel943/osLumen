@@ -1,6 +1,6 @@
 import './notes.css';
 import { $ } from '../../core/dom';
-import { fs, type Path } from '../../fs';
+import { fs, showPath, type Path } from '../../fs';
 import { addRecent } from '../../fs/recent';
 import { close, openApp, type Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
@@ -14,7 +14,7 @@ export function initNotes(w: Win, path?: unknown): void {
   const upd = () => {
     w.title((dirty ? '• ' : '') + (p ? p.at(-1) : 'Sans titre') + ' – Bloc-notes');
     const v = ta.value, l = v.split('\n').length;
-    st.textContent = `${l} ligne${l > 1 ? 's' : ''} · ${v.length} caractère${v.length > 1 ? 's' : ''}${p ? ' · ' + p.slice(0, -1).join(' / ') : ' · non enregistré'}`;
+    st.textContent = `${l} ligne${l > 1 ? 's' : ''} · ${v.length} caractère${v.length > 1 ? 's' : ''}${p ? ' · ' + showPath(p.slice(0, -1)) : ' · non enregistré'}`;
   };
   if (p) {
     const open = p;
@@ -27,7 +27,7 @@ export function initNotes(w: Win, path?: unknown): void {
     if (!parent || !parent.dir) { p = null; return save(true); }
     try {
       await fs().writeText(target, ta.value);
-      dirty = false; addRecent(target); upd(); toast('Enregistré', target.join(' / '));
+      dirty = false; addRecent(target); upd(); toast('Enregistré', showPath(target));
     } catch (e) { toast('Enregistrement impossible', (e as Error).message); }
   };
   const save = (as?: boolean): void => {

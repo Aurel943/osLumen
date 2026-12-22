@@ -1,5 +1,5 @@
 import { $, esc } from '../core/dom';
-import { fs, type Entry, type Path } from '../fs';
+import { fs, showPath, type Entry, type Path } from '../fs';
 import { getRecent } from '../fs/recent';
 import { getApps, ico, openApp } from '../wm/wm';
 import { openFile } from '../apps/openFile';
@@ -40,7 +40,7 @@ export async function renderMenu(): Promise<void> {
     const rs = await withStat(getRecent());
     if (t !== token) return;
     $('#recent').innerHTML = rs.length
-      ? rs.map(([p, e]) => row(p, e, p.slice(0, -1).join(' / '))).join('')
+      ? rs.map(([p, e]) => row(p, e, showPath(p.slice(0, -1)))).join('')
       : '<p class="mempty">Les fichiers que vous ouvrez apparaîtront ici.</p>';
     return;
   }
@@ -48,7 +48,7 @@ export async function renderMenu(): Promise<void> {
   const [found, inst] = await Promise.all([fs().search(q, 12).catch(() => []).then(withStat), installedApps()]);
   if (t !== token) return;
   const others = inst.filter(i => plier(i.name).includes(q)).slice(0, 8).map(instRow);
-  const files = found.map(([p, e]) => row(p, e, p.slice(0, -1).join(' / ') || 'Ce PC'));
+  const files = found.map(([p, e]) => row(p, e, showPath(p.slice(0, -1)) || 'Ce PC'));
   const brut = $<HTMLInputElement>('#q').value.trim();
   const web = `<button class="row1" data-app="web" data-arg="${esc(brut)}">${ico('web', 32)}<span><b>${esc(brut)}</b><small>Rechercher sur le web</small></span></button>`;
   $('#mres').innerHTML = [...apps, ...others, ...files, web].join('');
