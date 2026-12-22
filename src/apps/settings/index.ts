@@ -26,6 +26,7 @@ import { checkNight } from '../../system/nuit';
 import { devicesSection, displaysSection, hwChange, hwClick, hwLoad } from './hardware';
 import { MOTEURS } from '../../web/moteurs';
 import { card, group, minutes, select, toggle } from './cartes';
+import { adminChange, adminClick, adminInput, adminLoad, adminSection, adminSubmit } from './admin';
 import { backupSection, energySection, regionSection, soundSection, sysChange, sysClick, sysLoad } from './systeme';
 
 /** Section « Mises à jour » : version installée, nouveautés, bouton d'installation. */
@@ -52,17 +53,18 @@ function updatesCard(app: boolean): string {
   return `<div class="card" id="maj"><span>${ver}<br><small class="mut">${sub}</small></span><span class="btns"><button data-chk ${busy ? 'disabled' : ''}>Rechercher</button>${busy ? '' : btn}</span></div>`;
 }
 
-type Cat = 'apparence' | 'ecran' | 'son' | 'appareils' | 'energie' | 'region' | 'acces' | 'compte' | 'systeme' | 'maj' | 'donnees';
+type Cat = 'apparence' | 'ecran' | 'son' | 'appareils' | 'energie' | 'region' | 'acces' | 'compte' | 'systeme' | 'admin' | 'maj' | 'donnees';
 const CATS: [Cat, string, string, string][] = [
   ['apparence', 'Apparence', G.paint, '#e0607e'], ['ecran', 'Écran', G.ecran, '#3d8bfd'], ['son', 'Son', G.music, '#7c5cd6'], ['appareils', 'Appareils', G.bt, '#4aa3df'],
   ['energie', 'Alimentation', G.eco, '#5b8c3a'], ['region', 'Clavier et langue', G.kbd, '#6c7a89'], ['acces', 'Accessibilité', G.acces, '#2a9d8f'], ['compte', 'Compte et sécurité', G.lock, '#d9a400'],
-  ['systeme', 'Système', G.settings, '#5f6e7d'], ['maj', 'Mises à jour', G.update, '#2a9d8f'], ['donnees', 'Sauvegarde', G.save, '#ff7a59']
+  ['systeme', 'Système', G.settings, '#5f6e7d'], ['admin', 'Administration', G.admin, '#3a6ea5'], ['maj', 'Mises à jour', G.update, '#2a9d8f'], ['donnees', 'Sauvegarde', G.save, '#ff7a59']
 ];
 
 /** Paramètres : catégories à gauche, cartes à droite, et une recherche dans toutes les cartes. */
 export function initSettings(w: Win, arg?: unknown): void {
   const app = inTauri(), isCat = (a: unknown): a is Cat => CATS.some(([c]) => c === a);
   let full = false, auto: boolean | null = null, pinEdit = false, exe: ExeSupport | null = null, reader: boolean | null = null;
+  let adminAsked = false;
   let cat: Cat = isCat(arg) ? arg : 'apparence', query = '';
   const sync = async () => {
     [full, auto, exe, reader] = await Promise.all([isFullscreen().catch(() => false), getAutostart(), exeSupport(), screenReader()]);
@@ -107,6 +109,7 @@ export function initSettings(w: Win, arg?: unknown): void {
         : card('Installer Lumen OS', 'Ce site est une démo. Le vrai système s’installe sur un PC ou une machine virtuelle : vrais fichiers, applis, Wi-Fi, son…', `<a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a>`, 'télécharger iso')
           + (canInstall() ? card('Installer ce site comme une appli', 'Une icône sur cet appareil ; Lumen OS s’ouvre alors aussi sans connexion', '<span class="btns"><button data-pwa>Installer</button></span>') : ''))
       + (exe && !exe.native ? group('Programmes .exe', card('Programmes .exe', exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? ''), exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : '', 'désinstaller')) : ''),
+    admin: adminSection,
     maj: () => group('Mises à jour', updatesCard(app)),
     donnees: () => backupSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
   };
@@ -135,22 +138,24 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.refresh = () => {
     const y = box.scrollTop, a = document.activeElement, focus = a && box.contains(a) ? sig(a) : '';
     // Un rafraîchissement ne doit ni effacer une saisie en cours, ni rendre le clavier au bureau.
-    const typed = $$<HTMLInputElement>('input[name],[data-essai],[data-name]', box).map(i => [sig(i), i.value] as const);
+    const typed = $$<HTMLInputElement>('input[name],select[name],[data-essai],[data-name]', box).map(i => [sig(i), i.value] as const);
     const at = a instanceof HTMLInputElement && focus && a.type !== 'time' && a.type !== 'range' ? a.selectionStart : null;
     r(); box.scrollTop = y;
-    for (const i of $$<HTMLInputElement>('input[name],[data-essai],[data-name]', box)) { const v = typed.find(([s]) => s === sig(i)); if (v) i.value = v[1]; }
+    for (const i of $$<HTMLInputElement>('input[name],select[name],[data-essai],[data-name]', box)) { const v = typed.find(([s]) => s === sig(i)); if (v) i.value = v[1]; }
     if (!focus) return;
     const e = $$<HTMLInputElement>('button,input,select,a', box).find(x => sig(x) === focus);
     e?.focus({ preventScroll: true });
     if (at !== null) e?.setSelectionRange?.(at, at);
   };
-  const open = (c: Cat) => { cat = c; query = q.value = ''; w.arg = c; r(); box.scrollTop = 0; };
+  const open = (c: Cat) => { cat = c; query = q.value = ''; w.arg = c; r(); box.scrollTop = 0; loadAdmin(); };
+  // Comptes, services et taille du disque : lus seulement quand on en a besoin.
+  const loadAdmin = () => { if (cat === 'admin' || query) { if (cat !== 'admin' && adminAsked) return; adminAsked = true; void adminLoad(w); } };
   w.reopen = a => { if (isCat(a)) open(a); };
-  q.oninput = () => { query = q.value.trim(); r(); box.scrollTop = 0; };
+  q.oninput = () => { query = q.value.trim(); r(); box.scrollTop = 0; loadAdmin(); };
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     if (t.dataset.cat) return open(t.dataset.cat as Cat);
-    if (hwClick(w, t) || sysClick(w, t)) return;
+    if (hwClick(w, t) || sysClick(w, t) || adminClick(w, t)) return;
     const d = t.dataset;
     if (d.fx) S.fx = d.fx as Fx;
     else if (d.th) S.theme = d.th as Theme;
@@ -187,13 +192,16 @@ export function initSettings(w: Win, arg?: unknown): void {
   };
   w.body.oninput = e => {
     const t = e.target as HTMLInputElement;
+    adminInput(t);
     if (t.dataset.r === 'vol') { changeVolume(+t.value); saveS(); }
     else if (t.dataset.r === 'bright') { setBrightness(+t.value); apply(); }
     else if (t.dataset.r) { (S as unknown as Record<string, number>)[t.dataset.r] = +t.value; saveS(); apply(); }
     if ('name' in t.dataset) { S.user = t.value.trim() || 'Utilisateur'; saveS(); apply(); }
   };
   w.body.addEventListener('submit', async e => {
-    const f = e.target as HTMLFormElement; if (!('pinf' in f.dataset)) return;
+    const f = e.target as HTMLFormElement;
+    if ('admf' in f.dataset) { e.preventDefault(); adminSubmit(w, f); return; }
+    if (!('pinf' in f.dataset)) return;
     e.preventDefault();
     const a = (f.elements.namedItem('a') as HTMLInputElement).value, b = (f.elements.namedItem('b') as HTMLInputElement).value;
     if (a.length < 4) { toast('Code trop court', 'Au moins 4 caractères.', 'error'); return; }
@@ -205,12 +213,13 @@ export function initSettings(w: Win, arg?: unknown): void {
     if (t.dataset.time) { if (t.value) { S[t.dataset.time as 'nightFrom' | 'nightTo'] = t.value; saveS(); checkNight(apply); } return; }
     if ('zoom' in t.dataset) { S.zoom = +t.value; saveS(); apply(); return; }
     if ('search' in t.dataset) { S.search = t.value; saveS(); return; }
-    if (!hwChange(w, t)) sysChange(w, t);
+    if (!hwChange(w, t) && !sysChange(w, t)) adminChange(w, t);
   });
   r();
   sync();
   hwLoad(w);
   void sysLoad(w);
+  loadAdmin();
   on('updates', () => { if (w.el.isConnected) w.refresh!(); });
   if (app && !U.info && !U.checking) refreshUpdates();
   document.addEventListener('fullscreenchange', () => { if (w.el.isConnected) sync(); });

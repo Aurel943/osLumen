@@ -1,0 +1,188 @@
+#!/bin/sh
+# Administration de l'ordinateur, lancée avec pkexec par Paramètres > Administration (mot de passe à chaque action).
+#   lumen-admin compte-ajouter LOGIN admin|standard NOM   mot de passe lu sur l'entrée standard
+#   lumen-admin mot-de-passe LOGIN                        mot de passe lu sur l'entrée standard
+#   lumen-admin compte-admin LOGIN oui|non                droits d'administrateur
+#   lumen-admin compte-supprimer LOGIN garder|effacer     « garder » : dossier rangé dans /home/comptes-supprimes
+#   lumen-admin connexion-auto LOGIN|-                    compte ouvert au démarrage (« - » : aucun)
+#   lumen-admin nom NOM                                   nom de l'ordinateur
+#   lumen-admin pare-feu etat|activer|couper              affiche ensuite les règles
+#   lumen-admin pare-feu autoriser|retirer REGLE          ex. 22/tcp, 6000:6010/udp
+#   lumen-admin service UNITE                             redémarre un service
+#   lumen-admin nettoyer                                  paquets inutiles, paquets téléchargés, vieux journaux
+#   lumen-admin journal                                   erreurs du système depuis le démarrage (JSON)
+set -eu
+export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+
+stop() { echo "$1" >&2; exit 2; }
+# 127 voudrait dire « mot de passe refusé » pour pkexec : un outil absent est signalé clairement.
+besoin() { command -v "$1" >/dev/null 2>&1 || stop "$1 n’est pas installé"; }
+
+[ "$(id -u)" = 0 ] || stop "droits d’administrateur nécessaires"
+# Les contrôles plus bas se font ligne par ligne : aucun saut de ligne n'entre ici.
+for a in "$@"; do case "$a" in *[[:cntrl:]]*) stop "valeur refusée" ;; esac; done
+# Une action à la fois : deux retraits simultanés pourraient sinon enlever les deux derniers administrateurs.
+exec 9>/run/lumen-admin.lock
+flock -w 30 9 || stop "une autre action d’administration est en cours"
+
+# Compte d'une personne (ni root, ni compte technique).
+personne() {
+  case "$1" in ''|-*|*[!A-Za-z0-9_.-]*) stop "identifiant refusé" ;; esac
+  awk -F: -v l="$1" '$1 == l && $3 >= 1000 && $3 < 60000 { ok = 1 } END { exit !ok }' /etc/passwd || stop "compte introuvable"
+}
+est_admin() { id -nG "$1" 2>/dev/null | tr ' ' '\n' | grep -qx sudo; }
+# Un autre administrateur que $1, qui peut vraiment se connecter (mot de passe non verrouillé) ?
+autre_admin() {
+  for u in $(awk -F: '$3 >= 1000 && $3 < 60000 { print $1 }' /etc/passwd); do
+    [ "$u" != "$1" ] && est_admin "$u" || continue
+    case "$(awk -F: -v l="$u" '$1 == l { print $2 }' /etc/shadow)" in ''|'!'*|'*'*) ;; *) return 0 ;; esac
+  done
+  return 1
+}
+pas_dernier() { autre_admin "$1" || stop "« $1 » est le dernier administrateur : nommez-en d’abord un autre"; }
+lire_mdp() {
+  IFS= read -r mdp || [ -n "$mdp" ] || stop "mot de passe manquant"
+  [ "${#mdp}" -ge 8 ] || stop "le mot de passe doit avoir au moins 8 caractères"
+}
+# Mot de passe transmis par l'entrée standard, jamais dans les arguments (visibles des autres programmes).
+poser_mdp() { printf '%s:%s\n' "$1" "$mdp" | chpasswd >/dev/null 2>&1; }
+
+sans_connexion_auto() {
+  for f in /etc/lightdm/lightdm.conf /etc/lightdm/lightdm.conf.d/*.conf; do
+    if [ -f "$f" ] && grep -q '^[[:space:]]*autologin-user[[:space:]]*=' "$f"; then
+      sed -i 's/^[[:space:]]*autologin-user[[:space:]]*=/#&/' "$f"
+    fi
+  done
+  rm -f /etc/lightdm/lightdm.conf.d/60-lumen-connexion.conf
+}
+connexion_auto_de() { cat /etc/lightdm/lightdm.conf /etc/lightdm/lightdm.conf.d/*.conf 2>/dev/null | grep -q "^[[:space:]]*autologin-user[[:space:]]*=[[:space:]]*$1[[:space:]]*\$"; }
+
+regle_port() {
+  printf '%s\n' "$1" | grep -Eqx '[1-9][0-9]{0,4}(:[1-9][0-9]{0,4})?/(tcp|udp)' || return 1
+  p="${1%/*}"; [ "${p%:*}" -le 65535 ] && [ "${p#*:}" -le 65535 ] && [ "${p%:*}" -le "${p#*:}" ]
+}
+
+case "${1:-}" in
+  compte-ajouter)
+    l="${2:-}"; t="${3:-}"; n="${4:-}"
+    printf '%s\n' "$l" | grep -Eqx '[a-z][a-z0-9_-]{0,30}' || stop "identifiant refusé : lettres minuscules sans accent, chiffres et tirets"
+    case "$t" in admin|standard) ;; *) stop "type de compte inconnu" ;; esac
+    case "$n" in *[:,]*) stop "nom refusé" ;; esac
+    [ "${#n}" -le 120 ] || stop "nom trop long"
+    if getent passwd "$l" >/dev/null || getent group "$l" >/dev/null; then stop "l’identifiant « $l » est déjà pris"; fi
+    [ ! -e "/home/$l" ] || stop "le dossier /home/$l existe déjà"
+    lire_mdp
+    useradd -m -s /bin/bash -c "$n" "$l" || stop "création du compte impossible"
+    if ! poser_mdp "$l"; then userdel -r "$l" >/dev/null 2>&1 || true; stop "mot de passe refusé par le système"; fi
+    chmod 700 "/home/$l"
+    # Mêmes groupes que le compte créé à l'installation : son, vidéo, réseau, disques, imprimantes.
+    for g in audio video netdev plugdev cdrom dip lpadmin scanner bluetooth; do
+      if getent group "$g" >/dev/null; then usermod -aG "$g" "$l"; fi
+    done
+    if [ "$t" = admin ]; then usermod -aG sudo "$l"; fi
+    ;;
+  mot-de-passe)
+    l="${2:-}"; personne "$l"; lire_mdp
+    poser_mdp "$l" || stop "mot de passe refusé par le système"
+    ;;
+  compte-admin)
+    l="${2:-}"; personne "$l"
+    case "${3:-}" in
+      oui) usermod -aG sudo "$l" ;;
+      non)
+        if est_admin "$l"; then pas_dernier "$l"; gpasswd -d "$l" sudo >/dev/null; fi ;;
+      *) stop "choix inconnu" ;;
+    esac
+    ;;
+  compte-supprimer)
+    l="${2:-}"; personne "$l"
+    case "${3:-}" in garder|effacer) ;; *) stop "choix inconnu" ;; esac
+    [ "$(id -u "$l")" != "${PKEXEC_UID:-}" ] || stop "vous ne pouvez pas supprimer le compte ouvert"
+    if est_admin "$l"; then pas_dernier "$l"; fi
+    maison="$(getent passwd "$l" | cut -d: -f6)"
+    opt=""; [ "$3" = garder ] || opt="-r"
+    code=0; userdel $opt "$l" >/dev/null 2>&1 || code=$?
+    case "$code" in
+      0) ;;
+      8) stop "« $l » a encore une session ouverte : fermez-la d’abord" ;;
+      12) echo "compte supprimé, mais son dossier n’a pas pu être effacé" >&2; exit 3 ;;
+      *) stop "suppression impossible (code $code)" ;;
+    esac
+    if connexion_auto_de "$l"; then sans_connexion_auto; fi
+    if [ "$3" = garder ] && [ -d "$maison" ] && [ "$maison" = "/home/$l" ]; then
+      # Hors de portée d'un futur compte qui recevrait le même numéro.
+      install -d -m 700 -o root -g root /home/comptes-supprimes
+      dest="/home/comptes-supprimes/$l-$(date +%Y-%m-%d)"; i=2
+      while [ -e "$dest" ]; do dest="/home/comptes-supprimes/$l-$(date +%Y-%m-%d)-$i"; i=$((i + 1)); done
+      mv "$maison" "$dest" || { echo "compte supprimé, mais son dossier est resté dans $maison" >&2; exit 3; }
+      echo "$dest"
+    fi
+    ;;
+  connexion-auto)
+    l="${2:-}"
+    [ -d /etc/lightdm ] || stop "l’écran de connexion de Lumen OS n’est pas installé"
+    [ "$l" = - ] || personne "$l"
+    sans_connexion_auto
+    if [ "$l" != - ]; then
+      mkdir -p /etc/lightdm/lightdm.conf.d
+      printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\nautologin-session=lumen-os\n' "$l" > /etc/lightdm/lightdm.conf.d/60-lumen-connexion.conf
+      groupadd -f autologin; usermod -aG autologin "$l"
+    fi
+    ;;
+  nom)
+    n="${2:-}"
+    printf '%s\n' "$n" | grep -Eqx '[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?' || stop "nom refusé : lettres sans accent, chiffres et tirets"
+    besoin hostnamectl
+    # /etc/hosts d'abord : sans cette ligne, sudo et d'autres programmes attendent une réponse du réseau.
+    if grep -q '^127\.0\.1\.1[[:space:]]' /etc/hosts 2>/dev/null; then sed -i "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1\t$n/" /etc/hosts
+    else printf '127.0.1.1\t%s\n' "$n" >> /etc/hosts; fi
+    hostnamectl set-hostname "$n" || stop "le système refuse ce nom"
+    ;;
+  pare-feu)
+    besoin ufw
+    r="${3:-}"
+    case "${2:-}" in
+      etat) ;;
+      activer) ufw --force enable >/dev/null || stop "activation du pare-feu impossible" ;;
+      couper) ufw disable >/dev/null || stop "arrêt du pare-feu impossible" ;;
+      autoriser) regle_port "$r" || stop "port refusé"; ufw allow "$r" >/dev/null || stop "règle refusée par le pare-feu" ;;
+      retirer)
+        # Aussi les règles par nom d'appli (« OpenSSH ») ou par port seul, posées dans le Terminal.
+        printf '%s\n' "$r" | grep -Eqx '[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,60}' || stop "règle refusée"
+        ufw --force delete allow "$r" >/dev/null || stop "règle introuvable" ;;
+      *) stop "action inconnue" ;;
+    esac
+    ufw show added
+    ;;
+  service)
+    u="${2:-}"
+    case "$u" in ''|-*|*[!A-Za-z0-9@_.:-]*) stop "service refusé" ;; *.service) ;; *) stop "service refusé" ;; esac
+    case "$u" in
+      lightdm.*|gdm*|sddm.*|display-manager.*|dbus*|systemd-logind.*|user@*|user-runtime-dir@*|polkit.*)
+        stop "redémarrer ce service fermerait votre session : redémarrez plutôt l’ordinateur" ;;
+    esac
+    [ "$(systemctl show -p LoadState --value "$u")" = loaded ] || stop "service inconnu"
+    systemctl reset-failed "$u" 2>/dev/null || true
+    systemctl restart "$u" >/dev/null 2>&1 || stop "le service n’a pas redémarré : voyez le journal du système"
+    ;;
+  nettoyer)
+    besoin apt-get
+    # Rien qui fasse tourner Lumen OS ne doit partir avec les paquets inutiles.
+    if apt-get -s autoremove | grep -Eq '^(Remv|Purg) (lumen-os|lightdm|openbox|xserver-xorg|network-manager|sudo|polkitd|pkexec|linux-image-amd64|linux-image-arm64|grub-[a-z0-9-]+) '; then
+      stop "le nettoyage retirerait une partie de Lumen OS : annulé"
+    fi
+    apt-get -y -q -o DPkg::Lock::Timeout=60 autoremove >/dev/null || stop "retrait des paquets inutiles impossible"
+    apt-get clean
+    if command -v journalctl >/dev/null 2>&1; then journalctl -q --vacuum-time=14d >/dev/null 2>&1 || true; fi
+    ;;
+  journal)
+    besoin journalctl
+    journalctl -q -b -p err -n 400 --no-pager -o json --output-fields=MESSAGE,SYSLOG_IDENTIFIER,_COMM
+    ;;
+  *)
+    echo "usage : voir l’en-tête de lumen-admin" >&2
+    exit 64
+    ;;
+esac

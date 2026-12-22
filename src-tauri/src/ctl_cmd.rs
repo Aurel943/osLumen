@@ -7,17 +7,22 @@ use std::process::{Command, Output, Stdio};
 
 /// Lance un programme du système, sorties en anglais (les analyses en dépendent), sans fenêtre console sous Windows.
 /// Arrêté au bout de `secs` secondes : certains outils attendent indéfiniment un service absent (bluetoothctl sans bluetoothd).
-pub(crate) fn run_for(prog: &str, args: &[&str], secs: u64) -> Result<Output, String> {
-    use std::io::Read;
+pub(crate) fn run_for(prog: &str, args: &[&str], secs: u64) -> Result<Output, String> { run_with(prog, args, secs, None) }
+
+/// Comme run_for, avec un texte sur l'entrée standard : un mot de passe n'apparaît jamais dans les arguments.
+pub(crate) fn run_with(prog: &str, args: &[&str], secs: u64, input: Option<&str>) -> Result<Output, String> {
+    use std::io::{Read, Write};
     use std::time::{Duration, Instant};
     let mut c = Command::new(prog);
-    c.args(args).env("LC_ALL", "C").env("LANG", "C").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(args).env("LC_ALL", "C").env("LANG", "C").stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     let mut child = c.spawn().map_err(|e| format!("{prog} : {e}"))?;
+    // Quelques octets : ils tiennent dans le tube, l'écriture ne bloque pas. L'entrée est ensuite fermée.
+    if let (Some(t), Some(mut i)) = (input, child.stdin.take()) { let _ = i.write_all(t.as_bytes()); }
     // Lecture dans des fils à part : une sortie abondante ne bloque jamais le programme.
     let mut out = child.stdout.take().expect("sortie redirigée");
     let mut err = child.stderr.take().expect("erreurs redirigées");

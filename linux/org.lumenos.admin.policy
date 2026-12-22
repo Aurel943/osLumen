@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Lumen OS</vendor>
+  <!-- auth_admin sans « keep » : le mot de passe est redemandé pour chaque action. -->
+  <action id="org.lumenos.admin">
+    <description>Administrer l’ordinateur : comptes, pare-feu, services, nettoyage</description>
+    <message>Pour administrer l’ordinateur, saisissez le mot de passe d’un administrateur.</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/lumen-os/lumen-admin</annotate>
+  </action>
+</policyconfig>

@@ -1,4 +1,5 @@
 mod a11y_cmd;
+mod admin_cmd;
 mod apps_cmd;
 mod config_cmd;
 mod audio_cmd;
@@ -106,6 +107,12 @@ pub fn run() {
             region_cmd::region_get,
             region_cmd::keyboard_set,
             region_cmd::system_region_set,
+            admin_cmd::admin_info,
+            admin_cmd::admin_do,
+            admin_cmd::admin_services,
+            admin_cmd::admin_storage,
+            admin_cmd::admin_journal,
+            admin_cmd::password_change,
             hw_cmd::screen_off,
             hw_cmd::night_set,
             sysinfo_cmd::system_info,
