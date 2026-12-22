@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Installe vraiment Lumen OS depuis son ISO dans une machine virtuelle, puis essaie le système installé.
 
-Usage : test-installation.py lumen-os_ARCH.iso [dossier des captures] [dossier de travail]
+Usage : test-installation.py lumen-os_ARCH.iso [dossier des captures] [dossier de travail] [--installe]
+
+Avec --installe, le dossier de travail contient déjà un système installé (disque.qcow2, vars.fd).
 
 1. Mode essai : l'image démarre (UEFI, démarrage sécurisé sur PC) jusqu'au bureau.
 2. Installation : l'installateur est utilisé comme par une personne (clavier et souris), sur un disque vide.
@@ -107,6 +109,7 @@ class Essai:
         m = self.m
         m.demarrer(); self.qui = 'ada'
         self.ok(m.attendre('systemctl is-active lightdm && pgrep -u ada -x lumen-os', 400 * self.lent), f'{nom} : la session s’ouvre')
+        self.ok(m.attendre('command -v xdotool || { apt-get update -q && apt-get install -y -q xdotool; }', 300 * self.lent), 'Internet et dépôts accessibles')
         time.sleep(15 * self.lent); self.capture(f'{nom}-verrouille')
         coffre = '/home/ada/.local/share/app.lumenos.desktop/coffre.json'
         if faux:
@@ -119,38 +122,84 @@ class Essai:
         time.sleep(5 * self.lent)
         self.capture(f'{nom}-ouvert')
 
-    def dans_session(self, cmd: str) -> str:
-        """Commande lancée depuis la session graphique, avec ses variables (comme depuis le menu ou le terminal)."""
-        return ("env $(tr '\\0' '\\n' < /proc/$(pgrep -u ada -x lumen-os | head -1)/environ | grep -E '^(DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|XDG_[A-Z_]+|HOME|LANG)=' | tr '\\n' ' ') "
-                f"setpriv --reuid=ada --regid=ada --init-groups {cmd}")
-
     def admin(self, nom: str, cmd: str, delai: int = 60) -> None:
-        """Action d'administration : la fenêtre du mot de passe s'ouvre, on le tape."""
-        self.m.sh(f"rm -f /tmp/admin.*; (setsid systemd-run --quiet --collect --property=PAMName= true; :) 2>/dev/null; ({self.lancer(cmd)} >/tmp/admin.log 2>&1; echo $? > /tmp/admin.fin) &")
-        self.ok(self.m.attendre("DISPLAY=:0 XAUTHORITY=/home/ada/.Xauthority xdotool search --onlyvisible --class lxpolkit", 40 * self.lent), f'{nom} : le mot de passe est demandé')
+        """Action d'administration lancée dans la session d'ada : la fenêtre du mot de passe s'ouvre, on le tape."""
+        self.m.sh(f"""rm -f /tmp/admin.*; P=$(pgrep -u ada -x lumen-os | head -1)
+cat > /tmp/admin.sh <<'FIN'
+echo $$ > /sys/fs/cgroup$(cut -d: -f3 /proc/$1/cgroup)/cgroup.procs
+while IFS= read -r -d '' v; do case "$v" in DISPLAY=*|XAUTHORITY=*|DBUS_SESSION_BUS_ADDRESS=*|XDG_*|HOME=*|LANG=*) export "$v" ;; esac; done < /proc/$1/environ
+setpriv --reuid=ada --regid=ada --init-groups pkexec {cmd} > /tmp/admin.log 2>&1 < /dev/null
+echo $? > /tmp/admin.fin
+FIN
+setsid bash /tmp/admin.sh $P > /dev/null 2>&1 &""")
+        self.ok(self.m.attendre('DISPLAY=:0 XAUTHORITY=/home/ada/.Xauthority xdotool search --onlyvisible --class lxpolkit', 40 * self.lent), f'{nom} : le mot de passe est demandé')
         time.sleep(2 * self.lent); self.capture(nom)
         self.x(f'type --delay 80 {MDP}', 'key Return')
         fini = self.m.attendre('test -s /tmp/admin.fin', delai * self.lent, 5)
         r = self.m.sh('cat /tmp/admin.fin; tail -5 /tmp/admin.log')
         self.ok(fini and r.split('\n')[0] == '0', f'{nom} : fait' if fini and r.startswith('0') else f'{nom} : {r}')
 
-    def lancer(self, cmd: str) -> str: return self.dans_session(cmd)
+    def eteindre(self) -> None:
+        self.m.sh('sync; systemctl poweroff --no-block'); self.m.attendre_arret(90 * self.lent); self.m.arreter()
+
+    def essayer(self) -> None:
+        m, lib = self.m, '/usr/libexec/lumen-os'
+        self.ouvrir('premier', faux=True)
+        self.ok(m.sh("findmnt -no FSROOT /; findmnt -no FSROOT /home; swapon --noheadings | wc -l; timedatectl show -p Timezone --value") == '/@\n/@home\n1\nEurope/Paris', 'disque, fichier d’échange et heure bien réglés')
+        self.ok(m.sh('systemctl --failed --no-legend --plain | grep -v clamav-freshclam | wc -l') == '0', 'aucun service en panne')
+        self.ok(m.sh('ufw status | head -1').endswith('active'), 'pare-feu actif')
+
+        # Antivirus : signatures, puis le fichier d'essai standard, inoffensif, dans Téléchargements.
+        if m.attendre('ls /var/lib/clamav/daily.c?d /var/lib/clamav/main.c?d', 600 * self.lent, 15):
+            m.sh(f"su ada -c 'printf %s \"$1\" > ~/Téléchargements/facture.exe' -- - '{EICAR}'")
+            self.ok(m.attendre('test ! -e /home/ada/Téléchargements/facture.exe && ls /home/ada/.local/share/app.lumenos.desktop/quarantaine/*.q', 120 * self.lent), 'menace mise en quarantaine')
+            self.capture('antivirus')
+        else: self.dire('– antivirus NON ESSAYÉ : signatures impossibles à télécharger ici')
+
+        self.admin('administration', f'{lib}/lumen-admin nom essai-lumen')
+        self.ok(m.sh('hostname') == 'essai-lumen', 'nom de l’ordinateur changé')
+        self.admin('mise-a-jour', f'{lib}/lumen-maj installer', 1200)
+        copie = m.sh('head -1 /var/lib/lumen-os/retours').split('|')[0]
+        self.ok(len(copie) == 15, f'système copié avant la mise à jour ({copie})')
+
+        # Après la « mise à jour ratée » : un fichier du système et un fichier personnel, dont seul le second doit rester.
+        m.sh('echo rate > /etc/essai-marqueur; su ada -c "echo garde > ~/Documents/essai.txt"')
+        self.ok(m.sh(f'{lib}/lumen-retour restaurer {copie} && echo oui', 120 * self.lent).endswith('oui'), 'retour en arrière demandé')
+        self.eteindre()
+        self.ouvrir('retour')
+        self.ok(m.sh('findmnt -no FSROOT /; ls /etc/essai-marqueur 2>/dev/null; cat /home/ada/Documents/essai.txt') == '/@\ngarde', 'système d’avant revenu, fichiers personnels gardés')
+
+        # Depuis le menu de démarrage, comme si le système ne s'ouvrait plus.
+        t = m.sh(f"grep -o \"menuentry '[^']*'\" /boot/grub/lumen-retour.cfg | tail -1 | cut -d\"'\" -f2")
+        self.ok(t.startswith('Lumen OS du '), f'copie au menu de démarrage : {t}')
+        m.sh(f"grub-reboot 'Revenir en arrière (avant une mise à jour)>{t}'")
+        self.eteindre()
+        self.ouvrir('copie')
+        self.ok(m.sh('findmnt -no FSROOT /').startswith('/@retour-'), 'démarré sur la copie')
+        self.ok(m.sh(f'{lib}/lumen-retour garder && echo oui', 120 * self.lent).endswith('oui'), 'copie gardée')
+        self.eteindre()
+        self.ouvrir('garde')
+        self.ok(m.sh('findmnt -no FSROOT /') == '/@', 'la copie est devenue le système habituel')
+        self.eteindre()
 
 
 def main() -> int:
-    iso, captures = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'captures'
-    travail = sys.argv[3] if len(sys.argv) > 3 else tempfile.mkdtemp()
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    iso, captures = args[0], args[1] if len(args) > 1 else 'captures'
+    travail = args[2] if len(args) > 2 else tempfile.mkdtemp()
     os.makedirs(captures, exist_ok=True)
     e = Essai(iso, captures, travail)
     try:
-        e.installer()
+        if '--installe' not in sys.argv: e.installer()
+        e.essayer()
+        e.dire('tout est bon')
         return 0
     except (Echec, TimeoutError, RuntimeError) as x:
         print(f'ÉCHEC : {x}', file=sys.stderr, flush=True)
         return 1
     finally:
         e.m.arreter()
-        if len(sys.argv) <= 3: shutil.rmtree(travail, ignore_errors=True)
+        if len(args) <= 2: shutil.rmtree(travail, ignore_errors=True)
 
 
 if __name__ == '__main__':
