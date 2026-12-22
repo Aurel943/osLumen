@@ -12,7 +12,7 @@ export interface ExeSupport { available: boolean; native: boolean; firstRun: boo
 export type PowerAction = 'shutdown' | 'reboot' | 'suspend' | 'logout';
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  if (!inTauri()) throw new Error('Disponible seulement dans l’appli de bureau');
+  if (!inTauri()) throw new Error('Disponible seulement dans Lumen OS installé');
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<T>(cmd, args);
 }

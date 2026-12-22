@@ -54,7 +54,7 @@ export function initMonitor(w: Win): void {
 </div>
 <h3>Fenêtres de Lumen <span>${wins.length}</span></h3>
 <div class="tbl">${wins.length ? wins.map(x => `<div class="tr"><span>${esc(apps[x.app]?.n ?? x.app)}</span><span class="mut">${$t(x) !== apps[x.app]?.n ? esc($t(x)) : ''}</span><button data-go="${x.id}">Afficher</button><button data-end="${x.id}" class="danger">Fin de tâche</button></div>`).join('') : '<p class="mut">Aucune fenêtre ouverte.</p>'}</div>
-${web ? `<p class="note">Dans un navigateur, le processeur, le débit et les autres programmes sont masqués pour protéger votre vie privée. <a href="${DOWNLOAD_URL}" target="_blank" rel="noopener">L’appli de bureau</a> affiche les vraies mesures de l’ordinateur.</p>`
+${web ? `<p class="note">Dans un navigateur, le processeur, le débit et les autres programmes sont masqués pour protéger votre vie privée. <a href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Lumen OS installé</a> affiche les vraies mesures de l’ordinateur.</p>`
     : `<h3>Processus de l’ordinateur <span>les plus actifs</span></h3><div class="tbl">${i.procs.map(p => `<div class="tr pr"><span title="Processus n° ${p.pid}">${esc(p.name)}</span><span>${p.cpu.toFixed(1)} %</span><span>${bytes(p.mem)}</span>${p.killable ? `<button data-kill="${p.pid}" data-name="${esc(p.name)}" class="danger" aria-label="Arrêter ${esc(p.name)}">Arrêter</button>` : '<span class="mut" title="Processus du système, d’un autre utilisateur ou de Lumen OS">—</span>'}</div>`).join('')}</div>`}
 ${journalHTML()}
 </div>`;

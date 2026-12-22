@@ -1,4 +1,6 @@
-name: Appli de bureau
+# Lumen OS (le système) : tests sur chaque PR ; paquets .deb, image ISO et publication à chaque push sur main.
+# Linux seulement : il n'y a plus d'appli Windows, macOS ou AppImage.
+name: Lumen OS
 
 on:
   push:
@@ -14,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Tests Rust (commande de corbeille) : sur chaque PR.
+  # Tests Rust : sur chaque PR.
   rust-tests:
     runs-on: ubuntu-22.04
     steps:
@@ -33,33 +35,7 @@ jobs:
       - run: cargo test
         working-directory: src-tauri
 
-  # Le code propre à Windows (son, Wi-Fi) doit compiler avant la fusion.
-  # macOS n'est pas testé ici (machines GitHub souvent indisponibles) : le build de main le compile après la fusion.
-  check:
-    if: github.event_name == 'pull_request'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-      - run: npm ci
-      - run: npm run build
-      - run: cargo check
-        working-directory: src-tauri
-      - run: cargo test
-        working-directory: src-tauri
-
-  # Installateurs Windows, macOS et Linux : à chaque push sur main (ou à la demande).
+  # Paquets .deb, contenu dans l'ISO et lus par les mises à jour : à chaque push sur main (ou à la demande).
   build:
     if: github.event_name != 'pull_request'
     needs: rust-tests
@@ -67,20 +43,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            name: windows
-          # Mac : sur les machines Intel de GitHub (les Mac à puce Apple sont souvent saturés et refusent le travail),
-          # en appli « universelle » qui tourne nativement sur puce Apple comme sur Intel.
-          - os: macos-15-intel
-            name: macos
-            args: --target universal-apple-darwin
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
           - os: ubuntu-22.04
             name: linux
-          # Linux ARM (machines virtuelles sur Mac à puce Apple, Raspberry Pi…) : paquet .deb seulement.
+          # ARM : machines virtuelles sur Mac à puce Apple, Raspberry Pi…
           - os: ubuntu-22.04-arm
             name: linux-arm
-            args: --bundles deb
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -89,32 +56,21 @@ jobs:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.targets }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-      - if: startsWith(matrix.name, 'linux')
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: npm ci
       - name: Construire
         shell: bash
         env:
           # Numéro de version comparé par Paramètres > Mises à jour (« build-N » des versions publiées).
           LUMEN_BUILD: ${{ github.run_number }}
-          # Clé qui signe les mises à jour automatiques (Windows, macOS, AppImage). Sans elle, pas de mise à jour automatique.
+          # Clé qui signe les paquets. Sans elle, Lumen OS refuse de s'installer cette version tout seul.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: |
-          # Version 1.1.N : le module de mise à jour compare ce numéro avec celui de latest.json.
-          CONF="{\"version\":\"1.1.${LUMEN_BUILD}\"}"
-          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            CONF="{\"version\":\"1.1.${LUMEN_BUILD}\",\"bundle\":{\"createUpdaterArtifacts\":true}}"
-          else
-            echo "::warning::Secret TAURI_SIGNING_PRIVATE_KEY absent : pas de mise à jour automatique pour cette version."
-            unset TAURI_SIGNING_PRIVATE_KEY
-          fi
-          npx tauri build ${{ matrix.args }} --config "$CONF"
+          npx tauri build --bundles deb --config "{\"version\":\"1.1.${LUMEN_BUILD}\"}"
           # Paquets .deb signés avec la même clé : Lumen OS vérifie la signature et la version avant de les installer.
           if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
             for deb in src-tauri/target/release/bundle/deb/*.deb; do
@@ -123,23 +79,19 @@ jobs:
               npx tauri signer sign --app-version "1.1.${LUMEN_BUILD}" "$deb" >/dev/null
               test -s "$deb.sig"
             done
+          else
+            echo "::warning::Secret TAURI_SIGNING_PRIVATE_KEY absent : paquets non signés, pas de mise à jour automatique pour cette version."
           fi
       - uses: actions/upload-artifact@v7
         with:
           name: lumen-os-${{ matrix.name }}
           path: |
-            src-tauri/target/release/bundle/msi/*.msi
-            src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/deb/*.deb
-            src-tauri/target/release/bundle/appimage/*.AppImage
-            src-tauri/target/release/bundle/*/*.sig
-            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-            src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
-            src-tauri/target/universal-apple-darwin/release/bundle/macos/*.sig
+            src-tauri/target/release/bundle/deb/*.sig
           if-no-files-found: error
 
   # Image ISO de Lumen OS (mode essai + installateur), à partir du paquet .deb amd64.
-  # ISO et publication : à chaque push sur main, ou à la demande (Actions → Appli de bureau → Run workflow).
+  # ISO et publication : à chaque push sur main, ou à la demande (Actions → Lumen OS → Run workflow).
   iso:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
@@ -200,7 +152,7 @@ jobs:
           name: demarrage-iso
           path: captures
 
-  # Publie les installateurs dans une version GitHub : la page « releases/latest » pointe toujours sur la dernière.
+  # Publie l'ISO et les paquets dans une version GitHub : la page « releases/latest » pointe toujours sur la dernière.
   release:
     # L'ISO est ajoutée si elle a été construite et a démarré jusqu'au bureau ; sinon la version sort sans elle.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !cancelled() && needs.build.result == 'success'
@@ -237,25 +189,20 @@ jobs:
             fi
           done
           cp linux/install.sh fixed/install.sh
-          # latest.json : ce que lit le module de mise à jour de l'appli (Windows, macOS, AppImage).
-          # Les autres fichiers .sig ne sont pas publiés à part : leur contenu va dans latest.json.
-          python3 linux/latest-json.py dist "https://github.com/$GH_REPO/releases/download/build-$N/" "1.1.$N" fixed/latest.json
-          find dist -name '*.sig' -delete
-          # Les artefacts arrivent rangés en sous-dossiers (deb/, dmg/, msi/…) : on prend tous les fichiers.
+          # Les paquets ne sont publiés que sous leur nom fixe, avec leur signature.
+          find dist \( -name '*.sig' -o -name '*.deb' \) -delete
           mapfile -t FILES < <(find dist fixed -type f)
           printf '%s\n' "${FILES[@]}"
           cat > notes.md <<'NOTES'
-          Installateurs de l'appli de bureau Lumen OS, construits automatiquement depuis `main`.
+          Lumen OS, construit automatiquement depuis `main`.
 
-          | Système | Fichier |
+          | Pour | Fichier |
           |---|---|
-          | Windows | `.msi` ou `-setup.exe` |
-          | macOS (puce Apple ou Intel) | `.dmg` |
-          | Linux | `.AppImage` (toutes distributions) ou `.deb` (Debian, Ubuntu ; `amd64` ou `arm64`) |
-          | Machine virtuelle ou PC | `lumen-os_amd64.iso` : Lumen OS complet. Démarrez dessus pour l'essayer, puis « Installer Lumen OS » (processeur Intel ou AMD) |
-          | Debian ou Ubuntu déjà installée | `install.sh` : transforme une Debian ou Ubuntu sans bureau en machine Lumen OS (voir le guide `docs/installer-lumen-os.md`) |
+          | PC ou machine virtuelle (processeur Intel ou AMD) | `lumen-os_amd64.iso` : le système complet. Démarrez dessus pour l'essayer, puis « Installer Lumen OS » |
+          | Debian ou Ubuntu déjà installée, Intel, AMD ou ARM | `install.sh` : la transforme en machine Lumen OS (voir le guide `docs/installer-lumen-os.md`) |
 
-          Les installateurs ne sont pas signés par un éditeur reconnu : Windows SmartScreen affiche « Informations complémentaires → Exécuter quand même ». Sur Mac, la première ouverture est refusée : Réglages Système → Confidentialité et sécurité → « Ouvrir quand même ». Si macOS dit que l’app est « endommagée », dans le Terminal : `xattr -cr "/Applications/Lumen OS.app"`.
+          Les fichiers `.deb` et `.deb.sig` servent aux mises à jour, que Lumen OS installe seul depuis Paramètres → Mises à jour.
+          Pour un aperçu sans rien installer : https://aurel943.github.io/osLumen/
           NOTES
           # Relançable : si la version existe déjà (essai précédent interrompu), on remplace ses fichiers.
           if gh release view "build-$N" >/dev/null 2>&1; then
