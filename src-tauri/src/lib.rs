@@ -18,6 +18,7 @@ mod pty_cmd;
 mod region_cmd;
 mod coffre;
 mod media_srv;
+mod partages_cmd;
 mod retour_cmd;
 mod secu_cmd;
 mod sites;
@@ -122,6 +123,10 @@ pub fn run() {
             admin_cmd::admin_storage,
             admin_cmd::admin_journal,
             admin_cmd::password_change,
+            partages_cmd::share_connect,
+            partages_cmd::share_disconnect,
+            partages_cmd::share_discover,
+            partages_cmd::share_remove,
             coffre::vault_status,
             coffre::vault_create,
             coffre::vault_open,

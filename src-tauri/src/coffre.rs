@@ -24,7 +24,11 @@ pub struct Entree { pub id: String, pub site: String, pub user: String, pub pass
 
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
-struct Contenu { entrees: Vec<Entree>, /** Sites où l'on ne propose plus d'enregistrer. */ jamais: Vec<String> }
+struct Contenu {
+    entrees: Vec<Entree>,
+    /** Sites où l'on ne propose plus d'enregistrer. */ jamais: Vec<String>,
+    /** Mots de passe des partages réseau : (serveur, utilisateur, mot de passe). */ reseau: Vec<(String, String, String)>,
+}
 
 /// Fichier du coffre : tout est en base64, rien n'est lisible sans le mot de passe.
 #[derive(Clone, Serialize, Deserialize)]
@@ -179,6 +183,12 @@ impl Coffre {
     }
     pub fn retirer(&mut self, p: &Path, ids: &[String]) -> Result<(), String> { self.modifier(p, |c| { c.entrees.retain(|e| !ids.contains(&e.id)); Ok(()) }) }
     pub fn jamais(&mut self, p: &Path, s: &str) -> Result<(), String> { self.modifier(p, |c| { if !c.jamais.iter().any(|x| x == s) { c.jamais.push(s.into()); } Ok(()) }) }
+
+    pub fn secret(&self, serveur: &str, user: &str) -> Option<String> { self.contenu().ok()?.reseau.iter().find(|r| r.0 == serveur && r.1 == user).map(|r| r.2.clone()) }
+    pub fn garder_secret(&mut self, p: &Path, serveur: &str, user: &str, mdp: &str) -> Result<(), String> {
+        self.modifier(p, |c| { c.reseau.retain(|r| !(r.0 == serveur && r.1 == user)); c.reseau.push((serveur.into(), user.into(), mdp.into())); Ok(()) })
+    }
+    pub fn oublier_secret(&mut self, p: &Path, serveur: &str, user: &str) -> Result<(), String> { self.modifier(p, |c| { c.reseau.retain(|r| !(r.0 == serveur && r.1 == user)); Ok(()) }) }
 
     /// Mots de passe d'un site : le même hôte, « www. » mis à part. Jamais un sous-domaine ni un domaine voisin.
     pub fn pour(&self, hote: &str) -> Vec<Entree> {

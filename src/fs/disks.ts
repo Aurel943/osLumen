@@ -4,7 +4,10 @@ import type { Path } from './types';
 export const DISK = 'disque:';
 /** Disques montés : premier élément du chemin → dossier de montage. */
 export const roots = new Map<string, string>();
+/** Parmi eux, les dossiers partagés du réseau : pas de corbeille, une suppression y est définitive. */
+export const nets = new Set<string>();
 
+export const onNet = (p: Path): boolean => nets.has(p[0] ?? '');
 export const onDisk = (p: Path): boolean => !!p[0]?.startsWith(DISK);
 /** Même disque (ou dossier personnel des deux côtés) : un déplacement y est immédiat. */
 export const sameDisk = (a: Path, b: Path): boolean => (onDisk(a) ? a[0] : '') === (onDisk(b) ? b[0] : '');

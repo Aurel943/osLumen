@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { decoderTexte, nomRefuse, plier } from './texte';
 import { emit } from '../core/bus';
 import { copyName } from './tree';
-import { onDisk, roots, sameDisk, segLabel } from './disks';
+import { onDisk, onNet, roots, sameDisk, segLabel } from './disks';
 import { FsError, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place, type TrashBin, type TrashItem } from './types';
 
 const Home = { baseDir: BaseDirectory.Home };
@@ -130,9 +130,8 @@ export async function createTauriFS(): Promise<FileSystem> {
     writeImage: (p, u) => guard(async () => { check(p); const [f, o] = loc(p); await writeFile(f, dataURLToBytes(u), o); changed(); }),
     readBytes: p => guard(() => { check(p); return readFile(...loc(p)); }),
     writeBytes: (p, data) => guard(async () => { check(p); const [f, o] = loc(p); await writeFile(f, data, o); changed(); }),
-    // Lecture en continu par le protocole « asset » (portée : dossier personnel, fichiers cachés exclus).
-    // Sous Linux, le lecteur audio et vidéo de WebKit ne sait pas lire les adresses « asset: » : le contenu passe par la mémoire.
-    // Servi morceau par morceau par un petit serveur de cet ordinateur (media_srv.rs) : aucune limite de taille.
+    // Le lecteur audio et vidéo de WebKit ne sait pas lire les adresses « asset: ».
+    // Le contenu est donc servi morceau par morceau par un petit serveur de cet ordinateur (media_srv.rs) : aucune limite de taille.
     mediaURL: p => guard(async () => { check(p); loc(p); return invoke<string>('media_open', { path: rel(p) }); }),
     mediaClose: url => { invoke('media_close', { url }).catch(() => { /* Lumen se ferme */ }); },
     mkdir: p => guard(async () => {
@@ -185,6 +184,7 @@ export async function createTauriFS(): Promise<FileSystem> {
     remove: p => guard(async () => {
       check(p);
       if (!p.length || (onDisk(p) && p.length === 1)) throw new FsError('denied');
+      if (onNet(p)) { await invoke('share_remove', { path: rel(p) }); changed(); return 'deleted' as const; }
       await invoke('move_to_trash', { path: rel(p) }); changed();
       return 'trash' as const;
     }),
