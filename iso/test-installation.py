@@ -115,10 +115,10 @@ class Essai:
         time.sleep(15 * self.lent); self.capture(f'{nom}-verrouille')
         coffre = '/home/ada/.local/share/app.lumenos.desktop/coffre.json'
         if faux:
-            self.x('mousemove 640 300 click 1', 'sleep 2', 'type --delay 80 mauvais-mot', 'key Return'); time.sleep(6 * self.lent)
+            self.x('mousemove 640 300 click 1', f'sleep {2 * self.lent}', 'type --delay 80 mauvais-mot', 'key Return'); time.sleep(6 * self.lent)
             self.capture(f'{nom}-refuse')
             self.ok(m.sh(f'test -e {coffre} && echo oui') != 'oui', 'mauvais mot de passe refusé')
-        self.x('mousemove 640 300 click 1', 'sleep 1', 'key ctrl+a', f'type --delay 80 {MDP}', 'key Return')
+        self.x('mousemove 640 300 click 1', f'sleep {2 * self.lent}', 'key ctrl+a', f'type --delay 80 {MDP}', 'key Return')
         # Le coffre des mots de passe se crée au premier déverrouillage réussi : preuve que la session est ouverte.
         self.ok(m.attendre(f'test -e {coffre}', 60 * self.lent), 'bon mot de passe accepté')
         time.sleep(5 * self.lent)

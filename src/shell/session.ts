@@ -182,7 +182,12 @@ export function initSession(): void {
     if (!$('#sleep').hidden) { $('#sleep').hidden = true; lock(); return; }
     if (locked()) {
       if (!$('#boot').hidden) return;
-      if ($('#lock').classList.contains('ask')) { if (e.key === 'Escape') lock(); return; }
+      if ($('#lock').classList.contains('ask')) {
+        if (e.key === 'Escape') lock();
+        // Champ quitté par un clic à côté : ce qu'on tape y va quand même, dès la première lettre.
+        else if (document.activeElement === document.body) $<HTMLInputElement>('#lkP').focus();
+        return;
+      }
       unlock(); return;
     }
     if (switcherKey(e)) return;

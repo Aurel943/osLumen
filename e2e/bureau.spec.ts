@@ -21,8 +21,11 @@ test('avec un code, rien derrière l’écran de verrouillage ne reçoit le clav
   await page.locator('#lkP').fill('0000');
   await page.locator('#lkP').press('Enter');
   await expect(page.locator('#lkE')).toHaveText('Code incorrect.');
-  await page.locator('#lkP').fill('2468');
-  await page.locator('#lkP').press('Enter');
+  // Un clic à côté a pu faire quitter le champ : la frappe y va quand même, première touche comprise.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.type('2468');
+  await expect(page.locator('#lkP')).toHaveValue('2468');
+  await page.keyboard.press('Enter');
   await expect(page.locator('#lock')).toHaveClass(/up/);
   // Ctrl + Alt + L verrouille de nouveau.
   await page.keyboard.press('Control+Alt+l');
