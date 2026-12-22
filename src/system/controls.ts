@@ -39,7 +39,7 @@ export const isSoftRender = async (): Promise<boolean> => (await info())?.softRe
 /** Inactivité au clavier et à la souris dans toute la session (ms) ; null hors de la session Lumen OS. */
 export const idleMs = (): Promise<number | null> => (inTauri() ? call<number | null>('idle_ms').catch(() => null) : Promise.resolve(null));
 /** Verrouillage de l'écran : mot de passe du compte exigé (session Lumen OS installée) et identifiant du compte. */
-export interface LockInfo { account: boolean; login: string }
+export interface LockInfo { account: boolean; login: string; /** Nom choisi à la création du compte. */ name: string }
 export const lockInfo = (): Promise<LockInfo | null> => (inTauri() ? orNull(call<LockInfo>('lock_info')) : Promise.resolve(null));
 /** Session Lumen OS : réduit les autres fenêtres et capture clavier et souris jusqu'au déverrouillage. */
 export const lockEngage = (): Promise<void> => (inTauri() ? call<void>('lock_engage').catch(() => undefined) : Promise.resolve());

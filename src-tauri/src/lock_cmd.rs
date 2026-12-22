@@ -21,6 +21,8 @@ pub struct LockInfo {
     pub account: bool,
     /// Identifiant du compte, affiché sous le champ du mot de passe.
     pub login: String,
+    /// Nom complet choisi à la création du compte (vide s'il n'y en a pas).
+    pub name: String,
 }
 
 static LOCKED: AtomicBool = AtomicBool::new(false);
@@ -64,7 +66,7 @@ pub fn record(ok: bool, now: Instant) {
 
 #[tauri::command]
 pub fn lock_info() -> LockInfo {
-    LockInfo { account: account_mode(), login: login_name().unwrap_or_default() }
+    LockInfo { account: account_mode(), login: login_name().unwrap_or_default(), name: crate::admin_cmd::my_name() }
 }
 
 /// Verrouille : fenêtres des autres applis réduites, Lumen OS au premier plan, clavier et souris capturés.

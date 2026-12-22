@@ -49,7 +49,8 @@ class Essai:
 
     def x(self, *args: str, delai: int = 120) -> str:
         """Clavier et souris de la personne devant l'écran."""
-        return self.m.sh(f'export DISPLAY=:0 XAUTHORITY=/home/{self.qui}/.Xauthority; ' + '; '.join(f'xdotool {a}' if not a.startswith('sleep') else a for a in args), delai)
+        cmd = 'export DISPLAY=:0; ' + '; '.join(f'xdotool {a}' if not a.startswith('sleep') else a for a in args)
+        return self.m.sh(f'su {self.qui} -c {shlex.quote(cmd)}', delai)
 
     def bureau(self, delai: int) -> bool:
         fin = time.time() + delai * self.lent
@@ -74,7 +75,7 @@ class Essai:
         self.capture('mode-essai')
 
         m.sh("(setsid su lumen -c 'DISPLAY=:0 lumen-install' >/tmp/installateur.log 2>&1 &)")
-        self.ok(m.attendre(f"DISPLAY=:0 XAUTHORITY=/home/lumen/.Xauthority xdotool search --name '{FEN}'", 60 * self.lent), 'l’installateur s’ouvre')
+        self.ok(m.attendre(f"su lumen -c 'DISPLAY=:0 xdotool search --name \"{FEN}\"'", 60 * self.lent), 'l’installateur s’ouvre')
         # Recherche du matériel terminée : le bouton « Suivant » répond.
         time.sleep(12 * self.lent)
         self.x('key alt+s'); time.sleep(3 * self.lent); self.capture('emplacement')
@@ -137,7 +138,7 @@ FIN""")
         """Action d'administration lancée dans la session d'ada : la fenêtre du mot de passe s'ouvre, on le tape."""
         self.m.sh('rm -f /tmp/admin.*')
         self.session(f'(setsid sh -c "pkexec {cmd}; echo \\$? > /tmp/admin.fin" > /tmp/admin.log 2>&1 &)')
-        self.ok(self.m.attendre('DISPLAY=:0 XAUTHORITY=/home/ada/.Xauthority xdotool search --onlyvisible --class lxpolkit', 40 * self.lent), f'{nom} : le mot de passe est demandé')
+        self.ok(self.m.attendre("su ada -c 'DISPLAY=:0 xdotool search --onlyvisible --class lxpolkit'", 40 * self.lent), f'{nom} : le mot de passe est demandé')
         time.sleep(2 * self.lent); self.capture(nom)
         self.x(f'type --delay 80 {MDP}', 'key Return')
         fini = self.m.attendre('test -s /tmp/admin.fin', delai * self.lent, 5)
@@ -151,7 +152,8 @@ FIN""")
         m, lib = self.m, '/usr/libexec/lumen-os'
         self.ouvrir('premier', faux=True)
         self.ok(m.sh("findmnt -no FSROOT /; findmnt -no FSROOT /home; swapon --noheadings | wc -l; timedatectl show -p Timezone --value") == '/@\n/@home\n1\nEurope/Paris', 'disque, fichier d’échange et heure bien réglés')
-        self.ok(m.sh('systemctl --failed --no-legend --plain | wc -l') == '0', 'aucun service en panne')
+        panne = m.sh('systemctl --failed --no-legend --plain')
+        self.ok(not panne, f'aucun service en panne {panne}'.rstrip())
         self.ok(m.sh('ufw status | head -1').endswith('active'), 'pare-feu actif')
 
         # VPN, comme l'ajoute Paramètres › Réseau : le compte y a droit sans mot de passe.

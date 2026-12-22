@@ -1,6 +1,7 @@
 import { $ } from '../core/dom';
 import { inTauri } from '../core/env';
-import { S } from '../settings/state';
+import { DEFAULTS, S, saveS } from '../settings/state';
+import { apply } from '../settings/apply';
 import { W, close, getActive } from '../wm/wm';
 import { handleShortcut } from './shortcuts';
 import { switcherKey } from './switcher';
@@ -147,7 +148,11 @@ export function initSession(): void {
   // (et le mot de passe du compte) qui protège l'ordinateur.
   setInert(true);
   void lockEngage();
-  infoP = lockInfo().then(i => { acct = i; infoReady = true; });
+  infoP = lockInfo().then(i => {
+    acct = i; infoReady = true;
+    // Nom donné à l'installation, tant que la personne n'en a pas choisi un autre dans Paramètres.
+    if (i?.account && i.name && S.user === DEFAULTS.user) { S.user = i.name.slice(0, 30); saveS(); apply(); }
+  });
   watchIdle();
   $('#lock').onclick = e => { if (!(e.target as Element).closest('#lkF')) unlock(); };
   $('#sleep').onclick = () => { $('#sleep').hidden = true; lock(); };
