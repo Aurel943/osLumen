@@ -1,0 +1,7 @@
+#ring{position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:9700;display:grid;gap:10px;width:min(360px,calc(100vw - 24px))}
+.ringc{background:var(--win);color:var(--ink);border:1px solid var(--line);border-top:4px solid var(--ac);border-radius:12px;box-shadow:var(--sh);padding:16px 18px;text-align:center;animation:pop .15s}
+.ringc b{font-size:18px;overflow-wrap:anywhere}
+.ringc p{margin:4px 0 14px;color:var(--mut)}
+.ringc div{display:flex;gap:8px;justify-content:center}
+.ringc button{padding:8px 18px;border-radius:6px;background:var(--hov)}
+.ringc .pri{background:var(--ac);color:#fff}

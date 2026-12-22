@@ -20,6 +20,8 @@ export interface Events {
   'ext:change': [];
   /** Bureaux virtuels : bureau affiché, nombre de bureaux ou fenêtre déplacée. */
   'desk': [];
+  /** La session vient de s'ouvrir, fenêtres précédentes comprises. */
+  'session': [];
   /** Le journal des erreurs a changé. */
   'journal': [];
 }

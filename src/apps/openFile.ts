@@ -56,6 +56,7 @@ export async function openFile(p: Path): Promise<void> {
   if (/\.zip$/i.test(name)) return unzipAsk(p);
   if (isMediaName(name)) { addRecent(p); openApp('media', p); return; }
   if (/\.pdf$/i.test(name)) { addRecent(p); openApp('pdf', p); return; }
+  if (/\.ics$/i.test(name)) { openApp('calendar', p); return; }
   if (!e.image && fs().kind === 'tauri' && !isTextName(p.at(-1)!)) return openWithSystem(p);
   addRecent(p);
   openApp(e.image ? 'viewer' : 'notes', p);

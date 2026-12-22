@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayKey, dueReminders, eventsOn, monthGrid, parseDay, remindAt, type CalEvent } from './events';
+import { dayKey, dueReminders, occursOn, repeatText, skipPast, startsOn, eventsOn, monthGrid, parseDay, remindAt, type CalEvent } from './events';
 
 const ev = (o: Partial<CalEvent>): CalEvent => ({ id: Math.random().toString(36), date: '2026-12-21', time: '', title: 'x', remind: null, ...o });
 
@@ -37,6 +37,38 @@ describe('calendrier', () => {
     const b = ev({ time: '10:30', remind: 15 });
     const c = ev({ time: '10:00', remind: 0, done: true });
     const d = ev({ date: '2026-12-19', time: '10:00', remind: 0 });
-    expect(dueReminders([a, b, c, d], now)).toEqual([a]);
+    expect(dueReminders([a, b, c, d], now)).toEqual([{ e: a, day: a.date }]);
+  });
+
+  it('répète chaque semaine, chaque mois et chaque année', () => {
+    const on = (o: Partial<CalEvent>, ...k: string[]) => k.map((x) => startsOn(ev(o), x));
+    expect(on({ repeat: 'week' }, '2026-12-14', '2026-12-28', '2026-12-29')).toEqual([false, true, false]);
+    expect(on({ repeat: 'week', every: 2 }, '2026-12-28', '2027-01-04')).toEqual([false, true]);
+    expect(on({ repeat: 'week', days: [0, 1, 2, 3, 4] }, '2026-12-25', '2026-12-26', '2026-12-28')).toEqual([true, false, true]);
+    expect(on({ date: '2026-12-31', repeat: 'month' }, '2027-01-31', '2027-02-28', '2027-03-28', '2027-04-30')).toEqual([true, true, false, true]);
+    expect(on({ date: '2024-02-29', repeat: 'year' }, '2025-02-28', '2028-02-28', '2028-02-29')).toEqual([true, false, true]);
+    expect(on({ repeat: 'day', until: '2026-12-23', skip: ['2026-12-22'] }, '2026-12-22', '2026-12-23', '2026-12-24')).toEqual([false, true, false]);
+  });
+
+  it('couvre les événements de plusieurs jours, passage à l’heure d’été compris', () => {
+    const e = ev({ date: '2027-03-27', to: '2027-03-29' });
+    expect(['2027-03-26', '2027-03-27', '2027-03-28', '2027-03-29', '2027-03-30'].map((k) => occursOn(e, k))).toEqual([false, true, true, true, false]);
+    expect(occursOn({ ...e, repeat: 'month' }, '2027-04-29')).toBe(true);
+  });
+
+  it('rappelle chaque occurrence une fois', () => {
+    const e = ev({ time: '08:00', remind: 1440, repeat: 'day' });
+    const now = new Date(2026, 11, 21, 8, 0);
+    expect(dueReminders([e], now).map((x) => x.day)).toEqual(['2026-12-22']);
+    expect(dueReminders([{ ...e, doneOn: '2026-12-22' }], now)).toEqual([]);
+    expect(dueReminders([{ ...e, doneOn: '2026-12-22' }], new Date(2026, 11, 22, 8, 0)).map((x) => x.day)).toEqual(['2026-12-23']);
+    expect(dueReminders([skipPast(e, new Date(2026, 11, 22, 9, 0))], new Date(2026, 11, 22, 9, 0))).toEqual([]);
+    expect(skipPast(ev({ time: '10:00', remind: 0, done: true }), now).done).toBeUndefined();
+  });
+
+  it('décrit la répétition', () => {
+    expect(repeatText(ev({}))).toBe('');
+    expect(repeatText(ev({ repeat: 'week', days: [4, 0, 1, 2, 3] }))).toBe('Du lundi au vendredi');
+    expect(repeatText(ev({ repeat: 'month', every: 3, until: '2027-03-01' }))).toBe('Tous les 3 mois jusqu’au 1 mars 2027');
   });
 });

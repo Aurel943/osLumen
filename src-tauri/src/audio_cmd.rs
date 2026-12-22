@@ -82,6 +82,22 @@ fn read() -> Option<Audio> {
     })
 }
 
+/// Une appli joue-t-elle du son en ce moment (film dans un autre lecteur, appel…) ?
+pub fn sound_running(json: &str) -> bool {
+    serde_json::from_str::<Vec<Value>>(json).unwrap_or_default().iter()
+        .any(|o| o["type"] == NODE && o["info"]["props"]["media.class"] == "Stream/Output/Audio" && o["info"]["state"] == "running")
+}
+
+/// Son en cours, toutes applis confondues : l'ordinateur n'est pas inactif même sans clavier ni souris.
+#[tauri::command]
+pub async fn audio_busy() -> bool {
+    tauri::async_runtime::spawn_blocking(|| {
+        if !cfg!(target_os = "linux") { return false; }
+        if which("pw-dump").is_some() { return ok_for("pw-dump", &[], 6).is_ok_and(|s| sound_running(&s)); }
+        which("pactl").is_some() && ok_for("pactl", &["list", "short", "sinks"], 6).is_ok_and(|s| s.contains("RUNNING"))
+    }).await.unwrap_or(false)
+}
+
 #[tauri::command]
 pub async fn audio_devices() -> Option<Audio> { tauri::async_runtime::spawn_blocking(read).await.ok().flatten() }
 
@@ -152,6 +168,13 @@ mod tests {
         assert_eq!(a.outputs[2].name, "Built-in Audio Digital Stereo (HDMI) Output");
         assert_eq!(a.inputs, [AudioDev { id: "n:52".into(), name: "Micro".into(), current: true }]);
         assert!(parse_pw_dump("rien").is_none());
+    }
+
+    #[test]
+    fn son_en_cours() {
+        let j = |s: &str| format!(r#"[{{"id":53,"type":"PipeWire:Interface:Node","info":{{"state":"{s}","props":{{"media.class":"Stream/Output/Audio"}}}}}}]"#);
+        assert!(sound_running(&j("running")));
+        assert!(!sound_running(&j("idle")) && !sound_running(&j("suspended")) && !sound_running("rien"));
     }
 
     #[test]

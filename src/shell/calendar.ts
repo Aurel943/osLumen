@@ -2,7 +2,7 @@ import { $, esc } from '../core/dom';
 import { on } from '../core/bus';
 import { notifs } from './toast';
 import { openApp } from '../wm/wm';
-import { dayKey, eventsOn } from '../apps/calendar/events';
+import { dayKey, eventsOn, occursOn } from '../apps/calendar/events';
 import { loadEvents } from '../apps/calendar/store';
 
 let calM = new Date();
@@ -12,10 +12,10 @@ export function renderCal(): void {
   const y = calM.getFullYear(), m = calM.getMonth(), t = new Date();
   $('#cm').textContent = calM.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase());
   const first = (new Date(y, m, 1).getDay() + 6) % 7;
-  const evs = loadEvents(), has = new Set(evs.map(e => e.date)), today = dayKey(t);
+  const evs = loadEvents(), today = dayKey(t);
   let c = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(d => `<span class="h">${d}</span>`).join('');
   for (let i = 0; i < 42; i++) {
-    const d = new Date(y, m, i - first + 1), k = dayKey(d), cl = [d.getMonth() !== m ? 'o' : '', k === today ? 't' : '', has.has(k) ? 'ev' : ''].filter(Boolean).join(' ');
+    const d = new Date(y, m, i - first + 1), k = dayKey(d), cl = [d.getMonth() !== m ? 'o' : '', k === today ? 't' : '', evs.some(e => occursOn(e, k)) ? 'ev' : ''].filter(Boolean).join(' ');
     c += `<span data-d="${k}" class="${cl}" role="button" tabindex="-1" title="Ouvrir dans le Calendrier">${d.getDate()}</span>`;
   }
   $('#cg').innerHTML = c;

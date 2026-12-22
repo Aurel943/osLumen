@@ -12,14 +12,15 @@ import { idleMs, isLive, isSession, power } from './controls';
 import { lastInfo } from './live';
 import { batteryDue, energyDue } from './regles';
 
-async function call(cmd: string): Promise<void> {
+async function call<T = void>(cmd: string): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke(cmd);
+  return invoke<T>(cmd);
 }
 
 /** Extinction et veille réglables ici (session Lumen OS, hors mode essai pour la veille). */
 export let energyHere = false;
-let awake = Date.now(), last = Date.now(), prev = 0, offDone = false, warned = false;
+/** `awake` : dernier réveil ou dernière vidéo ; `heard` : dernier son connu, qui ne retarde que la veille. */
+let awake = Date.now(), heard = Date.now(), last = Date.now(), prev = 0, offDone = false, warned = false;
 
 async function tick(live: boolean): Promise<void> {
   const now = Date.now();
@@ -31,8 +32,16 @@ async function tick(live: boolean): Promise<void> {
   if (idle < prev) offDone = warned = false;
   prev = idle;
   const media = [...document.querySelectorAll<HTMLMediaElement>('video,audio')].filter(m => !m.paused);
-  if (media.some(m => m.tagName === 'VIDEO')) return;
-  const d = energyDue(idle, { screenOff: S.screenOff, sleepAfter: live ? 0 : batt ? S.sleepBatt : S.sleepAc, locked: isLocked(), playing: media.length > 0 });
+  if (media.some(m => m.tagName === 'VIDEO')) { awake = heard = now; return; }
+  if (media.length) heard = now;
+  const state = { screenOff: S.screenOff, sleepAfter: live ? 0 : batt ? S.sleepBatt : S.sleepAc, locked: isLocked(), playing: media.length > 0 };
+  const d = { ...energyDue(Math.min(idle, now - heard), state), off: energyDue(idle, state).off };
+  if (!d.off && !d.warn && !d.sleep) return;
+  // Film ou appel dans une autre appli : Lumen OS ne voit pas l'image, mais le son en cours suffit à rester éveillé.
+  if (await call<boolean>('audio_busy').catch(() => false)) {
+    heard = now; d.warn = d.sleep = false;
+    if (!isLocked() && !media.length) { awake = now; d.off = false; }
+  }
   if (d.sleep) {
     awake = last = Date.now(); prev = 0;
     if (lockSecured() && !isLocked()) lock();

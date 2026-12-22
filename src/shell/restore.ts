@@ -1,4 +1,4 @@
-import { on } from '../core/bus';
+import { emit, on } from '../core/bus';
 import { store } from '../core/store';
 import { S } from '../settings/state';
 import { W, getApps, isMin, minimize, moveToDesk, openApp, snapTo, toggleMax, type Win } from '../wm/wm';
@@ -55,6 +55,7 @@ export function restoreSession(host: HTMLElement = document.querySelector<HTMLEl
     w.onresize && w.onresize();
   }
   ready = true;
+  emit('session');
   save();
 }
 

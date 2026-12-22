@@ -45,8 +45,8 @@ export function energySection(): string {
   const batt = group('Batterie', card(b ? `Batterie à ${b.level} %` : 'Batterie', b ? (b.charging ? 'En charge' : 'Sur batterie') : 'Aucune batterie, ou niveau non communiqué'), toggle('battAlert', S.battAlert, 'Alertes de batterie', 'Une notification à 20 % puis à 10 %, même en mode Ne pas déranger'));
   if (!X.session) return batt + group('Écran et veille', card('Extinction de l’écran et veille', inTauri() ? 'Elles se règlent dans les paramètres de l’ordinateur : Lumen OS s’en charge quand il est le bureau de la machine.' : 'Elles se règlent dans les paramètres de votre appareil.', '', 'mise en veille éteindre'));
   return group('Écran et veille',
-    card('Éteindre l’écran', 'Jamais pendant une vidéo ; une minute après le verrouillage', select('num="screenOff"', 'Éteindre l’écran', minutes([0, 2, 5, 10, 15, 30, 60]), String(S.screenOff)), 'extinction veille'),
-    card('Veille, sur secteur', 'L’ordinateur s’endort et se verrouille', select('num="sleepAc"', 'Veille sur secteur', minutes([0, 15, 30, 60, 120, 300]), String(S.sleepAc)), 'mise en veille suspendre'),
+    card('Éteindre l’écran', 'Jamais pendant une vidéo ou un son en cours ; une minute après le verrouillage', select('num="screenOff"', 'Éteindre l’écran', minutes([0, 2, 5, 10, 15, 30, 60]), String(S.screenOff)), 'extinction veille'),
+    card('Veille, sur secteur', 'L’ordinateur s’endort et se verrouille ; jamais pendant qu’un son est joué', select('num="sleepAc"', 'Veille sur secteur', minutes([0, 15, 30, 60, 120, 300]), String(S.sleepAc)), 'mise en veille suspendre'),
     b ? card('Veille, sur batterie', 'Plus court pour garder de l’autonomie', select('num="sleepBatt"', 'Veille sur batterie', minutes([0, 5, 10, 15, 20, 30, 60]), String(S.sleepBatt)), 'mise en veille suspendre') : '') + batt;
 }
 

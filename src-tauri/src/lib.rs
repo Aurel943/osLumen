@@ -100,6 +100,7 @@ pub fn run() {
             backup_cmd::backup_settings,
             backup_cmd::backup_restore,
             audio_cmd::audio_devices,
+            audio_cmd::audio_busy,
             audio_cmd::audio_select,
             audio_cmd::mic_set,
             region_cmd::region_get,
