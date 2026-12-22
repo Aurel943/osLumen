@@ -3,3 +3,5 @@
 set -e
 command -v unattended-upgrade >/dev/null
 printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/90lumen-maj-auto
+# Signatures de l'antivirus : le service permanent suffit. Lancé en même temps, le second échoue (« en panne » à chaque démarrage).
+systemctl disable clamav-freshclam-once.timer clamav-freshclam-once.service

@@ -29,14 +29,14 @@ class Machine:
         self.mon, self.port = f'{dossier}/moniteur.sock', f'{dossier}/port.sock'
         self.disque, self.vars = f'{dossier}/disque.qcow2', f'{dossier}/vars.fd'
         self.qemu = self.s = None
-        self.n = 0
+        self.n, self.pret = 0, False
         hote = {'aarch64': ARM, 'x86_64': 'amd64'}.get(platform.machine())
         self.kvm = hote == arch and os.access('/dev/kvm', os.W_OK)
 
     # --- Machine ---------------------------------------------------------------------------------------------------
     def demarrer(self, iso: str | None = None, disque: bool = True, essai: bool = True) -> None:
         """Démarre sur l'image, ou sur le disque si `iso` est absente. La machine s'arrête au lieu de redémarrer."""
-        self.arreter()
+        self.arreter(); self.pret = False
         for s in (self.mon, self.port):
             if os.path.exists(s): os.remove(s)
         if self.arch == ARM:
@@ -97,6 +97,18 @@ class Machine:
     # --- Commandes dans le système ---------------------------------------------------------------------------------
     def sh(self, cmd: str, delai: int = 120) -> str:
         """Exécute une commande (administrateur) et renvoie sa sortie ; TimeoutError si le système ne répond pas."""
+        self.reveiller(delai)
+        return self._sh(cmd, delai)
+
+    def reveiller(self, delai: int) -> None:
+        """Une ligne envoyée avant que le système n'écoute est perdue : on l'appelle jusqu'à ce qu'il réponde."""
+        fin = time.time() + delai
+        while not self.pret:
+            try: self._sh('true', 10); self.pret = True
+            except TimeoutError:
+                if time.time() > fin: raise TimeoutError(f'le système ne répond pas en {delai} s') from None
+
+    def _sh(self, cmd: str, delai: int) -> str:
         self.n += 1
         fin, tampon = time.time() + delai, b''
         envoye = False

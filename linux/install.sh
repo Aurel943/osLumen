@@ -65,6 +65,9 @@ if command -v unattended-upgrade >/dev/null && [ ! -e "$auto" ]; then
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > "$auto"
 fi
 
+# Signatures de l'antivirus : le service permanent suffit ; le second, lancé en même temps, échoue à chaque démarrage.
+systemctl disable clamav-freshclam-once.timer clamav-freshclam-once.service >/dev/null 2>&1 || true
+
 # Programmes .exe : couche de compatibilité Wine, 64 et 32 bits (beaucoup d'installateurs sont en 32 bits).
 # Seulement sur processeur Intel/AMD ; LUMEN_EXE=0 pour s'en passer.
 if [ "$ARCH" = amd64 ] && [ "${LUMEN_EXE:-1}" != 0 ]; then

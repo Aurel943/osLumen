@@ -13,7 +13,7 @@ Avec --installe, le dossier de travail contient déjà un système installé (di
 Une capture d'écran est gardée à chaque étape. Durée : environ 20 minutes avec KVM, bien plus sans.
 Besoins : qemu-system-x86 et ovmf (ou qemu-system-arm et qemu-efi-aarch64), qemu-utils, python3-pil.
 """
-import os, shutil, sys, tempfile, time
+import os, shlex, shutil, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from machine import Machine, architecture, bureau_visible
@@ -100,7 +100,8 @@ class Essai:
         self.capture('installe')
         with open(os.path.join(self.captures, 'installateur.log'), 'w') as f: f.write(m.sh(f'tail -c 50000 {journal}'))
         self.ok(m.attendre('mount -o ro,subvol=@ $(blkid -t TYPE=btrfs -o device | head -1) /mnt && test -s /mnt/boot/grub/grub.cfg && test -s /mnt/etc/fstab', 30 * self.lent), 'système copié sur le disque')
-        self.ok(m.sh(f"grep -ciE 'installation failed|FAILED' {journal}") == '0', 'l’installateur ne signale aucune erreur')
+        # Dernière étape atteinte : « ( 40 / 40 ) ».
+        self.ok(m.sh(f"grep -E 'Starting job' {journal} | grep -cE '\\( ([0-9]+) / \\1 \\)'") == '1', 'l’installateur est allé jusqu’au bout')
         m.sh('umount /mnt; sync; systemctl poweroff --no-block'); m.attendre_arret(90 * self.lent); m.arreter()
 
     # --- 3 : système installé --------------------------------------------------------------------------------------
@@ -122,16 +123,20 @@ class Essai:
         time.sleep(5 * self.lent)
         self.capture(f'{nom}-ouvert')
 
+    def session(self, cmd: str, delai: int = 60) -> str:
+        """Commande lancée dans la session graphique d'ada, avec ses droits : renvoie sa sortie."""
+        self.m.sh("""cat > /tmp/session.sh <<'FIN'
+P=$(pgrep -u ada -x lumen-os | head -1)
+echo $$ > /sys/fs/cgroup$(cut -d: -f3 /proc/$P/cgroup)/cgroup.procs
+while IFS= read -r -d '' v; do case "$v" in DISPLAY=*|XAUTHORITY=*|DBUS_SESSION_BUS_ADDRESS=*|XDG_*|HOME=*|LANG=*) export "$v" ;; esac; done < /proc/$P/environ
+exec setpriv --reuid=ada --regid=ada --init-groups bash -c "$1" < /dev/null
+FIN""")
+        return self.m.sh(f"bash /tmp/session.sh {shlex.quote(cmd)}", delai * self.lent)
+
     def admin(self, nom: str, cmd: str, delai: int = 60) -> None:
         """Action d'administration lancée dans la session d'ada : la fenêtre du mot de passe s'ouvre, on le tape."""
-        self.m.sh(f"""rm -f /tmp/admin.*; P=$(pgrep -u ada -x lumen-os | head -1)
-cat > /tmp/admin.sh <<'FIN'
-echo $$ > /sys/fs/cgroup$(cut -d: -f3 /proc/$1/cgroup)/cgroup.procs
-while IFS= read -r -d '' v; do case "$v" in DISPLAY=*|XAUTHORITY=*|DBUS_SESSION_BUS_ADDRESS=*|XDG_*|HOME=*|LANG=*) export "$v" ;; esac; done < /proc/$1/environ
-setpriv --reuid=ada --regid=ada --init-groups pkexec {cmd} > /tmp/admin.log 2>&1 < /dev/null
-echo $? > /tmp/admin.fin
-FIN
-setsid bash /tmp/admin.sh $P > /dev/null 2>&1 &""")
+        self.m.sh('rm -f /tmp/admin.*')
+        self.session(f'(setsid sh -c "pkexec {cmd}; echo \\$? > /tmp/admin.fin" > /tmp/admin.log 2>&1 &)')
         self.ok(self.m.attendre('DISPLAY=:0 XAUTHORITY=/home/ada/.Xauthority xdotool search --onlyvisible --class lxpolkit', 40 * self.lent), f'{nom} : le mot de passe est demandé')
         time.sleep(2 * self.lent); self.capture(nom)
         self.x(f'type --delay 80 {MDP}', 'key Return')
@@ -146,12 +151,19 @@ setsid bash /tmp/admin.sh $P > /dev/null 2>&1 &""")
         m, lib = self.m, '/usr/libexec/lumen-os'
         self.ouvrir('premier', faux=True)
         self.ok(m.sh("findmnt -no FSROOT /; findmnt -no FSROOT /home; swapon --noheadings | wc -l; timedatectl show -p Timezone --value") == '/@\n/@home\n1\nEurope/Paris', 'disque, fichier d’échange et heure bien réglés')
-        self.ok(m.sh('systemctl --failed --no-legend --plain | grep -v clamav-freshclam | wc -l') == '0', 'aucun service en panne')
+        self.ok(m.sh('systemctl --failed --no-legend --plain | wc -l') == '0', 'aucun service en panne')
         self.ok(m.sh('ufw status | head -1').endswith('active'), 'pare-feu actif')
+
+        # VPN, comme l'ajoute Paramètres › Réseau : le compte y a droit sans mot de passe.
+        vpn = '[Interface]\nPrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=\nAddress = 10.99.0.2/32\n[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\nAllowedIPs = 10.99.0.0/24\nEndpoint = 192.0.2.1:51820\n'
+        self.session(f"printf %s {shlex.quote(vpn)} > ~/essai.conf; nmcli connection import type wireguard file ~/essai.conf; nmcli connection up essai; rm ~/essai.conf")
+        self.ok('essai:wireguard:' in self.session('nmcli -t -f NAME,TYPE,ACTIVE connection show --active'), 'VPN ajouté et connecté')
+        self.session('nmcli connection delete essai')
+        self.ok('openvpn' in m.sh('ls /usr/lib/NetworkManager/VPN/'), 'OpenVPN pris en charge')
 
         # Antivirus : signatures, puis le fichier d'essai standard, inoffensif, dans Téléchargements.
         if m.attendre('ls /var/lib/clamav/daily.c?d /var/lib/clamav/main.c?d', 600 * self.lent, 15):
-            m.sh(f"su ada -c 'printf %s \"$1\" > ~/Téléchargements/facture.exe' -- - '{EICAR}'")
+            m.sh(f"printf %s {shlex.quote(EICAR)} > /tmp/f; chmod 644 /tmp/f; su ada -c 'cp /tmp/f ~/Téléchargements/facture.exe'; rm /tmp/f")
             self.ok(m.attendre('test ! -e /home/ada/Téléchargements/facture.exe && ls /home/ada/.local/share/app.lumenos.desktop/quarantaine/*.q', 120 * self.lent), 'menace mise en quarantaine')
             self.capture('antivirus')
         else: self.dire('– antivirus NON ESSAYÉ : signatures impossibles à télécharger ici')
