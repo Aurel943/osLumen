@@ -1,0 +1,145 @@
+#!/bin/sh
+# Retour en arrière : copies instantanées du système (Btrfs), prises avant chaque mise à jour.
+# Les fichiers personnels (sous-volume @home) n'en font pas partie : ils ne reculent jamais.
+#   lumen-retour possible               réussit si l'ordinateur le permet
+#   lumen-retour creer MOTIF            copie l'état actuel
+#   lumen-retour auto                   de même, au plus une fois par 12 heures (appelé par apt)
+#   lumen-retour restaurer ID           au prochain démarrage, le système sera celui de cette copie
+#   lumen-retour garder                 démarré sur une copie (menu de démarrage) : elle devient le système
+#   lumen-retour supprimer ID
+# Le système est le sous-volume « @ », les copies s'appellent « @retour-DATE ». Le menu de démarrage lit
+# /boot/grub/lumen-retour.cfg, l'interface lit /var/lib/lumen-os/retours (une ligne par copie : ID, version, motif).
+set -eu
+export LC_ALL=C
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+GARDER=5            # copies conservées
+LIBRE_MIN=3000000   # Ko : en dessous, les plus anciennes copies sont effacées, ou aucune n'est prise
+H=""
+
+stop() { echo "$1" >&2; exit 1; }
+fin() { [ -z "$H" ] || { umount "$H" 2>/dev/null || true; rmdir "$H" 2>/dev/null || true; }; }
+trap fin EXIT
+
+racine() { findmnt -no FSROOT /; }
+possible() {
+  [ -d /run/systemd/system ] && [ ! -d /run/live/medium ] || return 1
+  [ "$(findmnt -no FSTYPE /)" = btrfs ] || return 1
+  case "$(racine)" in /@ | /@retour-*) return 0 ;; esac
+  return 1
+}
+monter() {
+  [ -z "$H" ] || return 0
+  H="$(mktemp -d /run/lumen-retour.XXXXXX)"
+  mount -t btrfs -o subvolid=5 "$(findmnt -no SOURCE / | sed 's/\[.*//')" "$H"
+}
+copies() { ls "$H" | sed -n 's/^@retour-//p' | sort -r; }
+valide() {
+  case "$1" in *[!0-9-]* | '') stop "copie inconnue" ;; esac
+  [ -d "$H/@retour-$1" ] || stop "copie inconnue"
+}
+nouvel_id() { i="$(date +%Y%m%d-%H%M%S)"; while [ -e "$H/@retour-$i" ]; do sleep 1; i="$(date +%Y%m%d-%H%M%S)"; done; echo "$i"; }
+effacer() {
+  # Jamais le système en cours. Les sous-volumes que Docker et autres créent dedans partent d'abord.
+  [ "/@retour-$1" != "$(racine)" ] || return 0
+  btrfs subvolume list -o "$H/@retour-$1" | sed 's/.* path //' | sort -r | while read -r s; do btrfs subvolume delete "$H/$s" >/dev/null || true; done
+  btrfs subvolume delete "$H/@retour-$1" >/dev/null
+}
+libre() { df -k --output=avail / | tail -1 | tr -d ' '; }
+decrire() { # sous-volume motif : ce que contient la copie
+  v="$(sed -n '/^Package: lumen-os$/,/^$/s/^Version: //p' "$1/var/lib/dpkg/status" 2>/dev/null | head -1)"
+  printf '%s|%s\n' "$v" "$2" > "$1/etc/lumen-retour"
+}
+# Liste pour l'interface et entrées du menu de démarrage, écrites dans le système principal (@) et dans celui en cours.
+publier() {
+  t="$(mktemp)"; m="$(mktemp)"
+  # Paramètres du démarrage actuel, sans ceux que l'on remplace.
+  ligne="$(tr ' ' '\n' < /proc/cmdline | grep -vE '^(BOOT_IMAGE=|rootflags=|initrd=|ro$|rw$|quiet$|splash$)' | tr '\n' ' ')"
+  acces=""
+  if [ -r /usr/share/grub/grub-mkconfig_lib ]; then
+    acces="$(set +eu; export pkgdatadir=/usr/share/grub; . /usr/share/grub/grub-mkconfig_lib; prepare_grub_to_access_device "$(grub-probe --target=device /boot)" 2>/dev/null)" || acces=""
+  fi
+  for i in $(copies); do
+    s="$H/@retour-$i"
+    printf '%s|%s\n' "$i" "$(head -1 "$s/etc/lumen-retour" 2>/dev/null || echo '|')" >> "$t"
+    k="$(ls "$s/boot" | sed -n 's/^vmlinuz-//p' | sort -V | tail -1)"
+    [ -n "$k" ] && [ -f "$s/boot/initrd.img-$k" ] || continue
+    j="$(echo "$i" | sed 's/^\(....\)\(..\)\(..\)-\(..\)\(..\).*/\3\/\2\/\1 \4:\5/')"
+    {
+      echo "menuentry 'Lumen OS du $j' {"
+      echo "$acces" | sed 's/^/  /'
+      echo "  linux /@retour-$i/boot/vmlinuz-$k $ligne rootflags=subvol=@retour-$i ro"
+      echo "  initrd /@retour-$i/boot/initrd.img-$k"
+      echo "}"
+    } >> "$m"
+  done
+  for d in "$H/@" ""; do
+    mkdir -p "$d/var/lib/lumen-os"
+    cp "$t" "$d/var/lib/lumen-os/retours"; chmod 644 "$d/var/lib/lumen-os/retours"
+    if [ -d "$d/boot/grub" ]; then cp "$m" "$d/boot/grub/lumen-retour.cfg"; chmod 644 "$d/boot/grub/lumen-retour.cfg"; fi
+  done
+  rm -f "$t" "$m"
+  sync -f "$H"
+}
+creer() {
+  n=0
+  for i in $(copies); do n=$((n + 1)); if [ "$n" -ge "$GARDER" ]; then effacer "$i"; fi; done
+  for i in $(copies | sort); do [ "$(libre)" -lt "$LIBRE_MIN" ] || break; effacer "$i"; btrfs subvolume sync "$H" >/dev/null 2>&1 || true; done
+  if [ "$(libre)" -lt "$LIBRE_MIN" ]; then publier; stop "pas assez de place pour garder une copie du système"; fi
+  i="$(nouvel_id)"
+  btrfs subvolume snapshot "$H$(racine)" "$H/@retour-$i" >/dev/null
+  decrire "$H/@retour-$i" "$1"
+  publier
+}
+# Le chargeur de démarrage est installé hors des copies : il doit garder les modules de sa propre version.
+modules() {
+  for m in i386-pc x86_64-efi arm64-efi; do
+    [ -d "$1/boot/grub/$m" ] || continue
+    rm -rf "$2/boot/grub/$m"; cp -a "$1/boot/grub/$m" "$2/boot/grub/$m"
+  done
+}
+
+[ "$(id -u)" = 0 ] || stop "à lancer en administrateur"
+possible || { [ "${1:-}" != auto ] || exit 0; stop "le retour en arrière n’est pas possible sur cet ordinateur (système installé sans Btrfs)"; }
+[ "${1:-}" != possible ] || exit 0
+exec 9>/run/lumen-retour.verrou
+flock -w 60 9 || stop "une copie est déjà en cours"
+monter
+
+case "${1:-}" in
+  creer)
+    case "${2:-}" in '' | *'|'* | *[[:cntrl:]]*) stop "motif refusé" ;; esac
+    creer "$2" ;;
+  auto)
+    d="$(copies | head -1)"
+    if [ -n "$d" ]; then
+      q="$(date -d "$(echo "$d" | sed 's/^\(....\)\(..\)\(..\)-\(..\)\(..\)\(..\)$/\1-\2-\3 \4:\5:\6/')" +%s)"
+      [ $(($(date +%s) - q)) -ge 43200 ] || exit 0
+    fi
+    creer "Avant une mise à jour ou une installation" ;;
+  restaurer)
+    valide "${2:-}"
+    [ "$(racine)" = /@ ] || stop "l’ordinateur est démarré sur une copie : gardez-la ou redémarrez d’abord"
+    n="$(nouvel_id)"
+    btrfs subvolume snapshot "$H/@retour-$2" "$H/@nouveau" >/dev/null
+    modules "$H/@" "$H/@nouveau"
+    rm -f "$H/@nouveau/etc/lumen-retour"
+    decrire "$H/@" "Avant le retour en arrière"
+    mv "$H/@" "$H/@retour-$n"
+    mv "$H/@nouveau" "$H/@"
+    publier ;;
+  garder)
+    a="$(racine)"
+    [ "$a" != /@ ] || stop "l’ordinateur n’est pas démarré sur une copie"
+    n="$(nouvel_id)"
+    modules "$H/@" "$H$a"
+    decrire "$H/@" "Avant le retour en arrière"
+    mv "$H/@" "$H/@retour-$n"
+    mv "$H$a" "$H/@"
+    rm -f "$H/@/etc/lumen-retour"
+    publier ;;
+  supprimer)
+    valide "${2:-}"
+    [ "/@retour-$2" != "$(racine)" ] || stop "l’ordinateur est démarré sur cette copie"
+    effacer "$2"; publier ;;
+  *) stop "action inconnue" ;;
+esac

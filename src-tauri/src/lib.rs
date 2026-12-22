@@ -16,7 +16,11 @@ mod maj_cmd;
 mod notif_srv;
 mod pty_cmd;
 mod region_cmd;
+mod coffre;
+mod media_srv;
+mod retour_cmd;
 mod secu_cmd;
+mod sites;
 mod store_cmd;
 mod sysinfo_cmd;
 mod trash_cmd;
@@ -74,10 +78,12 @@ pub fn run() {
         .manage(pty_cmd::PtyState::default())
         .manage(apps_cmd::AppsState::default())
         .manage(web_cmd::WebState::default())
+        .manage(coffre::Etat::default())
         .setup(move |app| {
             // Le raccourci peut être déjà pris par une autre appli : Lumen OS démarre quand même.
             let _ = app.global_shortcut().register(summon);
             notif_srv::start(app.handle());
+            sites::demarrer(app.handle());
             ecrans::start(app.handle());
             // Lancé avec la session (--shell) : plein écran sans bordure, comme un vrai bureau.
             if std::env::args().any(|a| a == "--shell") {
@@ -116,6 +122,22 @@ pub fn run() {
             admin_cmd::admin_storage,
             admin_cmd::admin_journal,
             admin_cmd::password_change,
+            coffre::vault_status,
+            coffre::vault_create,
+            coffre::vault_open,
+            coffre::vault_close,
+            coffre::vault_list,
+            coffre::vault_reveal,
+            coffre::vault_save,
+            coffre::vault_remove,
+            coffre::vault_import,
+            coffre::vault_export,
+            web_cmd::web_menu_mdp,
+            web_cmd::web_mdp,
+            media_srv::media_open,
+            media_srv::media_close,
+            retour_cmd::rollback_info,
+            retour_cmd::rollback_do,
             secu_cmd::protections,
             av_cmd::av_status,
             av_cmd::av_scan,

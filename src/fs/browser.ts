@@ -182,6 +182,7 @@ export function createBrowserFS(idb?: { store: FsStore; root: DirNode }): FileSy
     async mediaURL(p) {
       return URL.createObjectURL(new Blob([(await this.readBytes(p)) as BlobPart], { type: mimeOf(p.at(-1)!) }));
     },
+    mediaClose: url => URL.revokeObjectURL(url),
     async mkdir(p) {
       const [d, name] = parentOf(p);
       valide(name);

@@ -1,6 +1,8 @@
 #!/bin/sh
 # Programmes .exe en 32 bits : beaucoup d'installateurs le sont encore.
 set -e
+# Seulement sur Intel et AMD : Wine ne traduit pas ces programmes sur les processeurs ARM.
+[ "$(dpkg --print-architecture)" = amd64 ] || exit 0
 dpkg --add-architecture i386
 apt-get update
 apt-get install -y --no-install-recommends wine32:i386

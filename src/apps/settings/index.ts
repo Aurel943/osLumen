@@ -27,6 +27,7 @@ import { devicesSection, displaysSection, hwChange, hwClick, hwLoad } from './ha
 import { MOTEURS } from '../../web/moteurs';
 import { card, group, minutes, select, toggle } from './cartes';
 import { adminChange, adminClick, adminInput, adminLoad, adminSection, adminSubmit } from './admin';
+import { rollbackClick, rollbackLoad, rollbackSection } from './retour';
 import { backupSection, energySection, regionSection, soundSection, sysChange, sysClick, sysLoad } from './systeme';
 
 /** Section « Mises à jour » : version installée, nouveautés, bouton d'installation. */
@@ -110,7 +111,7 @@ export function initSettings(w: Win, arg?: unknown): void {
           + (canInstall() ? card('Installer ce site comme une appli', 'Une icône sur cet appareil ; Lumen OS s’ouvre alors aussi sans connexion', '<span class="btns"><button data-pwa>Installer</button></span>') : ''))
       + (exe && !exe.native ? group('Programmes .exe', card('Programmes .exe', exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? ''), exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : '', 'désinstaller')) : ''),
     admin: adminSection,
-    maj: () => group('Mises à jour', updatesCard(app)),
+    maj: () => group('Mises à jour', updatesCard(app)) + rollbackSection(),
     donnees: () => backupSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
   };
 
@@ -155,7 +156,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     if (t.dataset.cat) return open(t.dataset.cat as Cat);
-    if (hwClick(w, t) || sysClick(w, t) || adminClick(w, t)) return;
+    if (hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t)) return;
     const d = t.dataset;
     if ('secu' in d) { openApp('security'); return; }
     if (d.fx) S.fx = d.fx as Fx;
@@ -220,6 +221,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   sync();
   hwLoad(w);
   void sysLoad(w);
+  rollbackLoad();
   loadAdmin();
   on('updates', () => { if (w.el.isConnected) w.refresh!(); });
   if (app && !U.info && !U.checking) refreshUpdates();

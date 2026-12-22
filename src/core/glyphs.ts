@@ -15,6 +15,7 @@ export const G = {
   ecran: '<rect x="3" y="4.5" width="18" height="12" rx="1.8"/><path d="M9 20h6M12 16.5V20"/>',
   kbd: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><path d="M6.5 10h.01M9.5 10h.01M12.5 10h.01M15.5 10h.01M18 10h.01M7 14h10"/>',
   admin: '<path d="M12 3l7.5 3v5.2c0 4.6-3 8-7.5 9.8-4.5-1.8-7.5-5.2-7.5-9.8V6z"/><path d="M8.8 12l2.3 2.3 4.2-4.6"/>',
+  key: '<circle cx="8" cy="15.5" r="4"/><path d="M11 12.7L19.5 4M16 7.5l2.6 2.6M13.4 10.2l1.8 1.8"/>',
   lock: '<rect x="5.5" y="11" width="13" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
   acces: '<circle cx="12" cy="5" r="1.8"/><path d="M5 9l7 1.5L19 9M12 10.5V15M12 15l-3.5 6M12 15l3.5 6"/>',
   save: '<path d="M5 7.5h14v11A1.5 1.5 0 0 1 17.5 20h-11A1.5 1.5 0 0 1 5 18.5zM4 4h16v3.5H4zM12 10v6M9.5 13.5 12 16l2.5-2.5"/>',

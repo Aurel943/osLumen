@@ -24,6 +24,8 @@ export interface Events {
   'session': [];
   /** Antivirus : analyse, quarantaine ou protections. */
   'security': [];
+  /** Coffre des mots de passe ouvert, fermé ou modifié. */
+  'vault': [];
   /** Le journal des erreurs a changé. */
   'journal': [];
 }

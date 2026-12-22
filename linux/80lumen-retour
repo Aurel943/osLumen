@@ -1,0 +1,2 @@
+// Lumen OS : copie du système avant une mise à jour (au plus une par 12 heures, système installé en Btrfs seulement).
+DPkg::Pre-Invoke { "if [ -x /usr/libexec/lumen-os/lumen-retour ]; then /usr/libexec/lumen-os/lumen-retour auto || true; fi"; };

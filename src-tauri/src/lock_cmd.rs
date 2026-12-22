@@ -76,6 +76,7 @@ pub fn lock_engage(app: tauri::AppHandle) {
 pub fn engage(app: &tauri::AppHandle) {
     if !in_session() { return; }
     if LOCKED.swap(true, Ordering::SeqCst) { return; }
+    crate::coffre::fermer(app);
     #[cfg(target_os = "linux")]
     guard::start(app.clone());
     #[cfg(not(target_os = "linux"))]
@@ -89,6 +90,7 @@ pub async fn lock_unlock(app: tauri::AppHandle, password: Option<String>) -> Res
     if account_mode() {
         if let Err(s) = may_try(Instant::now()) { return Err(format!("Trop d’essais : patientez {s} s.")); }
         let pw = password.unwrap_or_default();
+        let coffre = pw.clone();
         let ok = tauri::async_runtime::spawn_blocking(move || check_password(&pw)).await.map_err(|e| e.to_string())??;
         record(ok, Instant::now());
         if !ok {
@@ -96,6 +98,7 @@ pub async fn lock_unlock(app: tauri::AppHandle, password: Option<String>) -> Res
             tokio_sleep(Duration::from_millis(800)).await;
             return Err("Mot de passe incorrect.".into());
         }
+        crate::coffre::compte_ouvert(&app, coffre);
     }
     release(&app);
     Ok(())

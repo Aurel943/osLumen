@@ -53,12 +53,16 @@ curl
 ca-certificates
 
 # Programmes .exe (Wine 32 bits ajouté par un hook)
+#if ARCHITECTURES amd64
 wine
 wine64
+#endif
 
 # Installateur graphique
 calamares
 calamares-settings-debian
+# Disque en Btrfs : retour en arrière après une mise à jour ratée
+btrfs-progs
 
 # Machines virtuelles : presse-papiers, taille d'écran automatique
 spice-vdagent
@@ -73,8 +77,10 @@ firmware-atheros
 firmware-brcm80211
 firmware-amd-graphics
 firmware-sof-signed
+#if ARCHITECTURES amd64
 intel-microcode
 amd64-microcode
+#endif
 
 # Boutique d'applis, mot de passe des mises à jour
 flatpak
