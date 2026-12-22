@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "fond",
+  "description": "Fond d'écran des écrans supplémentaires (session Lumen OS) : événements seulement.",
+  "windows": [
+    "fond-*"
+  ],
+  "permissions": [
+    "core:event:default"
+  ]
+}

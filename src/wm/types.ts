@@ -30,6 +30,8 @@ export interface Win {
   /** Zone d'ancrage (moitié, quart, tiers…), avec la taille d'avant pour la décrocher. */
   snap?: Zone | null;
   prev?: { w: string; h: string } | null;
+  /** Bureau virtuel de la fenêtre (0 : le premier). */
+  desk?: number;
   /** Argument d'ouverture (ex. chemin du fichier), gardé pour rouvrir la session. */
   arg?: unknown;
   title(t: string): void;

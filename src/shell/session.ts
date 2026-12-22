@@ -6,16 +6,36 @@ import { handleShortcut } from './shortcuts';
 import { switcherKey } from './switcher';
 import { restoreSession } from './restore';
 import { closePanels } from './panelBase';
+import { closeTaskView } from './taskview';
+import { closeClipboard } from './clipboard';
 import { toast } from './toast';
 import { menu, type MenuItem } from './contextmenu';
 import { ask } from '../wm/dialog';
 import { checkPin, hasPin } from './pin';
-import { errText, idleMs, isLive, isSession, power, type PowerAction } from '../system/controls';
+import { errText, idleMs, isLive, isSession, lockEngage, lockInfo, lockUnlock, power, type LockInfo, type PowerAction } from '../system/controls';
 
-let greeted = false, fails = 0, waitUntil = 0;
+let greeted = false, fails = 0, waitUntil = 0, checking = false;
+let acct: LockInfo | null = null, infoReady = false, infoP: Promise<void> = Promise.resolve();
 const locked = () => !$('#lock').classList.contains('up');
 
+/** Session Lumen OS installée : le mot de passe du compte déverrouille l'écran (vérifié par le système). */
+export const accountLock = (): LockInfo | null => (acct?.account ? acct : null);
+/** Un mot de passe ou un code est demandé pour déverrouiller. */
+export const lockSecured = (): boolean => !!accountLock() || hasPin();
+
+/** Pendant le verrouillage, rien derrière l'écran ne reçoit le clavier (Tab) ni la souris. */
+function setInert(on: boolean): void {
+  for (const el of document.body.children) if (!['lock', 'boot', 'sleep', 'off'].includes(el.id)) (el as HTMLElement).inert = on;
+}
+
+/** Lève le verrouillage côté système, puis ouvre le bureau ; false si le mot de passe est refusé. */
+async function release(password?: string): Promise<boolean> {
+  try { await lockUnlock(password); } catch (e) { $('#lkE').textContent = errText(e); return false; }
+  enter(); return true;
+}
+
 function enter(): void {
+  setInert(false);
   $('#lock').classList.remove('ask');
   $('#lock').classList.add('up');
   if (!greeted) {
@@ -30,20 +50,28 @@ function enter(): void {
 /** Déverrouille ; avec un code, affiche d'abord le champ de saisie. */
 export function unlock(): void {
   if (!locked()) return;
-  if (!hasPin()) { enter(); return; }
+  if (!infoReady) { void infoP.then(unlock); return; }
+  if (!lockSecured()) { void release(); return; }
   const l = $('#lock');
   if (!l.classList.contains('ask')) {
     l.classList.add('ask');
-    $('#lkN').textContent = S.user; $('#lkA').textContent = (S.user.trim()[0] || 'U').toUpperCase();
+    const a = accountLock();
+    $('#lkN').textContent = a && a.login !== S.user ? `${S.user} (${a.login})` : S.user;
+    $('#lkA').textContent = (S.user.trim()[0] || 'U').toUpperCase();
+    const p = $<HTMLInputElement>('#lkP');
+    p.placeholder = a ? 'Mot de passe' : 'Code';
+    p.setAttribute('aria-label', a ? 'Mot de passe du compte' : 'Code de verrouillage');
     $('#lkE').textContent = '';
   }
   setTimeout(() => $<HTMLInputElement>('#lkP').focus(), 30);
 }
 
 export function lock(): void {
-  closePanels();
+  closePanels(); closeTaskView(); closeClipboard();
   const l = $('#lock'); l.classList.remove('up', 'ask');
   $<HTMLInputElement>('#lkP').value = '';
+  setInert(true);
+  void lockEngage();
 }
 export function sleep(): void { closePanels(); $('#sleep').hidden = false; }
 
@@ -79,7 +107,7 @@ const LABEL: Record<PowerAction, [string, string]> = {
 
 /** Action d'alimentation réelle (appli) : confirmation, documents à enregistrer, puis commande du système. */
 async function realPower(a: PowerAction, sessionMode: boolean): Promise<void> {
-  if (a === 'suspend') { power('suspend').catch(e => toast('Mise en veille impossible', errText(e), 'error')); return; }
+  if (a === 'suspend') { if (lockSecured()) lock(); power('suspend').catch(e => toast('Mise en veille impossible', errText(e), 'error')); return; }
   const msg = a === 'logout' ? (sessionMode ? 'Fermer la session ?' : 'Quitter Lumen OS ?') : LABEL[a][0];
   ask(document.body, msg + ' Les fenêtres ouvertes seront fermées.', null, () => {
     if (!closeAll(false)) { toast('Action annulée', 'Enregistrez ou fermez d’abord vos documents.', 'error'); return; }
@@ -97,7 +125,7 @@ export async function powerMenu(x: number, bottom: number): Promise<void> {
 }
 
 /**
- * Verrouillage automatique après S.lockAfter minutes sans activité, si un code est défini.
+ * Verrouillage automatique après S.lockAfter minutes sans activité, si un mot de passe ou un code est demandé.
  * Dans la session Lumen OS, l'inactivité est mesurée dans toutes les applis (et une vidéo en cours l'empêche) ;
  * ailleurs, seulement dans Lumen OS.
  */
@@ -105,7 +133,7 @@ function watchIdle(): void {
   let last = Date.now();
   for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => { last = Date.now(); }, { passive: true, capture: true });
   setInterval(async () => {
-    if (!S.lockAfter || !hasPin() || locked()) return;
+    if (!S.lockAfter || !lockSecured() || locked()) return;
     const playing = [...document.querySelectorAll<HTMLMediaElement>('video')].some(v => !v.paused);
     const idle = playing ? 0 : (await idleMs()) ?? Date.now() - last;
     if (idle >= S.lockAfter * 60_000 && !locked()) lock();
@@ -113,6 +141,11 @@ function watchIdle(): void {
 }
 
 export function initSession(): void {
+  // Lumen OS démarre verrouillé : dans la session installée, avec ouverture automatique, c'est cet écran
+  // (et le mot de passe du compte) qui protège l'ordinateur.
+  setInert(true);
+  void lockEngage();
+  infoP = lockInfo().then(i => { acct = i; infoReady = true; });
   watchIdle();
   $('#lock').onclick = e => { if (!(e.target as Element).closest('#lkF')) unlock(); };
   $('#sleep').onclick = () => { $('#sleep').hidden = true; lock(); };
@@ -120,12 +153,22 @@ export function initSession(): void {
   $('#lkF').onsubmit = async e => {
     e.preventDefault();
     const inp = $<HTMLInputElement>('#lkP');
+    const shake = () => { $('#lkF').classList.remove('shake'); void $('#lkF').offsetWidth; $('#lkF').classList.add('shake'); };
+    if (checking) return;
+    if (accountLock()) {
+      // Mot de passe du compte : vérifié par le système (PAM), qui compte aussi les essais.
+      checking = true; inp.disabled = true; $('#lkE').textContent = 'Vérification…';
+      const ok = await release(inp.value);
+      checking = false; inp.disabled = false; inp.value = '';
+      if (!ok) { shake(); inp.focus(); }
+      return;
+    }
     if (Date.now() < waitUntil) { $('#lkE').textContent = `Trop d’essais : patientez ${Math.ceil((waitUntil - Date.now()) / 1000)} s.`; return; }
-    if (await checkPin(inp.value)) { fails = 0; inp.value = ''; enter(); return; }
+    if (await checkPin(inp.value)) { fails = 0; inp.value = ''; await release(); return; }
     fails++; inp.value = '';
     if (fails >= 5) { waitUntil = Date.now() + 30_000; fails = 0; }
     $('#lkE').textContent = Date.now() < waitUntil ? 'Trop d’essais : patientez 30 s.' : 'Code incorrect.';
-    $('#lkF').classList.remove('shake'); void $('#lkF').offsetWidth; $('#lkF').classList.add('shake');
+    shake();
   };
   addEventListener('keydown', e => {
     if (!$('#off').hidden) return;
@@ -136,7 +179,7 @@ export function initSession(): void {
       unlock(); return;
     }
     if (switcherKey(e)) return;
-    if (e.key === 'Escape') { closePanels(); $('#ctx').hidden = true; return; }
+    if (e.key === 'Escape') { closePanels(); closeTaskView(); closeClipboard(); $('#ctx').hidden = true; return; }
     if (handleShortcut(e)) return;
     if ((e.target as Element).matches('input,textarea')) return;
     const a = getActive();

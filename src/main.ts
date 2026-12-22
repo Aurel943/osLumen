@@ -21,6 +21,10 @@ import { initQuick } from './shell/quick';
 import { initCalendar } from './shell/calendar';
 import { checkReminders } from './apps/calendar/store';
 import { initSession } from './shell/session';
+import { initTaskView } from './shell/taskview';
+import { initClipboard } from './shell/clipboard';
+import { initOffline } from './system/offline';
+import { initWidgets } from './shell/widgets';
 import { initClock, clockTick } from './shell/clock';
 import { initTray } from './shell/tray';
 import { initShortcuts } from './shell/shortcuts';
@@ -34,6 +38,10 @@ import { openApp, reflow } from './wm/wm';
 import { focusOnClick, setShellMode } from './system/window';
 import { inTauri } from './core/env';
 import { S, loadSettings } from './settings/state';
+import { initJournal } from './core/journal';
+
+// Journal des erreurs : dès le début, pour ne rien manquer du démarrage.
+initJournal();
 
 // Appli de bureau : les réglages viennent du fichier de configuration, avant tout le reste.
 if (inTauri()) await (await import('./core/config')).initConfigFile().catch(() => { /* on garde le localStorage */ });
@@ -49,6 +57,10 @@ initStartMenu();
 initQuick();
 initCalendar(); setInterval(checkReminders, 15000); checkReminders();
 initSession();
+initTaskView();
+initClipboard();
+initOffline();
+initWidgets();
 initClock();
 initTray();
 initSysLive();

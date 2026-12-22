@@ -1,6 +1,10 @@
 import { hwBrightness } from '../system/brightness';
 import { $ } from '../core/dom';
 import { S, Q, wallURL } from './state';
+import { setZoom } from '../system/controls';
+import { inTauri } from '../core/env';
+
+let zoomed = 100, wallSent = -1;
 
 const mq = matchMedia('(prefers-color-scheme: dark)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -17,6 +21,8 @@ export function apply(): void {
   document.body.dataset.mode = mode;
   document.body.style.setProperty('--ac', S.accent);
   const u = wallURL(S.wall); $('#desk').style.backgroundImage = u; $('#lock').style.backgroundImage = u;
+  // Écrans supplémentaires (session Lumen OS) : même fond d'écran.
+  if (inTauri() && S.wall !== wallSent) { wallSent = S.wall; import('@tauri-apps/api/event').then(m => m.emit('lumen:fond', S.wall)).catch(() => { /* aucun autre écran */ }); }
   $('#dim').style.opacity = hwBrightness() ? '0' : ((100 - S.bright) / 100 * .75).toFixed(2);
   $('#night').classList.toggle('on', S.night);
   const silent = Q.mute || !S.vol;
@@ -24,7 +30,10 @@ export function apply(): void {
   $('#tVol .w1').style.display = !silent ? '' : 'none';
   $('#tVol .w2').style.display = !silent && S.vol > 50 ? '' : 'none';
   $('#tVol .x').style.display = silent ? '' : 'none';
-  document.body.classList.toggle('eco', Q.eco || lightFx());
+  document.body.classList.toggle('eco', Q.eco || lightFx() || S.contrast);
+  document.body.classList.toggle('contrast', S.contrast);
+  // Appli de bureau : vrai zoom de la page (textes, icônes, fenêtres), les coordonnées restent justes.
+  if (S.zoom !== zoomed) { zoomed = S.zoom; setZoom(S.zoom / 100).catch(() => { /* zoom refusé */ }); }
   $('#tWifi').classList.toggle('off', !navigator.onLine);
   $('#usrN').textContent = S.user; $('#avL').textContent = (S.user.trim()[0] || 'U').toUpperCase();
   $<HTMLInputElement>('#qb').value = String(S.bright); $<HTMLInputElement>('#qv').value = String(S.vol);

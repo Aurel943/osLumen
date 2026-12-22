@@ -7,6 +7,7 @@ import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
 import { lastInfo } from '../../system/live';
 import { DOWNLOAD_URL } from '../../system/download';
+import { clearJournal, journal, journalText } from '../../core/journal';
 
 const N = 60;
 /** Courbe SVG des N dernières valeurs (0 à 100). */
@@ -15,6 +16,14 @@ const spark = (v: number[]) => {
   return `<svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none"><polyline points="${pts}" vector-effect="non-scaling-stroke"/></svg>`;
 };
 const bar = (pct: number | null) => `<div class="bar"><i style="width:${pct === null ? 0 : Math.min(100, Math.max(0, pct)).toFixed(1)}%"></i></div>`;
+const hhmm = (t: number) => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+/** Journal des erreurs : les 50 plus récentes, à copier dans un rapport de bogue. */
+const journalHTML = () => {
+  const j = journal();
+  return `<h3>Journal des erreurs <span>${j.length || 'aucune'}</span></h3>${j.length
+    ? `<div class="tbl">${j.slice(0, 50).map(e => `<div class="tr jl"><span class="mut">${hhmm(e.t)}</span><span>${esc(e.src)}</span><span class="msg" title="${esc(e.msg)}">${esc(e.msg)}</span></div>`).join('')}</div><p class="jbtn"><button data-jcopy>Copier le journal</button><button data-jclear>Effacer</button></p>`
+    : '<div class="tbl"><p class="mut">Aucune erreur depuis le dernier effacement.</p></div>'}`;
+};
 const pct = (n: number | null) => (n === null ? '—' : Math.round(n) + ' %');
 
 /** Moniteur système : processeur, mémoire, stockage, batterie, réseau, fenêtres et processus. */
@@ -47,6 +56,7 @@ export function initMonitor(w: Win): void {
 <div class="tbl">${wins.length ? wins.map(x => `<div class="tr"><span>${esc(apps[x.app]?.n ?? x.app)}</span><span class="mut">${$t(x) !== apps[x.app]?.n ? esc($t(x)) : ''}</span><button data-go="${x.id}">Afficher</button><button data-end="${x.id}" class="danger">Fin de tâche</button></div>`).join('') : '<p class="mut">Aucune fenêtre ouverte.</p>'}</div>
 ${web ? `<p class="note">Dans un navigateur, le processeur, le débit et les autres programmes sont masqués pour protéger votre vie privée. <a href="${DOWNLOAD_URL}" target="_blank" rel="noopener">L’appli de bureau</a> affiche les vraies mesures de l’ordinateur.</p>`
     : `<h3>Processus de l’ordinateur <span>les plus actifs</span></h3><div class="tbl">${i.procs.map(p => `<div class="tr pr"><span title="Processus n° ${p.pid}">${esc(p.name)}</span><span>${p.cpu.toFixed(1)} %</span><span>${bytes(p.mem)}</span>${p.killable ? `<button data-kill="${p.pid}" data-name="${esc(p.name)}" class="danger" aria-label="Arrêter ${esc(p.name)}">Arrêter</button>` : '<span class="mut" title="Processus du système, d’un autre utilisateur ou de Lumen OS">—</span>'}</div>`).join('')}</div>`}
+${journalHTML()}
 </div>`;
   };
   const $t = (x: Win) => x.el.querySelector('.tt')?.textContent ?? '';
@@ -64,9 +74,15 @@ ${web ? `<p class="note">Dans un navigateur, le processeur, le débit et les aut
   };
   on('sys', feed);
   on('wm:change', () => { if (alive && w.el.isConnected) render(lastInfo()); });
+  on('journal', () => { if (alive && w.el.isConnected && !w.el.classList.contains('min')) { const y = w.body.scrollTop; render(lastInfo()); w.body.scrollTop = y; } });
   w.onclose = () => { alive = false; };
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
+    if ('jcopy' in t.dataset) {
+      navigator.clipboard.writeText(journalText()).then(() => toast('Journal copié', 'Collez-le dans votre rapport de bogue.'), () => toast('Copie impossible', 'Le presse-papiers est indisponible.'));
+      return;
+    }
+    if ('jclear' in t.dataset) { clearJournal(); return; }
     if (t.dataset.kill) {
       const p = { pid: +t.dataset.kill, name: t.dataset.name ?? '' };
       ask(w.el, `Arrêter « ${p.name} » ? Les données non enregistrées de ce programme seront perdues.`, null, () => {

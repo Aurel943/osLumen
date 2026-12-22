@@ -1,19 +1,21 @@
 import { $ } from '../core/dom';
 import { on } from '../core/bus';
-import { W, getActive, getApps, ico, openApp, minimize, restore, close, winsOf } from '../wm/wm';
+import { deskWins, getActive, getApps, ico, openApp, minimize, restore, close } from '../wm/wm';
 import { menu, type MenuItem } from './contextmenu';
 import { esc } from '../core/dom';
 import { EXT, extAction, lastExt } from '../system/extwin';
 import { letterIco } from '../system/launcher';
 import { WEB, webAction, lastWeb, openWeb } from '../system/webwin';
 import { inTauri } from '../core/env';
+import { toggleTaskView } from './taskview';
 
 /** Applis toujours présentes dans la barre des tâches. */
 export const PINNED = ['files', 'web', 'store', 'notes', 'calc', 'paint', 'term', 'settings'];
 
 /** Boutons de la barre : épinglés puis applis ouvertes ; point sous les applis lancées, trait sous l'active. */
 export function renderBar(): void {
-  const APPS = getApps(), ws = Object.values(W), active = getActive();
+  // Comme sur les autres bureaux : seules les fenêtres du bureau virtuel affiché.
+  const APPS = getApps(), ws = deskWins(), active = getActive();
   const ids = [...PINNED, ...new Set(ws.map(w => w.app).filter(a => !PINNED.includes(a)))];
   $('#apps').innerHTML = ids.map(a => {
     const mine = ws.filter(w => w.app === a);
@@ -46,7 +48,7 @@ export function initTaskbar(): void {
       return;
     }
     const b = (e.target as Element).closest<HTMLElement>('[data-app]'); if (!b) return;
-    const a = b.dataset.app!, ws = winsOf(a), active = getActive();
+    const a = b.dataset.app!, ws = deskWins().filter(w => w.app === a), active = getActive();
     if (a === 'web' && WEB.length) {
       const act = WEB.find(w => w.active);
       if (WEB.length === 1) webAction(WEB[0], act ? 'minimize' : 'show');
@@ -67,7 +69,7 @@ export function initTaskbar(): void {
     }
     const b = (e.target as Element).closest<HTMLElement>('[data-app]'); if (!b) return;
     e.preventDefault();
-    const a = b.dataset.app!, ws = winsOf(a), APPS = getApps();
+    const a = b.dataset.app!, ws = deskWins().filter(w => w.app === a), APPS = getApps();
     const it: MenuItem[] = [[APPS[a].single && ws.length ? 'Afficher' : 'Nouvelle fenêtre', () => openApp(a)]];
     if (a === 'web' && inTauri()) it.push(['Nouvelle fenêtre de navigation privée', () => openWeb(undefined, true)]);
     if (a === 'web' && WEB.length) {
@@ -80,8 +82,10 @@ export function initTaskbar(): void {
   $('#bar').addEventListener('contextmenu', e => {
     if ((e.target as Element).closest('[data-app]')) return;
     e.preventDefault();
-    menu(e.clientX, e.clientY, [['Réduire toutes les fenêtres', () => Object.values(W).forEach(minimize)], ['Paramètres', () => openApp('settings')]]);
+    menu(e.clientX, e.clientY, [['Réduire toutes les fenêtres', () => deskWins().forEach(minimize)], ['Vue des tâches', () => toggleTaskView()], ['Paramètres', () => openApp('settings')]]);
   });
   on('wm:change', renderBar);
   on('ext:change', renderBar);
+  on('desk', renderBar);
+  $('#tvb').onclick = () => toggleTaskView();
 }

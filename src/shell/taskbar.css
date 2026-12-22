@@ -10,7 +10,7 @@
 .tbtn.act i{width:16px;background:var(--ac)}
 #start .logo{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--ac);color:#fff}
 #start .logo svg,#boot svg,#lock .lg svg{width:70%;height:70%}
-#srch svg,.tray svg,#qs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#srch svg,#tvb svg,.tray svg,#qs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tray{display:flex;align-items:center;gap:2px;padding-right:6px;flex:none}
 .tray>button{height:40px;border-radius:6px;padding:0 9px;display:flex;align-items:center;gap:8px}
 .tray>button:hover{background:var(--hov)}

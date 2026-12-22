@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lumen OS</title>
 <meta name="claude:search" content="Un bureau d'ordinateur imaginaire qui tourne dans le navigateur, inspiré des systèmes de bureau modernes. On ouvre, déplace, redimensionne et ancre des fenêtres, on lance des applis depuis une barre des tâches centrée et un menu de démarrage. Il contient un explorateur de fichiers, un bloc-notes, une calculatrice, un logiciel de dessin, un terminal, une horloge, un morpion et des paramètres de thème et de fond d'écran. Simulateur d'OS, faux système d'exploitation, desktop web.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/lumen-64.png">
+<meta name="theme-color" content="#0b3d3a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -16,9 +19,11 @@
 </main>
 
 <nav id="bar" aria-label="Barre des tâches">
+  <button id="wdgb" data-panel="wdg" title="Widgets (Ctrl + Alt + G)" aria-label="Widgets"></button>
   <div id="mid">
     <button id="start" class="tbtn" data-panel="menu" title="Démarrer" aria-label="Démarrer"><span class="logo"><svg viewBox="0 0 24 24"><path d="M5 16a7 7 0 0 1 14 0z" fill="currentColor"/><path d="M3 19.5h18M12 3v2.5M5.2 6.3l1.7 1.7M18.8 6.3l-1.7 1.7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span></button>
     <button id="srch" class="tbtn" data-panel="menu" title="Rechercher" aria-label="Rechercher"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/></svg></button>
+    <button id="tvb" class="tbtn" title="Vue des tâches (Ctrl + Alt + Tab)" aria-label="Vue des tâches" aria-expanded="false"><svg viewBox="0 0 24 24"><rect x="3.5" y="6.5" width="11" height="9" rx="1.6"/><path d="M8 4h10.5a2 2 0 0 1 2 2v8"/><path d="M6 19h11"/></svg><i></i></button>
     <div id="apps"></div>
   </div>
   <div class="tray">
@@ -48,6 +53,7 @@
   <div id="qnet" hidden></div>
   <div class="qf"><span id="batt">Batterie</span><button id="qs" aria-label="Ouvrir les paramètres"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button></div>
 </div>
+<div id="wdg" class="panel" hidden role="dialog" aria-label="Widgets"></div>
 <div id="cal" class="panel" hidden>
   <div class="nh"><b>Notifications</b><button id="nclr">Tout effacer</button></div>
   <div id="nlist"></div>

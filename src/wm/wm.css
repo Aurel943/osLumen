@@ -33,3 +33,4 @@
 .sf-scr{position:relative;height:58px;border-radius:6px;background:var(--hov);border:1px solid var(--line)}
 .sf-scr button{position:absolute;padding:0;border:2px solid transparent;background-clip:padding-box;border-radius:5px;background-color:color-mix(in srgb,var(--ink) 14%,transparent)}
 .sf-scr button:hover,.sf-scr button:focus-visible{background-color:var(--ac);outline:none}
+.win.away{display:none}

@@ -17,9 +17,57 @@ export const ico = (a: string, s: number): string => tile(APPS[a].c, APPS[a].g, 
 export const W: Record<string, Win> = {};
 let Z = 20, seq = 0, active: Win | null = null;
 let wins: HTMLElement;
+/** Bureaux virtuels : celui qui est affiché, et leur nombre. */
+let desk = 0, deskN = 1;
 
 export const getActive = (): Win | null => active;
 export const winsOf = (app: string): Win[] => Object.values(W).filter(w => w.app === app);
+
+// ---------------------------------------------------------------- bureaux virtuels
+
+export const curDesk = (): number => desk;
+export const deskCount = (): number => deskN;
+export const onDesk = (w: Win, d = desk): boolean => (w.desk ?? 0) === d;
+/** Fenêtres du bureau affiché (ou du bureau d). */
+export const deskWins = (d = desk): Win[] => Object.values(W).filter(w => onDesk(w, d));
+
+/** Seules les fenêtres du bureau affiché sont visibles. */
+function showDesk(): void { Object.values(W).forEach(w => w.el.classList.toggle('away', !onDesk(w))); }
+
+/** Le bureau actif change : le clavier va à la fenêtre la plus haute du nouveau bureau. */
+function refocus(): void {
+  if (active && onDesk(active) && !isMin(active)) { emit('wm:change'); return; }
+  active = null; Object.values(W).forEach(o => o.el.classList.remove('act'));
+  const t = topWin(); if (t) focus(t); else emit('wm:change');
+}
+
+/** Affiche le bureau n (de 0 à deskCount() − 1). */
+export function switchDesk(n: number): void {
+  n = Math.max(0, Math.min(deskN - 1, n));
+  if (n === desk) return;
+  hideFlyout(); desk = n; showDesk(); refocus(); emit('desk');
+}
+
+/** Ajoute un bureau à la fin ; renvoie son numéro. */
+export function addDesk(): number { deskN++; emit('desk'); return deskN - 1; }
+
+/** Garantit au moins n bureaux (session rouverte). */
+export function ensureDesks(n: number): void { if (n > deskN) { deskN = n; emit('desk'); } }
+
+/** Supprime le bureau n : ses fenêtres rejoignent le bureau voisin (celui d'avant, ou le suivant pour le premier). */
+export function removeDesk(n: number): void {
+  if (deskN <= 1 || n < 0 || n >= deskN) return;
+  for (const w of Object.values(W)) { const d = w.desk ?? 0; if (d === n) w.desk = Math.max(0, n - 1); else if (d > n) w.desk = d - 1; }
+  deskN--;
+  if (desk > n || desk >= deskN) desk = Math.max(0, desk - 1);
+  showDesk(); refocus(); emit('desk');
+}
+
+/** Envoie la fenêtre sur le bureau n (créé s'il n'existe pas encore). */
+export function moveToDesk(w: Win, n: number): void {
+  ensureDesks(n + 1);
+  w.desk = n; showDesk(); refocus(); emit('desk');
+}
 
 /** Branche le gestionnaire sur son conteneur (#wins par défaut). */
 export function initWM(container: HTMLElement = $('#wins')): void {
@@ -30,7 +78,7 @@ export function initWM(container: HTMLElement = $('#wins')): void {
 /** Pour les tests : ferme tout sans animation et remet les compteurs à zéro. */
 export function resetWM(): void {
   Object.values(W).forEach(w => { w.el.remove(); delete W[w.id]; });
-  Z = 20; seq = 0; active = null;
+  Z = 20; seq = 0; active = null; desk = 0; deskN = 1;
 }
 
 /** Ouvre l'appli (ou ramène sa fenêtre si elle est unique) et renvoie la fenêtre. */
@@ -45,7 +93,8 @@ export function openApp(app: string, arg?: unknown): Win | undefined {
   const ww = Math.min(A.w, dw - 16), wh = Math.min(A.h, dh - 16), k = seq % 6;
   const x = Math.max(8, Math.min(dw - ww - 8, (dw - ww) / 2 + (k - 2.5) * 30)), y = Math.max(8, Math.min(dh - wh - 8, (dh - wh) / 2 + (k - 2.5) * 26));
   Object.assign(el.style, { left: x + 'px', top: y + 'px', width: ww + 'px', height: wh + 'px' });
-  const w: Win = { id, app, el, body: $('.bd', el), max: false, arg, title(t) { $('.tt', el).textContent = t; } };
+  const w: Win = { id, app, el, body: $('.bd', el), max: false, arg, desk, title(t) { $('.tt', el).textContent = t; el.setAttribute('aria-label', t); } };
+  el.setAttribute('role', 'dialog');
   w.title(A.n); W[id] = w; wins.append(el);
   el.addEventListener('pointerdown', () => focus(w), true);
   $('.b-x', el).onclick = () => close(w);
@@ -62,11 +111,13 @@ export function openApp(app: string, arg?: unknown): Win | undefined {
 
 export const isMin = (w: Win): boolean => w.el.classList.contains('min');
 
-/** Fenêtre visible la plus haute, ou null. */
+/** Fenêtre visible la plus haute du bureau affiché, ou null. */
 export function topWin(): Win | null {
-  return Object.values(W).filter(w => !isMin(w)).sort((a, b) => +b.el.style.zIndex - +a.el.style.zIndex)[0] || null;
+  return deskWins().filter(w => !isMin(w)).sort((a, b) => +b.el.style.zIndex - +a.el.style.zIndex)[0] || null;
 }
 export function focus(w: Win): void {
+  // Fenêtre d'un autre bureau (barre des tâches, recherche, appli unique) : on va sur son bureau.
+  if (!onDesk(w)) { hideFlyout(); desk = w.desk ?? 0; showDesk(); emit('desk'); }
   if (active === w && w.el.style.zIndex === String(Z)) return;
   w.el.style.zIndex = String(++Z); active = w;
   Object.values(W).forEach(o => o.el.classList.toggle('act', o === w));

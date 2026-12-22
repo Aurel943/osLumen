@@ -11,9 +11,11 @@
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "app:dev": "tauri dev",
-    "app:build": "tauri build"
+    "app:build": "tauri build",
+    "e2e": "playwright test --trace off"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tauri-apps/cli": "^2.13.1",
     "jsdom": "^27.4.0",
     "typescript": "^7.0.2",

@@ -49,3 +49,9 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 futures-util = { version = "0.3", default-features = false }
 # Navigateur : télécharger les fichiers que la page ne peut pas afficher (installateurs, archives).
 webkit2gtk = { version = "3", features = ["v2_40"] }
+# Verrouillage de l'écran : capture du clavier et de la souris (GTK, déjà utilisé par Tauri).
+gtk = "0.19"
+
+# Verrouillage de l'écran : compte de l'utilisateur, et PAM chargé à l'exécution (Linux).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

@@ -1,7 +1,7 @@
 import { on } from '../core/bus';
 import { store } from '../core/store';
 import { S } from '../settings/state';
-import { W, getApps, isMin, minimize, openApp, snapTo, toggleMax, type Win } from '../wm/wm';
+import { W, getApps, isMin, minimize, moveToDesk, openApp, snapTo, toggleMax, type Win } from '../wm/wm';
 import type { Zone } from '../wm/snap';
 
 /** Fenêtre enregistrée pour la session suivante. */
@@ -14,6 +14,8 @@ export interface SavedWin {
   min: boolean;
   snap: Zone | null;
   prev: { w: string; h: string } | null;
+  /** Bureau virtuel (absent : le premier). */
+  desk?: number;
 }
 
 const KEY = 'session';
@@ -29,7 +31,7 @@ export function snapshot(): SavedWin[] {
     .map((w: Win) => ({
       app: w.app, arg: keepArg(w.arg),
       rect: { x: parseFloat(w.el.style.left) || 0, y: parseFloat(w.el.style.top) || 0, w: parseFloat(w.el.style.width) || 0, h: parseFloat(w.el.style.height) || 0 },
-      max: w.max, min: isMin(w), snap: w.snap ?? null, prev: w.prev ?? null
+      max: w.max, min: isMin(w), snap: w.snap ?? null, prev: w.prev ?? null, desk: w.desk ?? 0
     }));
 }
 
@@ -49,6 +51,7 @@ export function restoreSession(host: HTMLElement = document.querySelector<HTMLEl
     if (s.snap) { snapTo(w, s.snap); w.prev = s.prev; }
     if (s.max && !w.max) toggleMax(w);
     if (s.min) minimize(w);
+    if (s.desk) moveToDesk(w, Math.min(8, s.desk));
     w.onresize && w.onresize();
   }
   ready = true;

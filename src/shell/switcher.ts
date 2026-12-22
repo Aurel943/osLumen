@@ -1,5 +1,5 @@
 import { $, esc, h } from '../core/dom';
-import { W, ico, isMin, restore, type Win } from '../wm/wm';
+import { W, deskWins, ico, isMin, restore, type Win } from '../wm/wm';
 
 /**
  * Sélecteur de fenêtres : Alt + Q (ou Alt + Tab quand le système le laisse passer),
@@ -9,7 +9,7 @@ let box: HTMLElement | null = null, order: Win[] = [], idx = 0;
 
 const titleOf = (w: Win): string => $('.tt', w.el).textContent || '';
 /** Fenêtres de la plus récente à la plus ancienne (les réduites à la fin). */
-const stack = (): Win[] => Object.values(W).sort((a, b) => (+isMin(a) - +isMin(b)) || (+b.el.style.zIndex - +a.el.style.zIndex));
+const stack = (): Win[] => deskWins().sort((a, b) => (+isMin(a) - +isMin(b)) || (+b.el.style.zIndex - +a.el.style.zIndex));
 
 function render(): void {
   if (!box) return;
@@ -53,7 +53,7 @@ export function switcherKey(e: KeyboardEvent): boolean {
     return k === 'Alt' || k === 'Shift';
   }
   if (e.altKey && !e.ctrlKey && !e.metaKey && !e.getModifierState?.('AltGraph') && (k === 'Tab' || k.toLowerCase() === 'q')) {
-    if (!Object.keys(W).length) return false;
+    if (!deskWins().length) return false;
     e.preventDefault(); step(e.shiftKey); return true;
   }
   return false;

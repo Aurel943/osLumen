@@ -94,17 +94,30 @@ mod srv {
 
     #[zbus::proxy(interface = "org.freedesktop.login1.Manager", default_service = "org.freedesktop.login1", default_path = "/org/freedesktop/login1")]
     trait Login1 {
+        fn inhibit(&self, what: &str, who: &str, why: &str, mode: &str) -> zbus::Result<zbus::zvariant::OwnedFd>;
         #[zbus(signal)]
         fn prepare_for_sleep(&self, start: bool) -> zbus::Result<()>;
     }
 
     /// Mise en veille (capot fermé, bouton, menu) : Lumen OS se verrouille avant, comme un vrai bureau.
+    /// Un verrou « delay » de logind retarde la veille le temps que l'écran de verrouillage soit affiché et
+    /// les autres fenêtres réduites : au réveil, rien de la session n'apparaît, même un instant.
     pub async fn watch_sleep(app: tauri::AppHandle) -> zbus::Result<()> {
         use futures_util::StreamExt;
         let conn = zbus::Connection::system().await?;
-        let mut s = Login1Proxy::new(&conn).await?.receive_prepare_for_sleep().await?;
+        let p = Login1Proxy::new(&conn).await?;
+        let mut s = p.receive_prepare_for_sleep().await?;
+        let take = || async { p.inhibit("sleep", "Lumen OS", "Verrouiller l’écran avant la mise en veille", "delay").await.ok() };
+        let mut delay = take().await;
         while let Some(sig) = s.next().await {
-            if sig.args().map(|a| a.start).unwrap_or(false) { let _ = app.emit("lumen:sleep", ()); }
+            if sig.args().map(|a| a.start).unwrap_or(false) {
+                crate::lock_cmd::engage(&app);
+                let _ = app.emit("lumen:sleep", ());
+                crate::lock_cmd::tokio_sleep(std::time::Duration::from_millis(700)).await;
+                drop(delay.take());
+            } else {
+                delay = take().await;
+            }
         }
         Ok(())
     }

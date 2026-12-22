@@ -11,6 +11,7 @@
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-decorations",
     "core:window:allow-set-focus",
+    "core:webview:allow-set-webview-zoom",
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",

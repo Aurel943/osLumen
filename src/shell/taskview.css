@@ -1,0 +1,26 @@
+#tview{position:fixed;inset:0 0 48px;z-index:9150;background:rgba(0,0,0,.42);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);display:flex;justify-content:center;align-items:stretch;padding:28px 24px 18px;animation:tvIn .16s ease-out;color:#fff}
+@keyframes tvIn{from{opacity:0}}
+#tview .tv-in{display:flex;flex-direction:column;gap:14px;width:min(1100px,100%)}
+#tview h2{margin:0;font-size:20px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.4)}
+#tview h2 small{font-size:13px;font-weight:400;opacity:.8;margin-left:8px}
+#tview .tv-ws{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));align-content:start;gap:12px;overflow:auto}
+#tview .tv-w{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;padding:14px;border-radius:12px;background:var(--glass);color:var(--ink);border:1px solid var(--line);box-shadow:0 8px 26px rgba(0,0,0,.25)}
+#tview .tv-w span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+#tview .tv-w small{color:var(--mut);font-size:11.5px}
+#tview .tv-w:hover,#tview .tv-w:focus-visible{outline:2px solid var(--ac);outline-offset:0}
+#tview .tv-empty{grid-column:1/-1;margin:30px auto;max-width:460px;text-align:center;opacity:.85}
+#tview .tv-ds{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#tview .tv-d{position:relative;border-radius:10px;background:rgba(255,255,255,.12);border:2px solid transparent}
+#tview .tv-d.sel{background:rgba(255,255,255,.22)}
+#tview .tv-d.cur{border-color:var(--ac)}
+#tview .tv-d.drop,#tview .tv-add.drop{background:color-mix(in srgb,var(--ac) 45%,transparent)}
+#tview .tv-go{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:150px;padding:10px 14px;color:#fff}
+#tview .tv-ic{display:flex;gap:4px;min-height:18px}
+#tview .tv-ic small{opacity:.7}
+#tview .tv-rm{position:absolute;top:4px;right:6px;width:22px;height:22px;border-radius:6px;color:#fff;font-size:16px;line-height:1;opacity:.75}
+#tview .tv-rm:hover{background:rgba(255,255,255,.2);opacity:1}
+#tview .tv-add{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:10px;border:2px dashed rgba(255,255,255,.45);color:#fff}
+#tview .tv-add span{font-size:20px;line-height:1}
+#tview .tv-help{margin:0;text-align:center;font-size:12px;opacity:.75}
+#tvb{position:relative}
+#tvb i{position:absolute;right:3px;bottom:3px;font-style:normal;font-size:9.5px;font-weight:700;line-height:1;color:var(--ac)}

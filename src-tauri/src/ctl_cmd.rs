@@ -488,7 +488,7 @@ pub struct SessionInfo {
 }
 
 /// Mode essai : système démarré depuis le support live, avec le lanceur de l'installateur.
-fn live_installer() -> Option<std::path::PathBuf> {
+pub(crate) fn live_installer() -> Option<std::path::PathBuf> {
     if !std::path::Path::new("/run/live/medium").is_dir() { return None; }
     ["/usr/bin/lumen-install", "/usr/local/bin/lumen-install"].iter().map(std::path::PathBuf::from).find(|p| p.is_file())
 }
