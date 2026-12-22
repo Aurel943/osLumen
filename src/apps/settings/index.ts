@@ -7,7 +7,7 @@ import { apply } from '../../settings/apply';
 import { fs } from '../../fs';
 import { plier } from '../../fs/texte';
 import { resetRecent } from '../../fs/recent';
-import type { Win } from '../../wm/wm';
+import { openApp, type Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
 import { changeVolume } from '../../shell/quick';
@@ -94,7 +94,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       card('Textes plus grands', 'Dans Écran › Taille de l’affichage', '<span class="btns"><button data-cat="ecran">Ouvrir</button></span>', 'zoom grossir')) + group('Entendre et naviguer',
       reader === null ? '' : toggle('reader', reader, 'Lecteur d’écran (Orca)', 'Lit à voix haute l’interface et les applis ; Orca + Q pour l’arrêter'),
       card('Au clavier', 'Tab et Maj + Tab passent d’un élément à l’autre, Entrée ou Espace l’activent. Alt + Q change de fenêtre, Ctrl + Alt + Tab ouvre la vue des tâches ; tous les raccourcis sont dans À propos.', '', 'raccourcis')),
-    compte: () => group('Compte', card('Nom affiché', '', `<input type="text" value="${esc(S.user)}" data-name maxlength="30" aria-label="Nom affiché">`, 'utilisateur')) + group('Verrouillage',
+    compte: () => group('Protection', card('Sécurité de l’ordinateur', 'Antivirus, quarantaine, pare-feu, correctifs automatiques', '<span class="btns"><button data-secu>Ouvrir Sécurité</button></span>', 'virus antivirus malware protection')) + group('Compte', card('Nom affiché', '', `<input type="text" value="${esc(S.user)}" data-name maxlength="30" aria-label="Nom affiché">`, 'utilisateur')) + group('Verrouillage',
       accountLock() ? card('Déverrouillage', `Avec le mot de passe du compte « ${esc(accountLock()!.login)} », demandé au démarrage et pour déverrouiller l’écran (Ctrl + Alt + L pour verrouiller). Pendant le verrouillage, les autres applis sont masquées et ne reçoivent ni le clavier ni la souris.`)
         : card('Code de verrouillage', hasPin() ? 'Demandé pour déverrouiller l’écran (Ctrl + Alt + L pour verrouiller)' : 'Aucun : un clic suffit pour déverrouiller', !pinSupported() ? '<small class="mut">Indisponible ici</small>' : pinEdit
           ? '<form class="pinf" data-pinf><input type="password" name="a" placeholder="Nouveau code" minlength="4" maxlength="64" required aria-label="Nouveau code"><input type="password" name="b" placeholder="Confirmer" required aria-label="Confirmer le code"><button type="button" data-pincancel>Annuler</button><button class="pri">Enregistrer</button></form>'
@@ -157,6 +157,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     if (t.dataset.cat) return open(t.dataset.cat as Cat);
     if (hwClick(w, t) || sysClick(w, t) || adminClick(w, t)) return;
     const d = t.dataset;
+    if ('secu' in d) { openApp('security'); return; }
     if (d.fx) S.fx = d.fx as Fx;
     else if (d.th) S.theme = d.th as Theme;
     else if (d.ac) S.accent = d.ac;

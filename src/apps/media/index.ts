@@ -3,6 +3,7 @@ import { $, esc } from '../../core/dom';
 import { G } from '../../core/glyphs';
 import { fs, isAudioName, isMediaName, type Path } from '../../fs';
 import { inTauri } from '../../core/env';
+import { errText } from '../../system/controls';
 import type { Win } from '../../wm/wm';
 
 /** Lecteur : vidéos et musiques, avec la liste des autres médias du même dossier. */
@@ -36,7 +37,7 @@ ${inTauri() ? '' : '<label class="pick">Choisir un fichier<input type="file" acc
       url = await fs().mediaURL(p);
       if (url.startsWith('blob:')) own.add(url);
       show(url, p.at(-1)!);
-    } catch { stage.innerHTML = `<p class="err">Impossible d’ouvrir « ${esc(p.at(-1))} ».</p>`; }
+    } catch (e) { stage.innerHTML = `<p class="err">Impossible d’ouvrir « ${esc(p.at(-1))} » : ${esc(errText(e))}.</p>`; }
     renderList();
   };
   const renderList = () => {

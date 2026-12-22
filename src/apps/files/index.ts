@@ -3,7 +3,8 @@ import { $, $$, esc } from '../../core/dom';
 import { store } from '../../core/store';
 import { G, tile } from '../../core/glyphs';
 import { fs, freeName, onDisk, removalKind, sameOrInside, segLabel, showPath, type Detail, type Entry, type Path, type Place } from '../../fs';
-import type { Win } from '../../wm/wm';
+import { openApp, type Win } from '../../wm/wm';
+import { canScan, startScan } from '../../system/security';
 import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
 import { errText } from '../../system/controls';
@@ -253,7 +254,7 @@ export function initFiles(w: Win, start?: unknown): void {
         ...(query ? [['Ouvrir l’emplacement', () => { const d = p.slice(0, -1); go(d); sel.add(p.at(-1)!); }]] : []),
         ...(fs().kind === 'tauri' && !isDir ? [['Ouvrir avec l’appli de l’ordinateur', () => openWithSystem(p)]] : []),
         ...(/\.zip$/i.test(k) ? [['Extraire ici', () => unzipAsk(p, w.el)]] : []),
-        ['Compresser en .zip', () => zip(p)], '-'] as MenuItem[] : []),
+        ['Compresser en .zip', () => zip(p)], ...(canScan() ? [['Rechercher des virus', () => { openApp('security'); void startScan('choix', p.join('/')); }]] : []), '-'] as MenuItem[] : []),
         ['Couper', () => take(true)], ['Copier', () => take(false)], '-', ...(one ? [['Renommer', rename] as MenuItem] : []), [removalKind(p) === 'deleted' ? 'Supprimer définitivement' : 'Supprimer', del]]
       : [...(clip ? [[`Coller ${clip.items.length === 1 ? `« ${clip.items[0].at(-1)} »` : many(clip.items.length)}`, paste] as MenuItem, '-' as const] : []),
         ...(u ? [[`Annuler : ${u}`, () => void undo()] as MenuItem, '-' as const] : []),

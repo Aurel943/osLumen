@@ -97,7 +97,11 @@ pub fn exe_support(app: tauri::AppHandle) -> Result<ExeSupport, String> {
 
 /// Lance (ou installe) un programme .exe / .msi du dossier personnel.
 #[tauri::command]
-pub fn exe_run(app: tauri::AppHandle, path: String) -> Result<(), String> {
+pub async fn exe_run(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || run(app, path)).await.map_err(|e| e.to_string())?
+}
+
+fn run(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     let target = crate::files_cmd::resolve(&app, &path)?;
     let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -113,6 +117,8 @@ pub fn exe_run(app: tauri::AppHandle, path: String) -> Result<(), String> {
     } else {
         let s = support_for(&home);
         if !s.available { return Err(s.reason.unwrap_or_default()); }
+        // Vérifié par l'antivirus ; immédiat s'il l'a déjà été à son arrivée.
+        crate::av_cmd::gate(&app, &target)?;
         let a = wine_args(kind, &t);
         wine(&a.iter().map(String::as_str).collect::<Vec<_>>())
     };

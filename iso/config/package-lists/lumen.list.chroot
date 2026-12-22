@@ -80,8 +80,16 @@ amd64-microcode
 flatpak
 lxpolkit
 
-# Pare-feu ; luminosité, imprimantes, codecs du Lecteur
+# Sécurité : antivirus, correctifs automatiques, confinement et bacs à sable, pare-feu
+clamav
+clamav-freshclam
+unattended-upgrades
+apparmor
+bubblewrap
+xdg-dbus-proxy
 ufw
+
+# Luminosité, imprimantes, codecs du Lecteur
 brightnessctl
 cups
 # Clés USB et disques externes (formats exFAT et NTFS compris)

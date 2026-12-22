@@ -18,12 +18,15 @@ export async function runProgram(p: Path): Promise<void> {
   const s = await exeSupport();
   if (!s?.available) return toast('Programme impossible à lancer', s?.reason ?? 'Programmes .exe indisponibles ici.', 'error');
   ask(document.body, `${/\.msi$/i.test(name) ? 'Installer' : 'Lancer'} « ${name} » ? N’ouvrez que des programmes de confiance.`, null, async () => {
+    // La première vérification charge les signatures : une dizaine de secondes, sauf si le fichier a été vu à son arrivée.
+    const wait = setTimeout(() => toast(`Vérification de « ${name} »…`, 'L’antivirus l’examine avant de le lancer.', null), 800);
     try {
       await runExe(p.join('/'));
       addRecent(p);
       if (s.firstRun) toast('Préparation des programmes .exe', 'Premier lancement : cela prend une minute environ, puis le programme s’ouvre.', null);
       else toast(`Lancement de « ${name} »`, s.native ? undefined : 'La plupart des programmes .exe fonctionnent ici, mais pas tous.', null);
     } catch (e) { toast('Lancement impossible', errText(e), 'error'); }
+    finally { clearTimeout(wait); }
   });
 }
 

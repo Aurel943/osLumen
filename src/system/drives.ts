@@ -9,6 +9,7 @@ import { toast } from '../shell/toast';
 import { isLocked } from '../shell/session';
 import { openApp } from '../wm/wm';
 import { errText, isSession } from './controls';
+import { scanDrive } from './security';
 
 export interface Drive { id: string; disk: string; name: string; size: number; free: number | null; mount: string | null; seg: string | null; usable: boolean; encrypted: boolean }
 
@@ -46,6 +47,7 @@ async function poll(): Promise<void> {
     if (d.encrypted) { if (!first) toast('Disque chiffré', `« ${d.name} » ne peut pas être ouvert ici.`); continue; }
     // Hors de la session Lumen OS, le bureau de l'ordinateur ouvre lui-même les disques.
     const seg = d.seg ?? (session ? await openDrive(d).catch(() => null) : null);
+    if (seg && !first && session) void scanDrive(seg);
     if (seg && !first) toast('Disque branché', `« ${d.name} » : cliquez pour voir ses fichiers.`, 'notif', () => openApp('files', [seg]));
   }
   first = false;

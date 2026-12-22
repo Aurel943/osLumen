@@ -11,6 +11,9 @@ const Home = { baseDir: BaseDirectory.Home };
 /** Dossiers ignorés par la recherche (lourds ou techniques). */
 const SKIP = new Set(['node_modules', 'Library', 'AppData', 'target']);
 
+/** Au-delà, un son ou une vidéo n'est pas chargé en mémoire. */
+const MEDIA_MAX = 700 * 1024 * 1024;
+
 const rel = (p: Path): string => p.join('/');
 /** Chemin et options pour le plugin : relatif au dossier personnel, ou absolu sur un disque externe branché. */
 function loc(p: Path): [string, typeof Home | undefined] {
@@ -131,7 +134,14 @@ export async function createTauriFS(): Promise<FileSystem> {
     readBytes: p => guard(() => { check(p); return readFile(...loc(p)); }),
     writeBytes: (p, data) => guard(async () => { check(p); const [f, o] = loc(p); await writeFile(f, data, o); changed(); }),
     // Lecture en continu par le protocole « asset » (portée : dossier personnel, fichiers cachés exclus).
-    mediaURL: async p => { check(p); return convertFileSrc(onDisk(p) ? loc(p)[0] : `${home.replace(/[\\/]+$/, '')}/${rel(p)}`); },
+    // Sous Linux, le lecteur audio et vidéo de WebKit ne sait pas lire les adresses « asset: » : le contenu passe par la mémoire.
+    mediaURL: p => guard(async () => {
+      check(p);
+      if ((await fsStat(...loc(p))).size > MEDIA_MAX) throw new FsError('big', '700 Mo au maximum. Dans Fichiers, clic droit puis « Ouvrir avec l’appli de l’ordinateur » (par exemple VLC, dans la Boutique)');
+      const r = await fetch(convertFileSrc(onDisk(p) ? loc(p)[0] : `${home.replace(/[\\/]+$/, '')}/${rel(p)}`));
+      if (!r.ok) throw new FsError('denied');
+      return URL.createObjectURL(await r.blob());
+    }),
     mkdir: p => guard(async () => {
       check(p); nouveau(p.at(-1));
       if (await has(p)) throw new FsError('exists', p.at(-1));

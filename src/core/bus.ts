@@ -22,6 +22,8 @@ export interface Events {
   'desk': [];
   /** La session vient de s'ouvrir, fenêtres précédentes comprises. */
   'session': [];
+  /** Antivirus : analyse, quarantaine ou protections. */
+  'security': [];
   /** Le journal des erreurs a changé. */
   'journal': [];
 }

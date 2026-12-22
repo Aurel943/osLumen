@@ -10,6 +10,8 @@
 #   lumen-admin pare-feu autoriser|retirer REGLE          ex. 22/tcp, 6000:6010/udp
 #   lumen-admin service UNITE                             redémarre un service
 #   lumen-admin nettoyer                                  paquets inutiles, paquets téléchargés, vieux journaux
+#   lumen-admin maj-auto oui|non                          correctifs de sécurité installés tout seuls
+#   lumen-admin antivirus installer|maj                   antivirus et ses signatures
 #   lumen-admin journal                                   erreurs du système depuis le démarrage (JSON)
 set -eu
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
@@ -176,6 +178,27 @@ case "${1:-}" in
     apt-get -y -q -o DPkg::Lock::Timeout=60 autoremove >/dev/null || stop "retrait des paquets inutiles impossible"
     apt-get clean
     if command -v journalctl >/dev/null 2>&1; then journalctl -q --vacuum-time=14d >/dev/null 2>&1 || true; fi
+    ;;
+  maj-auto)
+    case "${2:-}" in oui) v=1 ;; non) v=0 ;; *) stop "choix inconnu" ;; esac
+    if [ "$v" = 1 ] && ! command -v unattended-upgrade >/dev/null 2>&1; then
+      apt-get update -q >/dev/null 2>&1 || true
+      apt-get install -y -q -o DPkg::Lock::Timeout=60 unattended-upgrades >/dev/null || stop "installation impossible : vérifiez la connexion Internet"
+    fi
+    # Lu après 20auto-upgrades : ce choix l'emporte.
+    printf 'APT::Periodic::Update-Package-Lists "%s";\nAPT::Periodic::Unattended-Upgrade "%s";\n' "$v" "$v" > /etc/apt/apt.conf.d/90lumen-maj-auto
+    ;;
+  antivirus)
+    case "${2:-}" in
+      installer)
+        apt-get update -q >/dev/null 2>&1 || true
+        apt-get install -y -q -o DPkg::Lock::Timeout=60 clamav clamav-freshclam >/dev/null || stop "installation impossible : vérifiez la connexion Internet" ;;
+      maj) ;;
+      *) stop "action inconnue" ;;
+    esac
+    # Au démarrage du service, freshclam cherche tout de suite de nouvelles signatures.
+    systemctl enable clamav-freshclam >/dev/null 2>&1 || true
+    systemctl restart clamav-freshclam >/dev/null 2>&1 || stop "la mise à jour des signatures n’a pas démarré"
     ;;
   journal)
     besoin journalctl

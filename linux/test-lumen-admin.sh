@@ -103,6 +103,13 @@ ok "redémarrer un service" adm service cups.service
 ok "service redémarré" grep -qx 'systemctl restart cups.service' "$T/appels"
 for x in lightdm.service dbus.service systemd-logind.service user@1000.service; do ok "service protégé $x" refus 'fermerait votre session' service "$x"; done
 ok "service piégé" refus 'refusé' service 'cups.service;id'
+ok "correctifs automatiques" adm maj-auto oui
+ok "réglage écrit" grep -q 'Unattended-Upgrade "1"' /etc/apt/apt.conf.d/90lumen-maj-auto
+ok "correctifs coupés" adm maj-auto non
+ok "réglage coupé" grep -q 'Unattended-Upgrade "0"' /etc/apt/apt.conf.d/90lumen-maj-auto
+ok "installer l'antivirus" adm antivirus installer
+ok "antivirus demandé" grep -q 'install .*clamav clamav-freshclam' "$T/appels"
+ok "signatures relancées" grep -qx 'systemctl restart clamav-freshclam' "$T/appels"
 echo 'Remv vieux-paquet [1.0]' > "$T/simul"
 ok "nettoyer" adm nettoyer
 ok "nettoyage lancé" grep -q 'autoremove' "$T/appels"

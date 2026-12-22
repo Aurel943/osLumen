@@ -114,7 +114,7 @@ async fn app_update(app: &tauri::AppHandle) -> Result<(), String> {
 }
 
 /// Empreinte SHA-256 d'un fichier (sha256sum sur Linux).
-fn sha256(p: &Path) -> Result<String, String> {
+pub(crate) fn sha256(p: &Path) -> Result<String, String> {
     let out = ok_for("sha256sum", &[&p.to_string_lossy()], 120)?;
     out.split_whitespace().next().map(str::to_string).ok_or_else(|| "empreinte illisible".into())
 }

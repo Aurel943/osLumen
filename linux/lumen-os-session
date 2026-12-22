@@ -34,4 +34,21 @@ if [ -z "${LUMEN_GPU:-}" ]; then
   fi
 fi
 
-exec /usr/bin/lumen-os --shell
+# Pages web et interface dans un bac à sable (bubblewrap) : une page piégée n'atteint ni les fichiers ni les programmes.
+# Si le bac à sable ne marche pas ici, le moteur web s'arrête net : on l'essaie d'abord, et au moindre doute on relance sans.
+isole=""
+if [ "${LUMEN_ISOLEMENT:-1}" != 0 ] && command -v bwrap >/dev/null 2>&1 && command -v xdg-dbus-proxy >/dev/null 2>&1 \
+   && bwrap --unshare-all --ro-bind / / --dev /dev --proc /proc true >/dev/null 2>&1; then
+  isole=1
+  export WEBKIT_FORCE_SANDBOX=1
+fi
+
+debut="$(date +%s)"
+/usr/bin/lumen-os --shell
+code=$?
+# Arrêt brutal (signal) dans les 30 premières secondes.
+if [ -n "$isole" ] && [ "$code" -ge 128 ] && [ $(($(date +%s) - debut)) -lt 30 ]; then
+  unset WEBKIT_FORCE_SANDBOX
+  exec /usr/bin/lumen-os --shell
+fi
+exit "$code"
