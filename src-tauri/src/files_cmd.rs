@@ -89,7 +89,7 @@ fn wipe(p: &Path) -> std::io::Result<()> {
     if p.symlink_metadata()?.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }
 }
 
-fn io_text(e: &std::io::Error) -> String {
+pub(crate) fn io_text(e: &std::io::Error) -> String {
     match e.raw_os_error() {
         #[cfg(unix)]
         Some(libc::ENOSPC) => "plus assez de place sur le disque".into(),

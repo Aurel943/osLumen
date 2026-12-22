@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { demarrer, fenetre, ouvrir } from './aide';
+import { demarrer, fenetre, ouvrir, pret } from './aide';
 
 test('démarrage : écran de verrouillage, puis bureau et barre des tâches', async ({ page }) => {
   const erreurs = await demarrer(page);
@@ -12,6 +12,7 @@ test('avec un code, rien derrière l’écran de verrouillage ne reçoit le clav
   await page.goto('/');
   await page.evaluate(async () => { const m = await import('/src/shell/pin.ts'); await m.setPin('2468'); });
   await page.reload();
+  await pret(page);
   await page.keyboard.press('Enter');
   await expect(page.locator('#lkP')).toBeFocused();
   for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');

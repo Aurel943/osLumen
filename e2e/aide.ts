@@ -1,10 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 
+/** Attend la fin du démarrage : les icônes du bureau sont dessinées en dernier. */
+export const pret = (page: Page): Promise<void> => expect(page.locator('#icons .di').first()).toBeAttached();
+
 /** Ouvre Lumen OS et passe l'écran de verrouillage ; échoue à la fin du test si une erreur n'a pas été rattrapée. */
 export async function demarrer(page: Page): Promise<string[]> {
   const erreurs: string[] = [];
   page.on('pageerror', e => erreurs.push(e.message));
   await page.goto('/');
+  await pret(page);
   await expect(page.locator('#lock')).toBeVisible();
   await page.locator('#lock').click();
   await expect(page.locator('#lock')).toHaveClass(/up/);

@@ -1,6 +1,19 @@
-.set{padding:22px 26px;max-width:640px}
-.set h2{margin:0 0 4px;font-size:26px}
-.set h3{margin:26px 0 10px;font-size:15px}
+.setx{display:flex;height:100%}
+.snav{width:210px;flex:none;padding:10px 8px;border-right:1px solid var(--line);background:var(--win2);overflow:auto;display:flex;flex-direction:column;gap:1px}
+.snav button{display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:6px;font-size:13.5px;text-align:left}
+.snav button:hover{background:var(--hov)}
+.snav button.on{background:color-mix(in srgb,var(--ac) 16%,transparent);font-weight:600}
+.snav .sq{margin:0 0 8px;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:inherit;font:inherit;font-size:13.5px;width:100%}
+.set{padding:18px 26px 26px;flex:1;min-width:0;overflow:auto}
+.set section{max-width:640px}
+.set section{margin-bottom:26px}
+.set section:last-of-type{margin-bottom:0}
+.set .card>.btns{margin-left:auto;flex:none}
+.set h2{margin:0 0 4px;font-size:24px}
+.set h3{margin:18px 0 8px;font-size:14px;color:var(--mut)}
+.set .mut{color:var(--mut)}
+.set [hidden]{display:none!important}
+.set input[type=time]{padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit}
 .set .card{background:var(--win2);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
 .set .card>span{flex:1;min-width:140px}
 .seg{display:flex;background:var(--hov);border-radius:7px;padding:3px}
@@ -28,3 +41,4 @@
 .set .pinf .pri{background:var(--ac);color:#fff;border-color:transparent}
 .set select{padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit;max-width:240px}
 .set select:disabled{opacity:.6}
+@media(max-width:620px){.setx{flex-direction:column}.snav{width:auto;flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid var(--line);padding:6px}.snav .sq{width:150px;flex:none;margin:0 4px 0 0}.snav button{flex:none}.set{padding:14px}}

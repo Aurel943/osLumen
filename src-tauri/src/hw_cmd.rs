@@ -168,6 +168,40 @@ pub async fn display_set(layout: String, a: String, b: Option<String>, mode: Opt
     }).await
 }
 
+// ---------------------------------------------------------------- Extinction de l'écran et mode nuit
+
+fn in_session() -> bool { std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1") }
+
+/// Éteint les écrans (session Lumen OS) ; une touche ou la souris les rallume.
+#[tauri::command]
+pub async fn screen_off() -> Result<(), String> {
+    if !in_session() { return Err("non disponible ici".into()); }
+    need("xset", "x11-xserver-utils")?;
+    blocking(|| {
+        // Délais à 0 : X n'éteint jamais l'écran de lui-même, c'est Lumen qui décide (jamais pendant une vidéo).
+        ok_for("xset", &["+dpms", "dpms", "0", "0", "0"], 5)?;
+        ok_for("xset", &["dpms", "force", "off"], 5).map(|_| ())
+    }).await
+}
+
+/// « Gamma: 1.0:1.0:1.0 » pour tous les écrans : la teinte n'a pas été appliquée (machine virtuelle…).
+pub fn gamma_changed(verbose: &str) -> bool {
+    verbose.lines().filter_map(|l| l.trim().strip_prefix("Gamma:")).any(|g| g.trim() != "1.0:1.0:1.0")
+}
+
+/// Mode nuit de l'écran entier, autres applis comprises. Faux : non pris en charge, l'interface met son propre voile.
+#[tauri::command]
+pub async fn night_set(on: bool) -> bool {
+    if !in_session() || need("xrandr", "x11-xserver-utils").is_err() { return false; }
+    blocking(move || {
+        let out = ok_for("xrandr", &["--query"], 8)?;
+        for d in parse_xrandr(&out).iter().filter(|d| d.active && valid_output(&d.name)) {
+            let _ = run_for("xrandr", &["--output", &d.name, "--gamma", if on { "1:0.82:0.6" } else { "1:1:1" }], 8);
+        }
+        Ok(!on || ok_for("xrandr", &["--verbose"], 8).is_ok_and(|s| gamma_changed(&s)))
+    }).await.unwrap_or(false)
+}
+
 // ---------------------------------------------------------------- Imprimantes
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -232,6 +266,12 @@ mod tests {
         assert_eq!(xrandr_args("only", "DP-1", None, None, &["eDP-1".into(), "DP-1".into()]).unwrap().join(" "), "--output DP-1 --auto --primary --output eDP-1 --off");
         assert!(xrandr_args("resolution", "eDP-1", None, Some("1920x1080; reboot"), &[]).is_err());
         assert!(xrandr_args("resolution", "eDP-1 --off", None, Some("800x600"), &[]).is_err());
+    }
+
+    #[test]
+    fn teinte_appliquee() {
+        assert!(gamma_changed("\tGamma:      1.0:1.3:1.7\n"));
+        assert!(!gamma_changed("\tGamma:      1.0:1.0:1.0\n") && !gamma_changed(""));
     }
 
     #[test]

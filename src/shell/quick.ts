@@ -215,6 +215,7 @@ export function initQuick(): void {
     apply(); renderQuick();
     if (!Q.mute) play('tick');
   };
+  $('#qo').onclick = () => openApp('settings', 'son');
   $('#qs').onclick = () => openApp('settings');
   // Dans l'appli, l'état réel peut changer ailleurs (touches du clavier, autre appli) : on le relit régulièrement.
   if (app) { refreshReal(); setInterval(() => { if (!document.hidden) refreshReal(); }, 8000); }

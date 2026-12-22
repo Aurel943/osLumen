@@ -34,7 +34,7 @@ export const APPS: Record<string, AppDef> = {
   calendar: { n: 'Calendrier', c: '#d9a400', g: G.cal, w: 820, h: 560, single: true, init: initCal },
   clock: { n: 'Horloge', c: '#2a9d8f', g: G.clock, w: 420, h: 520, single: true, init: initClock },
   ttt: { n: 'Morpion', c: '#5b8c3a', g: G.ttt, w: 360, h: 470, single: true, init: initTTT },
-  settings: { n: 'Paramètres', c: '#6c7a89', g: G.settings, w: 680, h: 560, single: true, init: initSettings },
+  settings: { n: 'Paramètres', c: '#6c7a89', g: G.settings, w: 860, h: 600, single: true, init: initSettings },
   about: { n: 'À propos', c: '#3d8bfd', g: G.info, w: 440, h: 560, single: true, init: initAbout },
   media: { n: 'Lecteur', c: '#7c5cd6', g: G.media, w: 760, h: 480, init: initMedia },
   pdf: { n: 'Lecteur PDF', c: '#d93f3f', g: G.pdf, w: 720, h: 600, init: initPdf },

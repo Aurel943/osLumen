@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { demarrer, fenetre, ouvrir } from './aide';
+import { demarrer, fenetre, ouvrir, pret } from './aide';
 
 test('fichiers : créer, renommer, supprimer vers la corbeille, puis restaurer', async ({ page }) => {
   const erreurs = await demarrer(page);
@@ -77,6 +77,7 @@ test('fichiers : sélection multiple, liste triée, recherche et annulation', as
 
   // Toujours là après un rechargement (IndexedDB)
   await page.reload();
+  await pret(page);
   await page.locator('#lock').click();
   await expect(w.locator('.fi[data-n="essai 2.txt"]')).toBeVisible();
   expect(erreurs).toEqual([]);

@@ -115,6 +115,15 @@ jobs:
             unset TAURI_SIGNING_PRIVATE_KEY
           fi
           npx tauri build ${{ matrix.args }} --config "$CONF"
+          # Paquets .deb signés avec la même clé : Lumen OS vérifie la signature et la version avant de les installer.
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            for deb in src-tauri/target/release/bundle/deb/*.deb; do
+              [ -e "$deb" ] || continue
+              rm -f "$deb.sig"
+              npx tauri signer sign --app-version "1.1.${LUMEN_BUILD}" "$deb" >/dev/null
+              test -s "$deb.sig"
+            done
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: lumen-os-${{ matrix.name }}
@@ -221,11 +230,15 @@ jobs:
           mkdir -p fixed
           for a in amd64 arm64; do
             f="$(find dist -name "*_${a}.deb" | head -1)"
-            if [ -n "$f" ]; then cp "$f" "fixed/lumen-os_${a}.deb"; fi
+            if [ -n "$f" ]; then
+              cp "$f" "fixed/lumen-os_${a}.deb"
+              # Signature lue par les mises à jour de Lumen OS (Paramètres > Mises à jour).
+              if [ -e "$f.sig" ]; then cp "$f.sig" "fixed/lumen-os_${a}.deb.sig"; else echo "::warning::Paquet $a sans signature : les mises à jour le refuseront."; fi
+            fi
           done
           cp linux/install.sh fixed/install.sh
           # latest.json : ce que lit le module de mise à jour de l'appli (Windows, macOS, AppImage).
-          # Les fichiers .sig ne sont pas publiés à part : leur contenu va dans latest.json.
+          # Les autres fichiers .sig ne sont pas publiés à part : leur contenu va dans latest.json.
           python3 linux/latest-json.py dist "https://github.com/$GH_REPO/releases/download/build-$N/" "1.1.$N" fixed/latest.json
           find dist -name '*.sig' -delete
           # Les artefacts arrivent rangés en sous-dossiers (deb/, dmg/, msi/…) : on prend tous les fichiers.

@@ -77,7 +77,9 @@
           "/usr/share/lumen-os/openbox-rc.xml": "../linux/openbox-rc.xml",
           "/etc/pam.d/lumen-os": "../linux/lumen-os.pam",
           "/usr/libexec/lumen-os/lumen-maj": "../linux/lumen-maj",
-          "/usr/share/polkit-1/actions/org.lumenos.maj.policy": "../linux/org.lumenos.maj.policy"
+          "/usr/share/polkit-1/actions/org.lumenos.maj.policy": "../linux/org.lumenos.maj.policy",
+          "/usr/libexec/lumen-os/lumen-regler": "../linux/lumen-regler",
+          "/usr/share/polkit-1/actions/org.lumenos.regler.policy": "../linux/org.lumenos.regler.policy"
         }
       }
     },

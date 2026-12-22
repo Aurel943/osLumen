@@ -56,8 +56,48 @@ test('accessibilité : contraste élevé', async ({ page }) => {
   await demarrer(page);
   await ouvrir(page, 'Paramètres');
   const w = fenetre(page, 'Paramètres');
+  await w.locator('.snav [data-cat="acces"]').click();
   await w.locator('[data-tg="contrast"]').click();
   await expect(page.locator('body')).toHaveClass(/contrast/);
   await w.locator('[data-tg="contrast"]').click();
   await expect(page.locator('body')).not.toHaveClass(/contrast/);
+});
+
+test('paramètres : recherche dans toutes les catégories, horaires du mode nuit', async ({ page }) => {
+  const erreurs = await demarrer(page);
+  await ouvrir(page, 'Paramètres');
+  const w = fenetre(page, 'Paramètres');
+  await w.locator('.sq').fill('mode nuit auto');
+  await expect(w.locator('.set .card:visible')).toHaveCount(1);
+  await w.locator('[data-tg="nightAuto"]').click();
+  await expect(page.locator('.set .card:visible')).toHaveCount(1);
+  await w.locator('.snav [data-cat="ecran"]').click();
+  await expect(w.locator('.sq')).toHaveValue('');
+  // Une plage qui couvre maintenant l'active tout de suite
+  await page.locator('[data-time="nightTo"]').fill('23:59');
+  await page.locator('[data-time="nightFrom"]').fill('00:00');
+  await expect(page.locator('#night')).toHaveClass(/on/);
+  await w.locator('.sq').fill('introuvable xyz');
+  await expect(w.locator('.rien')).toBeVisible();
+  expect(erreurs).toEqual([]);
+});
+
+test('sauvegarde : créer puis restaurer un fichier supprimé', async ({ page }) => {
+  const erreurs = await demarrer(page);
+  await ouvrir(page, 'Paramètres');
+  const p = fenetre(page, 'Paramètres');
+  await p.locator('.snav [data-cat="donnees"]').click();
+  await p.locator('[data-bk]').click();
+  await expect(p.locator('[data-rs="files"]')).toBeVisible();
+  await ouvrir(page, 'Fichiers');
+  const f = fenetre(page, 'Fichiers');
+  await f.locator('.fi[data-n="Bienvenue.txt"]').click();
+  await f.locator('[data-a="del"]').click();
+  await page.locator('.dlg .pri').click();
+  await expect(f.locator('.fi[data-n="Bienvenue.txt"]')).toHaveCount(0);
+  await p.locator('.tb').click();
+  await p.locator('[data-rs="files"]').click();
+  await expect(page.locator('.toast', { hasText: 'Restauration terminée' })).toContainText('1 fichier remis à sa place');
+  await expect(f.locator('.fi[data-n="Bienvenue.txt"]')).toHaveCount(1);
+  expect(erreurs).toEqual([]);
 });

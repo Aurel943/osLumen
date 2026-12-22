@@ -3,6 +3,7 @@ import { $ } from '../core/dom';
 import { S, Q, wallURL } from './state';
 import { setZoom } from '../system/controls';
 import { inTauri } from '../core/env';
+import { hwNight, syncNight } from '../system/nuit';
 
 let zoomed = 100, wallSent = -1;
 
@@ -24,7 +25,8 @@ export function apply(): void {
   // Écrans supplémentaires (session Lumen OS) : même fond d'écran.
   if (inTauri() && S.wall !== wallSent) { wallSent = S.wall; import('@tauri-apps/api/event').then(m => m.emit('lumen:fond', S.wall)).catch(() => { /* aucun autre écran */ }); }
   $('#dim').style.opacity = hwBrightness() ? '0' : ((100 - S.bright) / 100 * .75).toFixed(2);
-  $('#night').classList.toggle('on', S.night);
+  $('#night').classList.toggle('on', S.night && !hwNight());
+  void syncNight(apply);
   const silent = Q.mute || !S.vol;
   $('#tVol').style.opacity = silent ? '.55' : '1';
   $('#tVol .w1').style.display = !silent ? '' : 'none';

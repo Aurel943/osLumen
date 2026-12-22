@@ -53,6 +53,12 @@ export async function setZoom(f: number): Promise<void> {
   const { getCurrentWebview } = await import('@tauri-apps/api/webview');
   await getCurrentWebview().setZoom(f);
 }
+/** Sorties audio et micros (Linux) ; null ailleurs. */
+export interface AudioDev { id: string; name: string; current: boolean }
+export interface Audio { outputs: AudioDev[]; inputs: AudioDev[]; mic: [number, boolean] | null }
+export const audioDevices = (): Promise<Audio | null> => (inTauri() ? orNull(call<Audio | null>('audio_devices')) : Promise.resolve(null));
+export const audioSelect = (id: string): Promise<Audio | null> => call('audio_select', { id });
+export const micSet = (level?: number, muted?: boolean): Promise<void> => call('mic_set', { level: level ?? null, muted: muted ?? null });
 export const installSystem = (): Promise<void> => call('install_system');
 /** Ouvre un fichier (chemin relatif au dossier personnel) avec l'appli par défaut de l'ordinateur. */
 export const exeSupport = (): Promise<ExeSupport | null> => (inTauri() ? orNull(call<ExeSupport>('exe_support')) : Promise.resolve(null));

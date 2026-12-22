@@ -28,6 +28,13 @@ serde_json = "1"
 # Navigateur : suggestions du moteur de recherche (déjà utilisé par les mises à jour).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+# Sauvegardes : archives .zip écrites et lues au fil de l'eau.
+zip = { version = "4", default-features = false, features = ["deflate-flate2"] }
+flate2 = "1"
+crc32fast = "1"
+# Signature des paquets .deb des mises à jour (même clé que le module de mise à jour de Tauri).
+base64 = "0.23"
+minisign-verify = "0.3"
 
 [dev-dependencies]
 tempfile = "3"

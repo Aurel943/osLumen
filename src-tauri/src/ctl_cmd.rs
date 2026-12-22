@@ -4,7 +4,6 @@
 
 use serde::Serialize;
 use std::process::{Command, Output, Stdio};
-use tauri::Manager;
 
 /// Lance un programme du système, sorties en anglais (les analyses en dépendent), sans fenêtre console sous Windows.
 /// Arrêté au bout de `secs` secondes : certains outils attendent indéfiniment un service absent (bluetoothctl sans bluetoothd).

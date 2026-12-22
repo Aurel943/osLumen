@@ -8,8 +8,9 @@ export XDG_CURRENT_DESKTOP=Lumen
 export XDG_SESSION_DESKTOP=lumen-os
 export DESKTOP_SESSION=lumen-os
 
-# Pas d'économiseur d'écran X ni d'extinction de l'écran par X (Lumen a son propre écran de verrouillage).
-command -v xset >/dev/null 2>&1 && xset s off -dpms
+# Pas d'économiseur d'écran X, et X n'éteint jamais l'écran de lui-même : Lumen OS s'en charge
+# (Paramètres > Alimentation), jamais pendant une vidéo.
+command -v xset >/dev/null 2>&1 && xset s off +dpms dpms 0 0 0 >/dev/null 2>&1
 
 # Presse-papiers et redimensionnement automatique dans les machines virtuelles SPICE (QEMU, UTM, GNOME Boxes).
 command -v spice-vdagent >/dev/null 2>&1 && spice-vdagent >/dev/null 2>&1
