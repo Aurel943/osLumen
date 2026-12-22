@@ -125,3 +125,14 @@ class Machine:
             if self.sh(f'{{ {cmd} ; }} >/dev/null 2>&1 && echo oui', max(30, int(fin - time.time()))) == 'oui': return True
             time.sleep(pas)
         return False
+
+
+def bureau_visible(png: str) -> bool:
+    """Vrai si l'image montre le bureau : bande du bas claire et unie (barre des tâches),
+    nettement plus claire que le fond d'écran juste au-dessus."""
+    from PIL import Image, ImageStat
+    im = Image.open(png).convert('L')
+    w, h = im.size
+    barre = ImageStat.Stat(im.crop((0, h - 40, w, h)))
+    fond = ImageStat.Stat(im.crop((0, h - 140, w, h - 60)))
+    return barre.mean[0] > 170 and barre.stddev[0] < 35 and barre.mean[0] - fond.mean[0] > 50

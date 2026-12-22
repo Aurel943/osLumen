@@ -61,6 +61,14 @@ wine64
 # Installateur graphique
 calamares
 calamares-settings-debian
+# Outils que l'installateur ne fait que recommander, et sans lesquels il échoue : partition de démarrage (FAT), copie du
+# système, inscription dans l'UEFI ; et de quoi afficher sa présentation.
+dosfstools
+squashfs-tools
+efibootmgr
+e2fsprogs
+qml6-module-qtquick
+qml6-module-qtquick-window
 # Disque en Btrfs : retour en arrière après une mise à jour ratée
 btrfs-progs
 
