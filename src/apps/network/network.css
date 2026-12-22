@@ -3,7 +3,8 @@
 .netw h3{margin:20px 0 8px;font-size:15px}
 .netw form{display:grid;gap:11px;padding:14px;border-radius:8px;background:var(--win2);border:1px solid var(--line)}
 .netw label{display:grid;gap:5px}
-.netw label.ck{display:flex;align-items:center;gap:8px}
+.netw label.ck{display:flex;align-items:center;gap:8px;justify-content:start}
+.netw .ck input{width:auto;flex:none;margin:0}
 .netw input:not([type=checkbox]){padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit}
 .netw p{margin:0}
 .netw .ko{color:#d93f3f}

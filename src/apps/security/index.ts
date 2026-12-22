@@ -9,8 +9,8 @@ import { toast } from '../../shell/toast';
 import { lockSecured } from '../../shell/session';
 import { bytes } from '../../system/info';
 import { errText } from '../../system/controls';
-import { adminDo, type AdminAction } from '../../system/admin';
-import { SEC, avReady, cancelScan, checks, isolateFound, lastScan, purgeItems, refreshSecurity, restoreItem, setWatch, startScan, type Check, type Scan } from '../../system/security';
+import { adminDo } from '../../system/admin';
+import { SEC, avReady, cancelScan, checks, fixProtection, isolateFound, lastScan, purgeItems, refreshSecurity, restoreItem, setWatch, startScan, type Check, type Scan } from '../../system/security';
 import { demoSecurity } from '../../system/securityDemo';
 
 const SHIELD = '<path d="M12 2.8l7.8 3.1v5.3c0 4.8-3.1 8.3-7.8 10.1-4.7-1.8-7.8-5.3-7.8-10.1V5.9z"/>';
@@ -73,17 +73,11 @@ ${avReady() ? `<h3>Antivirus</h3>${scanBox(av.scan)}` : ''}
     try { await f(); } catch (e) { toast(fail, errText(e), 'error'); }
     busy = ''; await refreshSecurity(); draw();
   };
-  const FIX: Record<string, [AdminAction, string[], string, string?]> = {
-    fw: ['pare-feu', ['activer'], 'Pare-feu activé'], auto: ['maj-auto', ['oui'], 'Correctifs automatiques activés'], av: ['antivirus', ['maj'], 'Mise à jour demandée', 'Les signatures arrivent dans quelques minutes.']
-  };
   const fix = (id: string) => {
-    if (id === 'watch') { S.avWatch = true; saveS(); if (!inTauri()) demoSecurity.watch(true); return work('fixwatch', async () => { await setWatch(true); await new Promise(f => setTimeout(f, 300)); }, 'Surveillance impossible'); }
-    const [action, args, done, more] = FIX[id];
     return work(`fix${id}`, async () => {
-      await adminDo(action, id === 'av' && !SEC.av?.installed ? ['installer'] : args);
-      if (!inTauri()) demoSecurity.protect(id === 'fw' ? 'firewall' : 'autoUpdates');
-      toast(done, more);
-    }, 'Action non effectuée');
+      const done = await fixProtection(id);
+      if (done) toast(...done);
+    }, id === 'watch' ? 'Surveillance impossible' : 'Action non effectuée');
   };
 
   w.body.onclick = e => {

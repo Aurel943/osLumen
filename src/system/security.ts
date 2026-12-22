@@ -5,9 +5,10 @@
 import { emit } from '../core/bus';
 import { inTauri } from '../core/env';
 import { store } from '../core/store';
-import { S } from '../settings/state';
+import { S, saveS } from '../settings/state';
 import { toast, urgent } from '../shell/toast';
 import { openApp } from '../wm/wm';
+import { adminDo, type AdminAction } from './admin';
 import { errText, isLive } from './controls';
 import { lastInfo } from './live';
 import { backupDue } from './regles';
@@ -19,7 +20,7 @@ export interface Found { path: string; label: string; threat: string; state: 'tr
 export type ScanKind = 'rapide' | 'complete' | 'choix' | 'cle';
 export interface Scan { running: boolean; kind: ScanKind | ''; total: number; done: number; current: string; found: Found[]; skipped: number; errors: number; cancelled: boolean; error: string | null; ended: number }
 export interface AvStatus { installed: boolean; signatures: Signatures | null; updating: boolean; watching: boolean; quarantine: Item[]; scan: Scan }
-export interface Protections { firewall: boolean | null; autoUpdates: boolean | null; apparmor: boolean; isolation: boolean; secureBoot: boolean | null; encrypted: boolean | null }
+export interface Protections { firewall: boolean | null; autoUpdates: boolean | null; apparmor: boolean; isolation: boolean; secureBoot: boolean | null; encrypted: boolean | null; /** Sites dangereux connus du Navigateur ; null : protection coupée. */ sites: number | null }
 export interface LastScan { t: number; files: number; found: number }
 
 /** État partagé entre l'appli Sécurité, les notifications et Fichiers. */
@@ -106,6 +107,8 @@ export function checks(av: AvStatus | null, p: Protections | null, now = Date.no
     add('fw', 'Pare-feu', p.firewall === true, p.firewall === null ? 'Il n’est pas installé.' : p.firewall ? 'Les connexions venues du réseau sont refusées' : 'L’ordinateur est joignable depuis le réseau.', p.firewall === null ? undefined : 'Activer');
     add('auto', 'Correctifs de sécurité automatiques', p.autoUpdates === true, p.autoUpdates ? 'Les failles du système sont corrigées chaque jour, sans rien demander' : 'Les failles connues restent ouvertes jusqu’à votre prochaine mise à jour.', 'Activer');
     add('lock', 'Verrouillage de l’écran', lockOk, lockOk ? 'Un mot de passe protège la session' : 'Sans mot de passe, n’importe qui ouvre votre session.');
+    add('sites', 'Sites dangereux', p.sites === null ? false : p.sites ? true : null, p.sites === null ? 'Le Navigateur ne les bloque plus : bouton bouclier, à côté de l’adresse.'
+      : p.sites ? `${p.sites.toLocaleString('fr-FR')} sites d’hameçonnage ou piégés bloqués par le Navigateur` : 'La liste se télécharge à la première connexion à Internet.');
     add('iso', 'Pages web isolées', p.isolation, p.isolation ? 'Une page piégée n’atteint ni vos fichiers ni vos programmes' : 'Le bac à sable ne fonctionne pas sur cet ordinateur.');
     add('aa', 'Programmes confinés (AppArmor)', p.apparmor, p.apparmor ? 'Le noyau limite ce que les programmes sensibles peuvent faire' : 'Le noyau ne confine pas les programmes.');
     if (p.secureBoot !== null) add('sb', 'Démarrage sécurisé', p.secureBoot ? true : null, p.secureBoot ? 'Seul un système signé peut démarrer' : 'Il s’active dans le BIOS de l’ordinateur.');
@@ -134,4 +137,16 @@ export async function initSecurityWatch(): Promise<void> {
     // Ni sur batterie, ni en mode essai.
     if (avReady() && !SEC.live && !SEC.av?.scan.running && !(b && !b.charging) && backupDue(lastScan()?.t ?? 0, S.avEvery, Date.now())) void startScan('rapide');
   }, 15 * 60_000);
+}
+
+const FIX: Record<string, [AdminAction, string[], string, string?]> = {
+  fw: ['pare-feu', ['activer'], 'Pare-feu activé'], auto: ['maj-auto', ['oui'], 'Correctifs automatiques activés'], av: ['antivirus', ['maj'], 'Mise à jour demandée', 'Les signatures arrivent dans quelques minutes.']
+};
+/** Active une protection de la liste `checks` ; renvoie le message à montrer. Le système demande lui-même le mot de passe. */
+export async function fixProtection(id: string): Promise<[string, string?] | null> {
+  if (id === 'watch') { S.avWatch = true; saveS(); if (!inTauri()) demoSecurity.watch(true); await setWatch(true); await new Promise(f => setTimeout(f, 300)); return null; }
+  const [action, args, done, more] = FIX[id];
+  await adminDo(action, id === 'av' && !SEC.av?.installed ? ['installer'] : args);
+  if (!inTauri()) demoSecurity.protect(id === 'fw' ? 'firewall' : 'autoUpdates');
+  return more ? [done, more] : [done];
 }

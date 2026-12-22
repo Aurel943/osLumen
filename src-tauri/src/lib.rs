@@ -20,12 +20,14 @@ mod coffre;
 mod media_srv;
 mod partages_cmd;
 mod retour_cmd;
+mod scan_cmd;
 mod secu_cmd;
 mod sites;
 mod store_cmd;
 mod sysinfo_cmd;
 mod trash_cmd;
 mod bloqueur;
+mod vpn_cmd;
 mod web_cmd;
 mod xwin_cmd;
 
@@ -123,6 +125,15 @@ pub fn run() {
             admin_cmd::admin_storage,
             admin_cmd::admin_journal,
             admin_cmd::password_change,
+            vpn_cmd::vpn_list,
+            vpn_cmd::vpn_import,
+            vpn_cmd::vpn_set,
+            vpn_cmd::vpn_remove,
+            scan_cmd::scan_list,
+            scan_cmd::scan_options,
+            scan_cmd::scan_run,
+            scan_cmd::scan_page,
+            scan_cmd::scan_stop,
             partages_cmd::share_connect,
             partages_cmd::share_disconnect,
             partages_cmd::share_discover,

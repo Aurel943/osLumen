@@ -95,6 +95,20 @@ bubblewrap
 xdg-dbus-proxy
 ufw
 
+# Partages réseau (NAS, autres ordinateurs), scanners et VPN
+gvfs-daemons
+gvfs-backends
+gvfs-fuse
+libglib2.0-bin
+avahi-daemon
+avahi-utils
+libnss-mdns
+sane-utils
+sane-airscan
+wireguard-tools
+openvpn
+network-manager-openvpn
+
 # Luminosité, imprimantes, codecs du Lecteur
 brightnessctl
 cups

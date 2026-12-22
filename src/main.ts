@@ -24,6 +24,7 @@ import { initSession } from './shell/session';
 import { initTaskView } from './shell/taskview';
 import { initClipboard } from './shell/clipboard';
 import { initOffline } from './system/offline';
+import { initWelcome, noteFirstRun } from './shell/welcome';
 import { initWidgets } from './shell/widgets';
 import { initClock, clockTick } from './shell/clock';
 import { initTray } from './shell/tray';
@@ -55,6 +56,7 @@ initJournal();
 
 // Appli de bureau : les réglages viennent du fichier de configuration, avant tout le reste.
 if (inTauri()) await (await import('./core/config')).initConfigFile().catch(() => { /* on garde le localStorage */ });
+noteFirstRun();
 loadSettings();
 await initFS();
 setApps(APPS);
@@ -85,6 +87,7 @@ initExtWindows();
 initWebWindows();
 initDrives();
 on('session', recoverNotes);
+initWelcome();
 initRegion();
 void initEnergy();
 void initBackup();

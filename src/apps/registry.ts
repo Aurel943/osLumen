@@ -20,6 +20,7 @@ import { initCal } from './calendar';
 import { initTrash } from './trash';
 import { initSecurity } from './security';
 import { initNetwork } from './network';
+import { initScan } from './scan';
 import { initPasswords } from './passwords';
 
 /** Catalogue des applis intégrées. L'ordre est celui du menu Démarrer. */
@@ -35,6 +36,7 @@ export const APPS: Record<string, AppDef> = {
   monitor: { n: 'Moniteur système', c: '#7c5cd6', g: G.monitor, w: 720, h: 560, single: true, init: initMonitor },
   security: { n: 'Sécurité', k: 'antivirus malware quarantaine pare-feu protection', c: '#2a9d8f', g: G.admin, w: 780, h: 620, single: true, init: initSecurity },
   network: { n: 'Partages réseau', k: 'nas smb serveur dossier partagé samba ordinateur réseau', c: '#3d8f9e', g: G.net, w: 560, h: 520, single: true, init: initNetwork },
+  scan: { n: 'Numérisation', k: 'scanner numériser papier pdf imprimante multifonction', c: '#4f7f8f', g: G.scan, w: 760, h: 540, single: true, init: initScan },
   passwords: { n: 'Mots de passe', k: 'coffre identifiant connexion gestionnaire password clé', c: '#5a6fd6', g: G.key, w: 760, h: 560, single: true, init: initPasswords },
   shot: { n: 'Capture d’écran', c: '#3d8bfd', g: G.shot, w: 400, h: 300, single: true, init: initShot },
   calendar: { n: 'Calendrier', c: '#d9a400', g: G.cal, w: 820, h: 560, single: true, init: initCal },

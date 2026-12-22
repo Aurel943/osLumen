@@ -104,6 +104,8 @@ pub struct WebState {
     donnees: Mutex<Option<Donnees>>,
 }
 
+/// Réglage « sites dangereux bloqués » du Navigateur, pour l'appli Sécurité.
+pub fn dangers_bloques(app: &AppHandle) -> bool { avec_donnees(app, |d| d.reglages.dangers, true) }
 fn avec_donnees<T>(app: &AppHandle, f: impl FnOnce(&mut Donnees) -> T, enregistrer: bool) -> T {
     let st = app.state::<WebState>();
     let mut g = st.donnees.lock().unwrap();

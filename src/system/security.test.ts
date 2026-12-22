@@ -4,7 +4,7 @@ import { checks, type AvStatus, type Protections } from './security';
 const J = 86_400_000, now = 1000 * J;
 const scan = { running: false, kind: '' as const, total: 0, done: 0, current: '', found: [], skipped: 0, errors: 0, cancelled: false, error: null, ended: 0 };
 const av = (o: Partial<AvStatus> = {}): AvStatus => ({ installed: true, signatures: { version: 1, count: 3_600_000, date: now - J / 2 }, updating: true, watching: true, quarantine: [], scan, ...o });
-const prot = (o: Partial<Protections> = {}): Protections => ({ firewall: true, autoUpdates: true, apparmor: true, isolation: true, secureBoot: true, encrypted: true, ...o });
+const prot = (o: Partial<Protections> = {}): Protections => ({ firewall: true, autoUpdates: true, apparmor: true, isolation: true, secureBoot: true, encrypted: true, sites: 200_000, ...o });
 const bad = (a: AvStatus | null, p: Protections | null, lock = true) => checks(a, p, now, lock).filter(c => c.ok === false).map(c => c.id);
 
 describe('état de sécurité', () => {
@@ -24,6 +24,10 @@ describe('état de sécurité', () => {
   it('protections coupées ou absentes', () => {
     expect(bad(av(), prot({ firewall: null, autoUpdates: null, isolation: false, apparmor: false }), false)).toEqual(['fw', 'auto', 'lock', 'iso', 'aa']);
     expect(checks(null, prot({ firewall: null }), now).find(c => c.id === 'fw')!.action).toBeUndefined();
+  });
+  it('sites dangereux : bloqués, liste en attente ou protection coupée', () => {
+    expect(bad(av(), prot({ sites: 0 }))).toEqual([]);
+    expect(bad(av(), prot({ sites: null }))).toEqual(['sites']);
   });
   it('chiffrement et démarrage sécurisé informent sans alarmer', () => {
     expect(bad(av(), prot({ secureBoot: false, encrypted: false }))).toEqual([]);
