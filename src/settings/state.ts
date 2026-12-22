@@ -32,9 +32,10 @@ export interface Settings { theme: Theme; accent: string; wall: number; night: b
   /** Alertes de batterie à 20 et 10 %. */ battAlert: boolean;
   /** Mode nuit automatique, de nightFrom à nightTo (« HH:MM »). */ nightAuto: boolean; nightFrom: string; nightTo: string;
   /** Clavier choisi (« fr:oss »), vide : celui du système. */ kbd: string;
-  /** Sauvegarde automatique, et disque externe où la ranger (vide : l'ordinateur). */ backupEvery: 'off' | 'day' | 'week'; backupDisk: string }
+  /** Sauvegarde automatique, et disque externe où la ranger (vide : l'ordinateur). */ backupEvery: 'off' | 'day' | 'week'; backupDisk: string;
+  /** Antivirus : analyse des fichiers qui arrivent, et analyse rapide régulière. */ avWatch: boolean; avEvery: 'off' | 'day' | 'week' }
 export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false, fx: 'auto', lockAfter: 10, search: 'google', restore: true, clipHist: true, contrast: false, zoom: 100,
-  screenOff: 10, sleepAc: 0, sleepBatt: 20, battAlert: true, nightAuto: false, nightFrom: '21:00', nightTo: '07:00', kbd: '', backupEvery: 'off', backupDisk: '' };
+  screenOff: 10, sleepAc: 0, sleepBatt: 20, battAlert: true, nightAuto: false, nightFrom: '21:00', nightTo: '07:00', kbd: '', backupEvery: 'off', backupDisk: '', avWatch: true, avEvery: 'week' };
 
 /** Réglages persistants (clé « set » du stockage), chargés par loadSettings au démarrage. */
 export const S: Settings = { ...DEFAULTS };

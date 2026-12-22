@@ -4,6 +4,8 @@ import type { Zone } from './snap';
 export interface AppDef {
   /** Nom affiché. */
   n: string;
+  /** Autres mots qui la trouvent dans la recherche, sans accents ni majuscules. */
+  k?: string;
   /** Couleur de l'icône. */
   c: string;
   /** Glyphe SVG de l'icône. */

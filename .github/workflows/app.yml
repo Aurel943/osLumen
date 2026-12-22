@@ -34,6 +34,8 @@ jobs:
       - run: npm run build
       - run: cargo test
         working-directory: src-tauri
+      # Outil d'administration (comptes, pare-feu…), essayé pour de vrai sur une copie isolée du système.
+      - run: sudo linux/test-lumen-admin.sh
 
   # Paquets .deb, contenu dans l'ISO et lus par les mises à jour : à chaque push sur main (ou à la demande).
   build:

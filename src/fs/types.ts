@@ -46,14 +46,15 @@ export interface TrashBin {
   empty(): Promise<void>;
 }
 
-export type FsErrorCode = 'not-found' | 'not-dir' | 'exists' | 'full' | 'denied' | 'invalid';
+export type FsErrorCode = 'not-found' | 'not-dir' | 'exists' | 'full' | 'denied' | 'invalid' | 'big';
 const MSG: Record<FsErrorCode, string> = {
   'not-found': 'introuvable',
   'not-dir': 'ce n’est pas un dossier',
   exists: 'existe déjà',
   full: 'le stockage est plein',
   denied: 'accès refusé',
-  invalid: 'nom non autorisé'
+  invalid: 'nom non autorisé',
+  big: 'fichier trop gros'
 };
 export class FsError extends Error {
   constructor(readonly code: FsErrorCode, detail?: string) { super(detail ? `${MSG[code]} (${detail})` : MSG[code]); }

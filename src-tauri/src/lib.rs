@@ -1,5 +1,7 @@
 mod a11y_cmd;
+mod admin_cmd;
 mod apps_cmd;
+mod av_cmd;
 mod config_cmd;
 mod audio_cmd;
 mod backup_cmd;
@@ -14,6 +16,7 @@ mod maj_cmd;
 mod notif_srv;
 mod pty_cmd;
 mod region_cmd;
+mod secu_cmd;
 mod store_cmd;
 mod sysinfo_cmd;
 mod trash_cmd;
@@ -66,6 +69,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .manage(av_cmd::Av::default())
         .manage(sysinfo_cmd::SysState::default())
         .manage(pty_cmd::PtyState::default())
         .manage(apps_cmd::AppsState::default())
@@ -106,6 +110,20 @@ pub fn run() {
             region_cmd::region_get,
             region_cmd::keyboard_set,
             region_cmd::system_region_set,
+            admin_cmd::admin_info,
+            admin_cmd::admin_do,
+            admin_cmd::admin_services,
+            admin_cmd::admin_storage,
+            admin_cmd::admin_journal,
+            admin_cmd::password_change,
+            secu_cmd::protections,
+            av_cmd::av_status,
+            av_cmd::av_scan,
+            av_cmd::av_cancel,
+            av_cmd::av_isolate,
+            av_cmd::av_restore,
+            av_cmd::av_purge,
+            av_cmd::av_watch,
             hw_cmd::screen_off,
             hw_cmd::night_set,
             sysinfo_cmd::system_info,

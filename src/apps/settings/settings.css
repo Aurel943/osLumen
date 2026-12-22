@@ -8,7 +8,6 @@
 .set section{max-width:640px}
 .set section{margin-bottom:26px}
 .set section:last-of-type{margin-bottom:0}
-.set .card>.btns{margin-left:auto;flex:none}
 .set h2{margin:0 0 4px;font-size:24px}
 .set h3{margin:18px 0 8px;font-size:14px;color:var(--mut)}
 .set .mut{color:var(--mut)}
@@ -16,6 +15,7 @@
 .set input[type=time]{padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit}
 .set .card{background:var(--win2);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
 .set .card>span{flex:1;min-width:140px}
+.set .card>.btns{margin-left:auto;flex:none;min-width:0}
 .seg{display:flex;background:var(--hov);border-radius:7px;padding:3px}
 .seg button{padding:6px 12px;border-radius:5px;font-size:13px}
 .seg button.on{background:var(--win);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:600}
@@ -39,6 +39,19 @@
 .set .pinf{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;flex:1 1 260px}
 .set .pinf input{flex:1 1 120px;min-width:0;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font-size:14px}
 .set .pinf .pri{background:var(--ac);color:#fff;border-color:transparent}
+.set .pinf .danger{background:#d93f3f;color:#fff;border-color:transparent}
+.set .admn{margin:10px 0;font-size:13px}
+.set .ko{color:#d93f3f}
+.set .card progress{display:block;width:100%;max-width:320px;height:8px;margin:8px 0;appearance:none;border:0;border-radius:4px;overflow:hidden;background:var(--line)}
+.set .card progress::-webkit-progress-bar{background:var(--line)}
+.set .card progress::-webkit-progress-value{background:var(--ac)}
+.set .card progress::-moz-progress-bar{background:var(--ac)}
+.set .pinf[data-admf=add]{flex-basis:100%}
+.set .pinf[data-admf=add] input{flex-basis:40%}
+.admlog{list-style:none;margin:0;padding:4px 14px;background:var(--win2);border:1px solid var(--line);border-radius:8px;font-size:13px}
+.admlog li{padding:8px 0;overflow-wrap:anywhere}
+.admlog li+li{border-top:1px solid var(--line)}
+.admlog small{display:block}
 .set select{padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit;max-width:240px}
 .set select:disabled{opacity:.6}
 @media(max-width:620px){.setx{flex-direction:column}.snav{width:auto;flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid var(--line);padding:6px}.snav .sq{width:150px;flex:none;margin:0 4px 0 0}.snav button{flex:none}.set{padding:14px}}

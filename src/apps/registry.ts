@@ -18,6 +18,7 @@ import { initShot } from './shot';
 import { initWeb, launchWeb } from './web';
 import { initCal } from './calendar';
 import { initTrash } from './trash';
+import { initSecurity } from './security';
 
 /** Catalogue des applis intégrées. L'ordre est celui du menu Démarrer. */
 export const APPS: Record<string, AppDef> = {
@@ -30,6 +31,7 @@ export const APPS: Record<string, AppDef> = {
   store: { n: 'Boutique', c: '#ff7a59', g: G.store, w: 820, h: 560, single: true, init: initStore },
   trash: { n: 'Corbeille', c: '#6c7a89', g: G.trash, w: 720, h: 440, single: true, init: initTrash },
   monitor: { n: 'Moniteur système', c: '#7c5cd6', g: G.monitor, w: 720, h: 560, single: true, init: initMonitor },
+  security: { n: 'Sécurité', k: 'antivirus malware quarantaine pare-feu protection', c: '#2a9d8f', g: G.admin, w: 780, h: 620, single: true, init: initSecurity },
   shot: { n: 'Capture d’écran', c: '#3d8bfd', g: G.shot, w: 400, h: 300, single: true, init: initShot },
   calendar: { n: 'Calendrier', c: '#d9a400', g: G.cal, w: 820, h: 560, single: true, init: initCal },
   clock: { n: 'Horloge', c: '#2a9d8f', g: G.clock, w: 440, h: 620, single: true, init: initClock },

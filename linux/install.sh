@@ -52,12 +52,17 @@ PKGS+=("$(first firefox-esr epiphany-browser)")
 for p in spice-vdagent open-vm-tools-desktop; do have "$p" && PKGS+=("$p"); done
 # Boutique d'applis (Flatpak) et fenêtre de mot de passe des mises à jour.
 for p in flatpak lxpolkit; do have "$p" && PKGS+=("$p"); done
-# Matériel : luminosité, Bluetooth, imprimantes, clés USB ; codecs pour le Lecteur (MP3, H.264…).
-for p in ufw brightnessctl bluez cups system-config-printer udisks2 exfatprogs ntfs-3g \
+# Sécurité : antivirus, correctifs automatiques, bacs à sable, pare-feu. Matériel : luminosité, Bluetooth, imprimantes, clés USB ; codecs pour le Lecteur (MP3, H.264…).
+for p in clamav clamav-freshclam unattended-upgrades apparmor bubblewrap xdg-dbus-proxy ufw brightnessctl bluez cups system-config-printer udisks2 exfatprogs ntfs-3g \
          gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav; do have "$p" && PKGS+=("$p"); done
 
 say "Installation du bureau de base (Xorg, son, réseau, navigateur)"
 apt-get install -y -q --no-install-recommends "${PKGS[@]}"
+# Correctifs de sécurité automatiques, sauf si un choix a déjà été fait dans l'appli Sécurité.
+auto=/etc/apt/apt.conf.d/90lumen-maj-auto
+if command -v unattended-upgrade >/dev/null && [ ! -e "$auto" ]; then
+  printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > "$auto"
+fi
 
 # Programmes .exe : couche de compatibilité Wine, 64 et 32 bits (beaucoup d'installateurs sont en 32 bits).
 # Seulement sur processeur Intel/AMD ; LUMEN_EXE=0 pour s'en passer.
