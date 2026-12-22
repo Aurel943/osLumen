@@ -25,7 +25,7 @@ mdp() { local p="$1"; shift; printf '%s\n' "$p" | "$A" "$@" >"$T/out" 2>"$T/err"
 refus() { local texte="$1"; shift; if adm "$@"; then return 1; fi; grep -q "$texte" "$T/err" || { cat "$T/err"; return 1; }; }
 dans() { id -nG "$1" | tr ' ' '\n' | grep -qx "$2"; }
 # Sur cette copie, seuls les comptes d'essai comptent comme personnes.
-awk -F: '$3 >= 1000 && $3 < 60000 { print $1 }' /etc/passwd | while read -r u; do sed -i "/^$u:/d" /etc/passwd /etc/shadow; gpasswd -d "$u" sudo >/dev/null 2>&1 || true; done
+awk -F: '$3 >= 1000 && $3 < 60000 { print $1 }' /etc/passwd | while read -r u; do sed -i "/^$u:/d" /etc/passwd /etc/shadow /etc/group /etc/gshadow; gpasswd -d "$u" sudo >/dev/null 2>&1 || true; done
 
 ok "premier compte, administrateur" mdp 'Secret: é $x 1' compte-ajouter ada admin 'Ada Lovelace'
 ok "groupes et dossier privé" test "$(stat -c '%U %a' /home/ada)" = "ada 700"
