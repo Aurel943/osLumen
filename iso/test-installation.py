@@ -158,10 +158,14 @@ FIN""")
         self.ok('zram0' in m.sh('swapon --noheadings --show=NAME,PRIO'), 'mémoire compressée active')
 
         # Ce que Lumen OS demande au système : modes d'alimentation, disques, micrologiciels, applis par défaut, vidéo de l'écran.
-        appel = lambda svc, chemin, iface: self.session(f"busctl --system introspect {svc} {chemin} {iface} --no-pager | head -40; echo code ${{PIPESTATUS[0]}}")
-        self.ok('ActiveProfile' in appel('net.hadess.PowerProfiles', '/net/hadess/PowerProfiles', 'net.hadess.PowerProfiles'), 'modes d’alimentation disponibles')
-        self.ok('DaemonVersion' in appel('org.freedesktop.fwupd', '/', 'org.freedesktop.fwupd'), 'micrologiciels : service disponible')
-        self.ok(self.session('xdg-mime query default application/pdf') == 'lumen-os-ouvrir.desktop', 'les PDF s’ouvrent dans Lumen OS')
+        def propriete(service: str, chemin: str, nom: str) -> str:
+            return self.session(f'busctl --system get-property {service} {chemin} {service} {nom}')
+        r = propriete('net.hadess.PowerProfiles', '/net/hadess/PowerProfiles', 'ActiveProfile')
+        self.ok(r.startswith('s "'), f'modes d’alimentation disponibles ({r})')
+        r = propriete('org.freedesktop.fwupd', '/', 'DaemonVersion')
+        self.ok(r.startswith('s "'), f'micrologiciels : service disponible ({r})')
+        r = self.session('xdg-mime query default application/pdf')
+        self.ok(r == 'lumen-os-ouvrir.desktop', f'les PDF s’ouvrent dans Lumen OS ({r})')
         manque = [e for e in ('ximagesrc', 'vp8enc', 'webmmux', 'opusenc', 'pulsesrc', 'audiomixer', 'videoscale') if not m.sh(f'gst-inspect-1.0 --exists {e} && echo oui').endswith('oui')]
         self.ok(not manque, f'enregistrement de l’écran possible {manque or ""}'.rstrip())
         self.ok(m.sh('command -v pdftotext') != '', 'recherche dans les PDF possible')
