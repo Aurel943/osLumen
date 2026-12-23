@@ -304,6 +304,12 @@ mod guard {
             // reprise si elle a échoué (une autre appli tenait déjà le clavier, un menu ouvert…).
             while LOCKED.load(Ordering::SeqCst) {
                 hide_others();
+                // Coin de l'écran de Lumen OS ; inconnu : l'écran principal.
+                let coin = main_window(&app).and_then(|w| w.current_monitor().ok().flatten()).map(|m| (m.position().x, m.position().y))
+                    .or_else(|| crate::xwin_cmd::x::ecrans().first().map(|r| (r.x, r.y)));
+                crate::xwin_cmd::x::voiler(coin.or(Some((0, 0))));
+                // Déverrouillé entre-temps : `stop` est déjà passé, ne rien laisser.
+                if !LOCKED.load(Ordering::SeqCst) { crate::xwin_cmd::x::voiler(None); break; }
                 grab(&app, true);
                 std::thread::sleep(Duration::from_millis(600));
             }
@@ -314,6 +320,7 @@ mod guard {
         grab(app, false);
         // Dans la session, Lumen OS est le bureau : sous les fenêtres des applis.
         crate::xwin_cmd::x::verrou(false);
+        crate::xwin_cmd::x::voiler(None);
         // Les fenêtres rendues ne doivent pas passer pour un choix de la personne : l'ordre d'avant est gardé.
         crate::bureau_x::silence(Duration::from_millis(900));
         for (label, w) in app.webview_windows() { if label != "main" && !label.starts_with("fond-") { let _ = w.show(); } }

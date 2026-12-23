@@ -5,7 +5,7 @@
  */
 import './taskview.css';
 import { esc, h } from '../core/dom';
-import { on } from '../core/bus';
+import { emit, on } from '../core/bus';
 import { W, addDesk, close, curDesk, deskCount, deskWins, focus, getApps, ico, moveToDesk, removeDesk, restore, switchDesk, type Win } from '../wm/wm';
 import { menu, type MenuItem } from './contextmenu';
 import { closePanels } from './panelBase';
@@ -19,7 +19,8 @@ let shown = 0, dragging = false;
 export const taskViewOpen = (): boolean => !!el;
 
 export function closeTaskView(): void {
-  el?.remove(); el = null;
+  if (!el) return;
+  el.remove(); el = null; emit('taches:fin');
   document.querySelector('#tvb')?.setAttribute('aria-expanded', 'false');
 }
 

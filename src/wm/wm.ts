@@ -38,7 +38,7 @@ function showDesk(): void { Object.values(W).forEach(w => w.el.classList.toggle(
 function refocus(): void {
   if (active && onDesk(active) && !isMin(active)) { emit('wm:change'); return; }
   active = null; Object.values(W).forEach(o => o.el.classList.remove('act'));
-  const t = topWin(); if (t) focus(t); else emit('wm:change');
+  focusNext(); if (!active) emit('wm:change');
 }
 
 /** Affiche le bureau n (de 0 à deskCount() − 1). */

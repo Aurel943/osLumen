@@ -6,6 +6,8 @@ export interface Events {
   'sys': [SysInfo];
   /** Le système de fichiers a changé et vient d'être enregistré. */
   'fs:changed': [];
+  /** Vue des tâches fermée. */
+  'taches:fin': [];
   /** Enregistrement de l'écran commencé ou fini. */
   'enregistrement': [];
   /** Les fenêtres ont changé (ouverture, focus, réduction, fermeture). */

@@ -33,6 +33,8 @@ export const ordre = (id: string | number): number => ORD.get(id) ?? 0;
 /** Fenêtre native la plus haute du bureau affiché. */
 const topExt = (): ExtWin | undefined => TOPS.filter(w => !w.hidden && onDeskExt(w)).sort((a, b) => ordre(b.id) - ordre(a.id))[0];
 
+/** Fenêtre à activer quand la vue des tâches se ferme. */
+let attente: ExtWin | null = null;
 let here = false;
 /** Lumen OS est le bureau de la machine : il peut ranger les fenêtres des autres applis. */
 export const extHere = (): boolean => here;
@@ -44,7 +46,7 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 
 export type ExtAction = 'activate' | 'minimize' | 'close' | 'maximize' | 'unmaximize';
 export function extAction(w: { id: number }, action: ExtAction): void {
-  if (action === 'activate') last = w.id;
+  if (action === 'activate') { last = w.id; attente = null; }
   invoke('ext_window_action', { id: w.id, action }).catch(() => { /* fenêtre déjà fermée */ }).finally(poll);
 }
 /** Envoie une fenêtre sur un autre bureau virtuel (créé s'il n'existe pas). */
@@ -145,8 +147,11 @@ export async function initExtWindows(): Promise<void> {
   });
   setNext(t => {
     const w = topExt(); if (!w || (t && ordre(t.id) > ordre(w.id))) return false;
-    extAction(w, 'activate'); return true;
+    // Vue des tâches ouverte : une autre appli passerait par-dessus. Elle attend la fermeture.
+    if (document.querySelector('#tview')) attente = w; else extAction(w, 'activate');
+    return true;
   });
+  on('taches:fin', () => setTimeout(() => { const w = attente; attente = null; if (w && !getActive()) extAction(w, 'activate'); }));
   const { listen } = await import('@tauri-apps/api/event');
   await listen('lumen:fenetres', poll);
   await listen<number>('lumen:actif', e => {

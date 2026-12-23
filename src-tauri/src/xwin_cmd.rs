@@ -181,7 +181,11 @@ pub(crate) mod x {
     use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ClipOrdering, ConnectionExt, EventMask, Rectangle, Window};
     use x11rb::rust_connection::RustConnection;
 
-    struct X { c: RustConnection, root: Window, a: HashMap<&'static str, u32>, icons: HashMap<u32, Option<String>> }
+    /// Écrans à couvrir : tous sauf celui qui contient ce point (des écrans en double image se recouvrent : gardés visibles).
+    pub(super) fn autres_ecrans(e: &[Rect], (px, py): (i32, i32)) -> Vec<Rect> {
+        e.iter().copied().filter(|r| !(px >= r.x && py >= r.y && px < r.x + r.w && py < r.y + r.h)).collect()
+    }
+    struct X { c: RustConnection, root: Window, a: HashMap<&'static str, u32>, icons: HashMap<u32, Option<String>>, /** Voiles posés sur les autres écrans pendant le verrouillage. */ voiles: Vec<Window> }
 
     const NAMES: [&str; 33] = ["_NET_CLIENT_LIST", "_NET_ACTIVE_WINDOW", "_NET_WM_NAME", "UTF8_STRING", "_NET_WM_STATE", "_NET_WM_STATE_HIDDEN",
         "_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_NORMAL", "_NET_WM_WINDOW_TYPE_DIALOG", "_NET_WM_PID",
@@ -201,7 +205,7 @@ pub(crate) mod x {
         let root = c.setup().roots[n].root;
         let mut a = HashMap::new();
         for name in NAMES { a.insert(name, c.intern_atom(false, name.as_bytes()).ok()?.reply().ok()?.atom); }
-        Some(X { c, root, a, icons: HashMap::new() })
+        Some(X { c, root, a, icons: HashMap::new(), voiles: Vec::new() })
     }
 
     impl X {
@@ -431,6 +435,28 @@ pub(crate) mod x {
     }
 
     /// Écran verrouillé : Lumen OS entier, au-dessus de tout. Déverrouillé : de nouveau sous les autres applis.
+    /// Écran verrouillé : un voile noir couvre chaque écran autre que celui de Lumen OS, par-dessus tout. Réduire les
+    /// fenêtres ne suffit pas (boîtes de dialogue, menus et fenêtres sans barre des tâches resteraient lisibles).
+    /// Le serveur X retire les voiles tout seul si Lumen OS s'arrête. `lumen` : un point de l'écran de Lumen OS.
+    pub fn voiler(lumen: Option<(i32, i32)>) {
+        use x11rb::protocol::xproto::{ConfigureWindowAux, CreateWindowAux, StackMode, WindowClass};
+        with(|x| {
+            let caches: Vec<Rect> = match lumen {
+                Some(p) => autres_ecrans(&x.ecrans(), p),
+                None => Vec::new(),
+            };
+            while x.voiles.len() > caches.len() { if let Some(w) = x.voiles.pop() { let _ = x.c.destroy_window(w); } }
+            while x.voiles.len() < caches.len() {
+                let Ok(w) = x.c.generate_id() else { return };
+                let _ = x.c.create_window(0, w, x.root, 0, 0, 1, 1, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new().override_redirect(1).background_pixel(0));
+                let _ = x.c.map_window(w);
+                x.voiles.push(w);
+            }
+            for (w, r) in x.voiles.iter().zip(&caches) {
+                let _ = x.c.configure_window(*w, &ConfigureWindowAux::new().x(r.x).y(r.y).width(r.w.max(1) as u32).height(r.h.max(1) as u32).stack_mode(StackMode::ABOVE));
+            }
+        });
+    }
     pub fn verrou(on: bool) {
         let mut g = DEVANT.lock().unwrap_or_else(|e| e.into_inner());
         with(|x| {
@@ -557,6 +583,17 @@ mod tests {
     use super::*;
 
     fn aire(v: &[Rect]) -> i32 { v.iter().map(|r| r.w * r.h).sum() }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn ecrans_a_couvrir() {
+        let r = |x, w| Rect { x, y: 0, w, h: 800 };
+        let deux = [r(0, 1280), r(1280, 1920)];
+        assert_eq!(x::autres_ecrans(&deux, (0, 0)), vec![r(1280, 1920)]);
+        assert_eq!(x::autres_ecrans(&deux, (1280, 0)), vec![r(0, 1280)]);
+        // Même image sur les deux : rien à couvrir.
+        assert!(x::autres_ecrans(&[r(0, 1280), r(0, 1920)], (0, 0)).is_empty());
+    }
 
     #[test]
     fn percer_l_ecran() {
