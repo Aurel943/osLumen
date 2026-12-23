@@ -31,7 +31,7 @@ import { card, group, minutes, select, toggle } from './cartes';
 import { adminChange, adminClick, adminInput, adminLoad, adminSection, adminSubmit } from './admin';
 import { netClick, netLoad, netSection, netSubmit } from './reseau';
 import { rollbackClick, rollbackLoad, rollbackSection } from './retour';
-import { backupSection, energySection, regionSection, soundSection, sysChange, sysClick, sysLoad } from './systeme';
+import { backupSection, energySection, regionSection, soundSection, sysChange, sysClick, sysLoad, sysSubmit } from './systeme';
 
 /** Section « Mises à jour » : version installée, nouveautés, bouton d'installation. */
 function updatesCard(app: boolean): string {
@@ -212,6 +212,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     const f = e.target as HTMLFormElement;
     if ('admf' in f.dataset) { e.preventDefault(); adminSubmit(w, f); return; }
     if ('vpnf' in f.dataset) { e.preventDefault(); netSubmit(w, f); return; }
+    if ('bkenc' in f.dataset || 'bkask' in f.dataset) { e.preventDefault(); sysSubmit(w, f); return; }
     if (!('pinf' in f.dataset)) return;
     e.preventDefault();
     const a = (f.elements.namedItem('a') as HTMLInputElement).value, b = (f.elements.namedItem('b') as HTMLInputElement).value;

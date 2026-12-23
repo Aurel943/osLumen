@@ -14,16 +14,17 @@ import { audioDevices, audioSelect, errText, isSession, micSet, type Audio } fro
 import { KEYBOARDS, getRegion, langName, setKeyboard, setSystemRegion, type Region } from '../../system/region';
 import { DRIVES } from '../../system/drives';
 import { lastInfo } from '../../system/live';
-import { backupNow, downloadBackup, importBackup, lastAuto, listBackups, restoreFiles, restoreSettings, restoredText, type Backup } from '../../system/backup';
+import { backupNow, downloadBackup, importBackup, isEncrypted, lastAuto, listBackups, needsPassword, restoreFiles, restoreSettings, restoredText, sansExt, setBackupPassword, type Backup } from '../../system/backup';
 import type { BackupEvery } from '../../system/regles';
 import { card, group, minutes, select, toggle } from './cartes';
 
-const X: { audio: Audio | null; region: Region | null; session: boolean; busy: string; list: Backup[]; pick: Path | null } =
-  { audio: null, region: null, session: false, busy: '', list: [], pick: null };
+const X: { audio: Audio | null; region: Region | null; session: boolean; busy: string; list: Backup[]; pick: Path | null;
+  /** Sauvegardes chiffrées ; formulaire du mot de passe ouvert ; mot de passe attendu pour cette restauration (files, set, all). */ enc: boolean; encForm: boolean; ask: string; wrong: boolean } =
+  { audio: null, region: null, session: false, busy: '', list: [], pick: null, enc: false, encForm: false, ask: '', wrong: false };
 
 export async function sysLoad(w: Win): Promise<void> {
-  const [a, g, s, l] = await Promise.all([audioDevices(), getRegion(), isSession(), listBackups().catch(() => [])]);
-  Object.assign(X, { audio: a, region: g, session: s, list: l });
+  const [a, g, s, l, enc] = await Promise.all([audioDevices(), getRegion(), isSession(), listBackups().catch(() => []), isEncrypted()]);
+  Object.assign(X, { audio: a, region: g, session: s, list: l, enc });
   if (w.el.isConnected) w.refresh!();
 }
 
@@ -69,6 +70,47 @@ export function regionSection(): string {
       card('Fuseau horaire', 'Pris en compte à la prochaine ouverture de session', wait('fuseau') || select('tz', 'Fuseau horaire', zones.map(z => [z, z.replace(/_/g, ' ')]), g.timezone), 'heure horloge')) : '');
 }
 
+const mdpInput = (n: string, label: string, more = '') => `<input type="password" name="${n}" placeholder="${label}" aria-label="${label}" autocomplete="off" maxlength="200" required ${more}>`;
+function protectionCard(): string {
+  return card('Protéger par un mot de passe', X.enc ? 'Les prochaines sauvegardes sont chiffrées. Sur un autre ordinateur, ou après une réinstallation, ce mot de passe est le seul moyen de les ouvrir : notez-le ailleurs.' : 'Chiffre les prochaines sauvegardes : une clé USB perdue ne livre pas vos fichiers. Sans ce mot de passe, personne ne pourra les ouvrir, pas même vous.',
+    X.encForm ? `<form class="pinf" data-bkenc>${mdpInput('p1', 'Mot de passe', 'minlength="8"')}${mdpInput('p2', 'Confirmer')}<button type="button" data-bkp="cancel">Annuler</button><button class="pri">Enregistrer</button></form>`
+      : X.busy === 'enc' ? '<small class="mut">Patientez…</small>'
+        : `<span class="btns">${X.enc ? '<button data-bkp="off">Ne plus chiffrer</button>' : ''}<button data-bkp="form">${X.enc ? 'Changer…' : 'Choisir…'}</button></span>`, 'chiffrer chiffrement sécurité clé');
+}
+const askForm = () => `<form class="pinf" data-bkask>${mdpInput('p', X.wrong ? 'Mot de passe incorrect, réessayez' : 'Mot de passe de la sauvegarde')}<button type="button" data-bkp="cancel">Annuler</button><button class="pri">Restaurer</button></form>`;
+
+/** Mot de passe des sauvegardes : en choisir un, ou ouvrir une sauvegarde venue d'ailleurs. */
+export function sysSubmit(w: Win, f: HTMLFormElement): boolean {
+  const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
+  if ('bkask' in f.dataset) { restore(w, X.ask, v('p')); return true; }
+  if (!('bkenc' in f.dataset)) return false;
+  if (v('p1') !== v('p2')) { toast('Les deux mots de passe sont différents', undefined, 'error'); return true; }
+  X.encForm = false;
+  protect(w, v('p1'));
+  return true;
+}
+function protect(w: Win, mdp: string | null): void {
+  X.busy = 'enc'; redraw(w);
+  setBackupPassword(mdp).then(() => toast(mdp ? 'Sauvegardes protégées' : 'Sauvegardes non chiffrées', mdp ? 'Notez ce mot de passe ailleurs que sur cet ordinateur. Les anciennes sauvegardes ne changent pas.' : 'Les prochaines seront lisibles par tous ceux qui y ont accès.'), e => toast('Mot de passe refusé', errText(e), 'error'))
+    .then(isEncrypted).then(e => { X.enc = e; X.busy = ''; redraw(w); });
+}
+function restore(w: Win, what: string, mdp?: string): void {
+  const p = X.pick;
+  if (!p) return;
+  X.busy = 'rs'; redraw(w);
+  (async () => {
+    let txt = '';
+    if (what !== 'set') txt = restoredText(await restoreFiles(p, mdp));
+    if (what !== 'files') { await restoreSettings(p, mdp); loadSettings(); apply(); emit('events'); }
+    X.ask = ''; X.wrong = false;
+    toast(what === 'set' ? 'Réglages restaurés' : 'Restauration terminée', txt || undefined);
+  })().catch(e => {
+    if (needsPassword(e)) X.ask = what;
+    else if (mdp && /pas le mot de passe/.test(errText(e))) X.wrong = true;
+    else toast('Restauration impossible', errText(e), 'error');
+  }).finally(() => { X.busy = ''; redraw(w); w.body.querySelector<HTMLInputElement>('[data-bkask] input')?.focus(); });
+}
+
 export function backupSection(): string {
   const app = fs().kind === 'tauri', a = lastAuto(), pick = X.pick && X.list.find(b => b.path.join('/') === X.pick!.join('/'));
   const disks: [string, string][] = [['', 'Cet ordinateur'], ...DRIVES.filter(d => d.seg).map((d): [string, string] => [d.seg!, d.name])];
@@ -76,13 +118,14 @@ export function backupSection(): string {
   const when = (t: number) => new Date(t).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
   const where = app ? card('Emplacement', 'Sur une clé USB ou un disque externe, vos fichiers survivent à une panne de l’ordinateur. Dossier « Sauvegardes ».', select('bkdisk', 'Emplacement des sauvegardes', disks, S.backupDisk), 'clé usb disque externe') : '';
   return group('Sauvegarde',
-    card('Sauvegarder maintenant', 'Bureau, Documents, Images, Musique et réglages, dans une archive .zip', `<span class="btns"><button class="pri" data-bk ${X.busy ? 'disabled' : ''}>${X.busy === 'bk' ? 'Sauvegarde…' : 'Sauvegarder'}</button></span>`, 'archive copie'),
+    card('Sauvegarder maintenant', `Bureau, Documents, Images, Musique et réglages, dans une archive ${X.enc ? 'chiffrée' : '.zip'}`, `<span class="btns"><button class="pri" data-bk ${X.busy ? 'disabled' : ''}>${X.busy === 'bk' ? 'Sauvegarde…' : 'Sauvegarder'}</button></span>`, 'archive copie'),
     where,
+    app ? protectionCard() : '',
     app ? card('Sauvegarde automatique', S.backupEvery === 'off' ? 'Les 3 dernières sont gardées, les plus anciennes sont effacées' : `Les 3 dernières sont gardées, les plus anciennes sont effacées. ${a.last ? `Dernière : ${when(a.last)}.` : 'Première dans quelques minutes.'}`, select('bkevery', 'Sauvegarde automatique', [['off', 'Jamais'], ['day', 'Chaque jour'], ['week', 'Chaque semaine']], S.backupEvery)) : '')
     + group('Restauration', X.list.length
       ? card('Choisir une sauvegarde', 'Aucun fichier actuel n’est remplacé : s’il a changé depuis, l’ancienne version est remise à côté, avec « (sauvegarde) »', select('bkpick', 'Sauvegarde à restaurer', [['', 'Choisir…'], ...X.list.slice(0, 40).map((b): [string, string] => [b.path.join('/'), b.name + (b.on ? ` (${b.on})` : '')])], pick ? pick.path.join('/') : ''), 'récupérer fichiers perdus')
       : card('Aucune sauvegarde pour l’instant', app ? 'Celles d’un disque externe apparaissent quand il est branché.' : ''),
-      pick ? card(`« ${esc(pick.name)} »`, '', X.busy === 'rs' ? '<small class="mut">Restauration…</small>' : `<span class="btns"><button data-rs="files">Fichiers</button><button data-rs="set">Réglages</button><button class="pri" data-rs="all">Tout restaurer</button></span>`) : '',
+      pick ? card(`« ${esc(pick.name)} »`, '', X.busy === 'rs' ? '<small class="mut">Restauration…</small>' : X.ask ? askForm() : `<span class="btns"><button data-rs="files">Fichiers</button><button data-rs="set">Réglages</button><button class="pri" data-rs="all">Tout restaurer</button></span>`) : '',
       app ? '' : card('Sur cet appareil', 'Les fichiers du site restent dans ce navigateur : enregistrez une sauvegarde ailleurs pour les garder', `<span class="btns"><button data-bkimp>Ouvrir une archive…</button>${pick ? '<button data-bkdl>Enregistrer sur l’appareil</button>' : ''}</span>`, 'télécharger exporter importer'));
 }
 
@@ -104,21 +147,17 @@ export function sysClick(w: Win, t: HTMLElement): boolean {
       async p => {
         X.pick = p;
         const size = (await fs().details(p.slice(0, -1)).catch(() => ({} as Record<string, { size: number }>)))[p.at(-1)!]?.size;
-        toast('Sauvegarde terminée', `${p.at(-1)!.replace(/\.zip$/, '')}${size ? ` (${bytes(size)})` : ''}. Cliquez pour l’afficher.`, 'notif', () => openApp('files', p.slice(0, -1)));
+        toast('Sauvegarde terminée', `${sansExt(p.at(-1)!)}${size ? ` (${bytes(size)})` : ''}. Cliquez pour l’afficher.`, 'notif', () => openApp('files', p.slice(0, -1)));
       },
       e => toast('Sauvegarde impossible', errText(e), 'error')
     ).finally(() => { X.busy = ''; void relist(w); });
     return true;
   }
-  if (d.rs && X.pick) {
-    const p = X.pick, files = d.rs !== 'set', set = d.rs !== 'files';
-    X.busy = 'rs'; redraw(w);
-    (async () => {
-      let txt = '';
-      if (files) txt = restoredText(await restoreFiles(p));
-      if (set) { await restoreSettings(p); loadSettings(); apply(); emit('events'); }
-      toast(files ? 'Restauration terminée' : 'Réglages restaurés', txt || undefined);
-    })().catch(e => toast('Restauration impossible', errText(e), 'error')).finally(() => { X.busy = ''; redraw(w); });
+  if (d.rs && X.pick) { X.wrong = false; restore(w, d.rs); return true; }
+  if (d.bkp) {
+    if (d.bkp === 'off') { protect(w, null); return true; }
+    X.encForm = d.bkp === 'form'; X.ask = ''; X.wrong = false; redraw(w);
+    w.body.querySelector<HTMLInputElement>('[data-bkenc] input')?.focus();
     return true;
   }
   if ('bkdl' in d && X.pick) { downloadBackup(X.pick).catch(e => toast('Enregistrement impossible', errText(e), 'error')); return true; }
@@ -156,6 +195,6 @@ export function sysChange(w: Win, t: HTMLInputElement | HTMLSelectElement): bool
   if ('tz' in d) { void system(w, 'fuseau', v); return true; }
   if ('bkdisk' in d) { S.backupDisk = v; saveS(); return true; }
   if ('bkevery' in d) { S.backupEvery = v as BackupEvery; saveS(); redraw(w); return true; }
-  if ('bkpick' in d) { X.pick = v ? v.split('/') : null; redraw(w); return true; }
+  if ('bkpick' in d) { X.pick = v ? v.split('/') : null; X.ask = ''; X.wrong = false; redraw(w); return true; }
   return false;
 }

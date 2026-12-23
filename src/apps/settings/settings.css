@@ -46,7 +46,7 @@
 .set .card progress::-webkit-progress-bar{background:var(--line)}
 .set .card progress::-webkit-progress-value{background:var(--ac)}
 .set .card progress::-moz-progress-bar{background:var(--ac)}
-.set .pinf[data-admf=add]{flex-basis:100%}
+.set .pinf[data-bkenc],.set .pinf[data-admf=add]{flex-basis:100%}
 .set .pinf[data-admf=add] input{flex-basis:40%}
 .admlog{list-style:none;margin:0;padding:4px 14px;background:var(--win2);border:1px solid var(--line);border-radius:8px;font-size:13px}
 .admlog li{padding:8px 0;overflow-wrap:anywhere}

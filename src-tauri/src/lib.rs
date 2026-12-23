@@ -5,6 +5,7 @@ mod av_cmd;
 mod config_cmd;
 mod audio_cmd;
 mod backup_cmd;
+mod chiffre;
 mod ctl_cmd;
 mod drives_cmd;
 mod ecrans;
@@ -140,7 +141,7 @@ pub fn run() {
             files_cmd::dir_details,
             files_cmd::fs_transfer,
             backup_cmd::backup_create,
-            backup_cmd::backup_settings,
+            backup_cmd::backup_chiffree, backup_cmd::backup_mot_de_passe, backup_cmd::backup_settings,
             backup_cmd::backup_restore,
             audio_cmd::audio_devices,
             audio_cmd::audio_busy,

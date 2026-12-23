@@ -60,6 +60,7 @@ async function ouvrir(p: Path, lumen: boolean): Promise<void> {
   if (!e) return toast('Fichier introuvable', p.at(-1), 'error');
   if (e.dir) { openApp('files', p); return; }
   const name = p.at(-1)!;
+  if (/\.lumensav$/i.test(name)) { openApp('settings', 'donnees'); return; }
   if (isProgramName(name)) return runProgram(p);
   // Une autre appli a été choisie pour ce type de fichier (Paramètres › Système).
   if (!lumen && autreAppli(categorie(name, e.image))) return openWithSystem(p);
