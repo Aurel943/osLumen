@@ -491,6 +491,10 @@ pub struct SessionInfo {
     pub soft_render: bool,
 }
 
+/// Vrai une seule fois après une reprise (bureau relancé à la suite d'un arrêt inattendu).
+#[tauri::command]
+pub fn reprise() -> bool { crate::roles::reprise() }
+
 /// Mode essai : système démarré depuis le support live, avec le lanceur de l'installateur.
 pub(crate) fn live_installer() -> Option<std::path::PathBuf> {
     if !std::path::Path::new("/run/live/medium").is_dir() { return None; }

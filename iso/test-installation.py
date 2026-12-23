@@ -151,10 +151,20 @@ FIN""")
     def essayer(self) -> None:
         m, lib = self.m, '/usr/libexec/lumen-os'
         self.ouvrir('premier', faux=True)
-        self.ok(m.sh("findmnt -no FSROOT /; findmnt -no FSROOT /home; swapon --noheadings | wc -l; timedatectl show -p Timezone --value") == '/@\n/@home\n1\nEurope/Paris', 'disque, fichier d’échange et heure bien réglés')
+        self.ok(m.sh("findmnt -no FSROOT /; findmnt -no FSROOT /home; swapon --noheadings | grep -vc zram; timedatectl show -p Timezone --value") == '/@\n/@home\n1\nEurope/Paris', 'disque, fichier d’échange et heure bien réglés')
         panne = m.sh('systemctl --failed --no-legend --plain')
         self.ok(not panne, f'aucun service en panne {panne}'.rstrip())
         self.ok(m.sh('ufw status | head -1').endswith('active'), 'pare-feu actif')
+        self.ok('zram0' in m.sh('swapon --noheadings --show=NAME,PRIO'), 'mémoire compressée active')
+
+        # Ce que Lumen OS demande au système : modes d'alimentation, disques, micrologiciels, applis par défaut, vidéo de l'écran.
+        appel = lambda svc, chemin, iface: self.session(f"busctl --system introspect {svc} {chemin} {iface} --no-pager | head -40; echo code ${{PIPESTATUS[0]}}")
+        self.ok('ActiveProfile' in appel('net.hadess.PowerProfiles', '/net/hadess/PowerProfiles', 'net.hadess.PowerProfiles'), 'modes d’alimentation disponibles')
+        self.ok('DaemonVersion' in appel('org.freedesktop.fwupd', '/', 'org.freedesktop.fwupd'), 'micrologiciels : service disponible')
+        self.ok(self.session('xdg-mime query default application/pdf') == 'lumen-os-ouvrir.desktop', 'les PDF s’ouvrent dans Lumen OS')
+        manque = [e for e in ('ximagesrc', 'vp8enc', 'webmmux', 'opusenc', 'pulsesrc', 'audiomixer', 'videoscale') if not m.sh(f'gst-inspect-1.0 --exists {e} && echo oui').endswith('oui')]
+        self.ok(not manque, f'enregistrement de l’écran possible {manque or ""}'.rstrip())
+        self.ok(m.sh('command -v pdftotext') != '', 'recherche dans les PDF possible')
 
         # VPN, comme l'ajoute Paramètres › Réseau : le compte y a droit sans mot de passe.
         vpn = '[Interface]\nPrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=\nAddress = 10.99.0.2/32\n[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\nAllowedIPs = 10.99.0.0/24\nEndpoint = 192.0.2.1:51820\n'
@@ -194,6 +204,13 @@ FIN""")
         self.eteindre()
         self.ouvrir('garde')
         self.ok(m.sh('findmnt -no FSROOT /') == '/@', 'la copie est devenue le système habituel')
+
+        # Bureau arrêté net : il revient seul, verrouillé, sans fermer la session.
+        avant, session = m.sh('pgrep -u ada -x lumen-os | head -1'), m.sh('pgrep -u ada -x openbox | head -1')
+        m.sh(f'kill -9 {avant}')
+        self.ok(m.attendre(f'P=$(pgrep -u ada -x lumen-os | head -1); test -n "$P" && test "$P" != {avant}', 60 * self.lent), 'bureau relancé après un arrêt brutal')
+        self.ok(session != '' and m.sh('pgrep -u ada -x openbox | head -1') == session, 'la session et les autres applis sont restées ouvertes')
+        time.sleep(10 * self.lent); self.capture('relance')
         self.eteindre()
 
 

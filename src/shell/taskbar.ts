@@ -1,9 +1,9 @@
 import { $ } from '../core/dom';
 import { on } from '../core/bus';
-import { deskWins, getActive, getApps, ico, openApp, minimize, restore, close } from '../wm/wm';
+import { curDesk, deskCount, deskWins, getActive, getApps, ico, openApp, minimize, restore, close } from '../wm/wm';
 import { menu, type MenuItem } from './contextmenu';
 import { esc } from '../core/dom';
-import { EXT, extAction, lastExt } from '../system/extwin';
+import { EXT, deskExt, extAction, extHere, extToDesk, lastExt, onDeskExt, TOPS, type ExtWin } from '../system/extwin';
 import { letterIco } from '../system/launcher';
 import { WEB, webAction, lastWeb, openWeb } from '../system/webwin';
 import { inTauri } from '../core/env';
@@ -26,15 +26,32 @@ export function renderBar(): void {
   }).join('') + extButtons();
 }
 
+/** Menu d'une fenêtre d'une autre appli : barre des tâches et vue des tâches. */
+export function extMenu(w: ExtWin): MenuItem[] {
+  const it: MenuItem[] = [[w.hidden ? 'Afficher' : 'Mettre au premier plan', () => extAction(w, 'activate')], ['Réduire', () => extAction(w, 'minimize')], '-'];
+  for (let i = 0; i < deskCount(); i++) if (i !== (w.desk < 0 ? curDesk() : w.desk)) it.push([`Déplacer vers le bureau ${i + 1}`, () => extToDesk(w, i)]);
+  if (deskCount() < 8) it.push(['Déplacer vers un nouveau bureau', () => extToDesk(w, deskCount())]);
+  it.push('-', ['Fermer la fenêtre', () => extAction(w, 'close')]);
+  return it;
+}
+/** Icône d'une fenêtre d'une autre appli. */
+export const extIco = (w: ExtWin, s: number): string => w.icon ? `<span class="ico ext" style="width:${s}px;height:${s}px"><img src="${esc(w.icon)}" alt=""></span>` : letterIco(w.class || w.title, s);
+
 /** Fenêtres des autres applis (session Lumen OS sur Linux), après celles de Lumen. */
 function extButtons(): string {
-  if (!EXT.length) return '';
-  const anyActive = EXT.some(w => w.active);
-  return '<span class="tsep" aria-hidden="true"></span>' + EXT.map(w => {
+  const l = deskExt();
+  if (!l.length) return '';
+  const anyActive = l.some(w => w.active);
+  return '<span class="tsep" aria-hidden="true"></span>' + l.map(w => {
     const act = !w.hidden && (w.active || (!anyActive && w.id === lastExt()));
-    const ico = w.icon ? `<span class="ico ext"><img src="${esc(w.icon)}" alt=""></span>` : letterIco(w.class || w.title, 26);
-    return `<button class="tbtn run ${act ? 'act' : ''} ${w.hidden ? 'hid' : ''}" data-ext="${w.id}" title="${esc(w.title)}" aria-label="${esc(w.title)}">${ico}<i></i></button>`;
+    return `<button class="tbtn run ${act ? 'act' : ''} ${w.hidden ? 'hid' : ''}" data-ext="${w.id}" title="${esc(w.title)}" aria-label="${esc(w.title)}">${extIco(w, 26)}<i></i></button>`;
   }).join('');
+}
+
+/** Réduit toutes les fenêtres du bureau affiché, celles des autres applis comprises. */
+export function showDesktop(): void {
+  if (extHere()) TOPS.filter(w => onDeskExt(w) && !w.hidden).forEach(w => extAction(w, 'minimize'));
+  deskWins().forEach(minimize);
 }
 
 export function initTaskbar(): void {
@@ -64,7 +81,7 @@ export function initTaskbar(): void {
     if (x) {
       e.preventDefault();
       const w = EXT.find(v => v.id === +x.dataset.ext!); if (!w) return;
-      menu(e.clientX, e.clientY, [[w.hidden ? 'Afficher' : 'Mettre au premier plan', () => extAction(w, 'activate')], ['Réduire', () => extAction(w, 'minimize')], '-', ['Fermer la fenêtre', () => extAction(w, 'close')]]);
+      menu(e.clientX, e.clientY, extMenu(w));
       return;
     }
     const b = (e.target as Element).closest<HTMLElement>('[data-app]'); if (!b) return;
@@ -82,7 +99,7 @@ export function initTaskbar(): void {
   $('#bar').addEventListener('contextmenu', e => {
     if ((e.target as Element).closest('[data-app]')) return;
     e.preventDefault();
-    menu(e.clientX, e.clientY, [['Réduire toutes les fenêtres', () => deskWins().forEach(minimize)], ['Vue des tâches', () => toggleTaskView()], ['Paramètres', () => openApp('settings')]]);
+    menu(e.clientX, e.clientY, [['Réduire toutes les fenêtres', showDesktop], ['Vue des tâches', () => toggleTaskView()], ['Paramètres', () => openApp('settings')]]);
   });
   on('wm:change', renderBar);
   on('ext:change', renderBar);

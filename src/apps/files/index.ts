@@ -11,7 +11,9 @@ import { errText } from '../../system/controls';
 import { bytes } from '../../system/info';
 import { inTauri } from '../../core/env';
 import { DRIVES, connectShare, disconnectShare, ejectDrive, openDrive, shareAddress } from '../../system/drives';
-import { openFile, openWithSystem, unzipAsk } from '../openFile';
+import { openFile, openInLumen, openWithSystem, unzipAsk } from '../openFile';
+import { choisirAppli } from '../ouvrirAvec';
+import { extHere } from '../../system/extwin';
 import { menu, type MenuItem } from '../../shell/contextmenu';
 import { fileIco } from '../fileIcon';
 import { confirmRemove, fsFail } from '../remove';
@@ -271,11 +273,11 @@ export function initFiles(w: Win, start?: unknown): void {
     e.preventDefault();
     const k = (e.target as Element).closest<HTMLElement>('.fi')?.dataset.n;
     if (!k || !sel.has(k)) pick(k ?? null, { ctrlKey: false, metaKey: false, shiftKey: false });
-    const p = k ? path(k) : cur, one = sel.size === 1, isDir = !!k && !!items.find(i => i.key === k)?.e.dir, u = undoLabel();
+    const p = k ? path(k) : cur, one = sel.size === 1, session = extHere(), isDir = !!k && !!items.find(i => i.key === k)?.e.dir, u = undoLabel();
     const it: MenuItem[] = k
       ? [...(one ? [['Ouvrir', () => open(k)],
         ...(query ? [['Ouvrir l’emplacement', () => { const d = p.slice(0, -1); go(d); sel.add(p.at(-1)!); }]] : []),
-        ...(fs().kind === 'tauri' && !isDir ? [['Ouvrir avec l’appli de l’ordinateur', () => openWithSystem(p)]] : []),
+        ...(fs().kind === 'tauri' && !isDir ? [session ? ['Ouvrir avec…', () => void choisirAppli(w.el, p, !!items.find(i => i.key === k)?.e.image, openInLumen)] : ['Ouvrir avec l’appli de l’ordinateur', () => openWithSystem(p)]] : []),
         ...(/\.zip$/i.test(k) ? [['Extraire ici', () => unzipAsk(p, w.el)]] : []),
         ['Compresser en .zip', () => zip(p)], ...(canScan() ? [['Rechercher des virus', () => { openApp('security'); void startScan('choix', p.join('/')); }]] : []), '-'] as MenuItem[] : []),
         ['Couper', () => take(true)], ['Copier', () => take(false)], '-', ...(one ? [['Renommer', rename] as MenuItem] : []), [removalKind(p) === 'deleted' ? 'Supprimer définitivement' : 'Supprimer', del]]

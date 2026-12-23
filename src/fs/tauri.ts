@@ -205,6 +205,10 @@ export async function createTauriFS(): Promise<FileSystem> {
         }
       }
       return out;
+    },
+    async searchText(q, limit) {
+      const l = await invoke<{ chemin: Path; avant: string; trouve: string; apres: string }[]>('contenu_chercher', { q, limite: limit });
+      return l.map(t => ({ path: t.chemin, before: t.avant, hit: t.trouve, after: t.apres }));
     }
   };
   return self;

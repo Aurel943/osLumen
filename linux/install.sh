@@ -56,6 +56,10 @@ for p in flatpak lxpolkit; do have "$p" && PKGS+=("$p"); done
 for p in clamav clamav-freshclam unattended-upgrades apparmor bubblewrap xdg-dbus-proxy ufw brightnessctl bluez cups system-config-printer udisks2 exfatprogs ntfs-3g \
          gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
          gvfs-daemons gvfs-backends gvfs-fuse libglib2.0-bin avahi-daemon avahi-utils libnss-mdns sane-utils sane-airscan wireguard-tools openvpn network-manager-openvpn; do have "$p" && PKGS+=("$p"); done
+# Apparence des autres applis, applis par défaut, autonomie, mémoire compressée, micrologiciels, recherche dans les PDF, vidéo de l'écran.
+for p in xsettingsd gsettings-desktop-schemas dconf-gsettings-backend adwaita-icon-theme shared-mime-info xdg-desktop-portal xdg-desktop-portal-gtk \
+         power-profiles-daemon systemd-zram-generator fwupd fwupd-signed "fwupd-$ARCH-signed" poppler-utils \
+         gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-pulseaudio gstreamer1.0-x; do have "$p" && PKGS+=("$p"); done
 
 say "Installation du bureau de base (Xorg, son, réseau, navigateur)"
 apt-get install -y -q --no-install-recommends "${PKGS[@]}"

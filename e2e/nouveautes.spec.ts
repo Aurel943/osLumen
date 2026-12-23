@@ -90,3 +90,55 @@ test('mots de passe (démo) : ajouter, inventer, afficher, supprimer', async ({ 
   await expect(w.locator('li')).toHaveCount(3);
   expect(erreurs).toEqual([]);
 });
+
+test('recherche : un mot écrit dans un document le fait trouver, et l’ouvre', async ({ page }) => {
+  const erreurs = await demarrer(page);
+  await page.locator('#start').click();
+  await page.locator('#q').fill('morpion');
+  const m = page.locator('#mdocs');
+  await expect(m).toContainText('Mémo.txt');
+  await expect(m.locator('mark')).toHaveText('morpion');
+  await m.getByText('Mémo.txt').click();
+  await expect(fenetre(page, 'Mémo.txt').locator('textarea')).toHaveValue(/battre l'ordinateur au morpion/);
+  // Réglage coupé : plus rien.
+  await ouvrir(page, 'Paramètres');
+  await page.locator('.snav input').fill('Chercher dans les documents');
+  await page.locator('[data-tg=contenu]').click();
+  await page.locator('#start').click();
+  await page.locator('#q').fill('morpion');
+  await expect(page.locator('#mres')).toContainText('Morpion');
+  await expect(m).toBeHidden();
+  expect(erreurs).toEqual([]);
+});
+
+test('enregistrement de l’écran : témoin dans la barre, arrêt, vidéo rangée et lisible', async ({ page }) => {
+  // Partage d'écran simulé : une image qui bouge (la fenêtre de choix du navigateur ne se pilote pas).
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      const c = document.createElement('canvas'), x = c.getContext('2d')!; c.width = 320; c.height = 200;
+      setInterval(() => { x.fillStyle = `hsl(${Date.now() / 10 % 360} 80% 50%)`; x.fillRect(0, 0, 320, 200); }, 40);
+      return c.captureStream(25);
+    };
+  });
+  const erreurs = await demarrer(page), rec = page.locator('#rec');
+  await expect(rec).toBeHidden();
+  await ouvrir(page, 'Capture');
+  const w = fenetre(page, 'Capture');
+  await w.getByRole('button', { name: 'Enregistrer une vidéo' }).click();
+  await expect(rec).toBeVisible();
+  await expect(rec).toHaveText('0:02');
+  await rec.click();
+  await expect(rec).toBeHidden();
+  const t = page.locator('.toast', { hasText: 'Vidéo enregistrée' });
+  await t.click();
+  const v = page.locator('.win video');
+  await expect(v).toBeVisible();
+  await expect.poll(() => v.evaluate((e: HTMLVideoElement) => e.videoWidth)).toBe(320);
+  // Le raccourci lance et arrête aussi.
+  await page.keyboard.press('Control+Alt+r');
+  await expect(rec).toBeVisible();
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Control+Alt+r');
+  await expect(rec).toBeHidden();
+  expect(erreurs).toEqual([]);
+});

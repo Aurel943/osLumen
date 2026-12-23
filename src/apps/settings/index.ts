@@ -16,7 +16,7 @@ import { clearPin, hasPin, pinSupported, setPin } from '../../shell/pin';
 import { accountLock, lockSecured } from '../../shell/session';
 import { inTauri } from '../../core/env';
 import { DOWNLOAD_URL } from '../../system/download';
-import { errText, exeSupport, exeTool, lumenOutdated, screenReader, type ExeSupport } from '../../system/controls';
+import { errText, exeSupport, exeTool, isSession, lumenOutdated, screenReader, zoomConseille, type ExeSupport } from '../../system/controls';
 import { clearClipboard } from '../../shell/clipboard';
 import { canInstall, installSite } from '../../system/offline';
 import { getAutostart, isFullscreen, setAutostart, setFullscreen, setShellMode } from '../../system/window';
@@ -26,11 +26,14 @@ import { setBrightness } from '../../system/brightness';
 import { checkNight } from '../../system/nuit';
 import { devicesSection, displaysSection, hwChange, hwClick, hwLoad } from './hardware';
 import { MOTEURS } from '../../web/moteurs';
+import { defautsSection, pointeurSection, sesChange, sesClick, sesInput, sesLoad } from './session';
+import { disksSection, firmwareSection, matClick, matLoad, powerSection } from './materiel';
+import { majContenu } from '../../system/contenu';
 import { card, group, minutes, select, toggle } from './cartes';
 import { adminChange, adminClick, adminInput, adminLoad, adminSection, adminSubmit } from './admin';
 import { netClick, netLoad, netSection, netSubmit } from './reseau';
 import { rollbackClick, rollbackLoad, rollbackSection } from './retour';
-import { backupSection, energySection, regionSection, soundSection, sysChange, sysClick, sysLoad } from './systeme';
+import { backupSection, energySection, regionSection, soundSection, sysChange, sysClick, sysLoad, sysSubmit } from './systeme';
 
 /** Section « Mises à jour » : version installée, nouveautés, bouton d'installation. */
 function updatesCard(app: boolean): string {
@@ -66,11 +69,12 @@ const CATS: [Cat, string, string, string][] = [
 /** Paramètres : catégories à gauche, cartes à droite, et une recherche dans toutes les cartes. */
 export function initSettings(w: Win, arg?: unknown): void {
   const app = inTauri(), isCat = (a: unknown): a is Cat => CATS.some(([c]) => c === a);
-  let full = false, auto: boolean | null = null, pinEdit = false, exe: ExeSupport | null = null, reader: boolean | null = null;
-  let adminAsked = false;
+  let full = false, session = false, auto: boolean | null = null, pinEdit = false, exe: ExeSupport | null = null, reader: boolean | null = null;
+  let adminAsked = false, conseil: number | null = null;
   let cat: Cat = isCat(arg) ? arg : 'apparence', query = '';
   const sync = async () => {
-    [full, auto, exe, reader] = await Promise.all([isFullscreen().catch(() => false), getAutostart(), exeSupport(), screenReader()]);
+    [full, auto, exe, reader, session] = await Promise.all([isFullscreen().catch(() => false), getAutostart(), exeSupport(), screenReader(), isSession()]);
+    conseil = await zoomConseille();
     if (w.el.isConnected) w.refresh!();
   };
   w.body.innerHTML = `<div class="setx"><nav class="snav" aria-label="Catégories"><input type="search" class="sq" placeholder="Rechercher un réglage" aria-label="Rechercher un réglage" autocomplete="off">${CATS.map(([c, n, g, col]) => `<button data-cat="${c}">${tile(col, g, 22)}<span>${n}</span></button>`).join('')}</nav><div class="set"></div></div>`;
@@ -87,11 +91,11 @@ export function initSettings(w: Win, arg?: unknown): void {
       toggle('night', S.night, 'Mode nuit', 'Teinte plus chaude, plus douce pour les yeux le soir'),
       toggle('nightAuto', S.nightAuto, 'Mode nuit automatique', 'S’active et se coupe tout seul aux heures choisies', 'horaire programmer'),
       S.nightAuto ? card('Horaires du mode nuit', '', `<label>De <input type="time" data-time="nightFrom" value="${S.nightFrom}" aria-label="Début du mode nuit" required></label><label>à <input type="time" data-time="nightTo" value="${S.nightTo}" aria-label="Fin du mode nuit" required></label>`) : '',
-      card('Taille de l’affichage', app ? 'Textes, icônes et fenêtres' : 'Dans un navigateur : Ctrl + + et Ctrl + − agrandissent ou réduisent la page', app ? select('zoom', 'Taille de l’affichage', [100, 110, 125, 150, 175, 200].map(z => [String(z), `${z} %`]), String(S.zoom)) : '', 'zoom grossir échelle')) + displaysSection(),
+      card('Taille de l’affichage', app ? (session ? 'Lumen et toutes les autres applis (celles déjà ouvertes : à leur prochain lancement)' : 'Textes, icônes et fenêtres') + (conseil ? ` ; conseillé pour cet écran : ${conseil} %` : '') : 'Dans un navigateur : Ctrl + + et Ctrl + − agrandissent ou réduisent la page', app ? select('zoom', 'Taille de l’affichage', [100, 110, 125, 150, 175, 200, 250, 300].map(z => [String(z), `${z} %`]), String(S.zoom)) : '', 'zoom grossir échelle 4k retina haute définition')) + displaysSection(),
     son: soundSection,
     reseau: netSection,
-    appareils: () => devicesSection() || group('Appareils', card('Bluetooth et imprimantes', app ? 'Ils se règlent dans les paramètres de l’ordinateur.' : 'Dans Lumen OS installé, ils se règlent ici. Sur le site, ce sont ceux de votre appareil.', '', 'casque souris clavier imprimer')),
-    energie: energySection,
+    appareils: () => pointeurSection() + devicesSection() || group('Appareils', card('Bluetooth et imprimantes', app ? 'Ils se règlent dans les paramètres de l’ordinateur.' : 'Dans Lumen OS installé, ils se règlent ici. Sur le site, ce sont ceux de votre appareil.', '', 'casque souris clavier imprimer')),
+    energie: () => powerSection() + energySection(),
     region: regionSection,
     acces: () => group('Voir',
       toggle('contrast', S.contrast, 'Contraste élevé', 'Textes et bordures plus marqués, sans transparence ni animation ; contour épais autour de l’élément choisi au clavier'),
@@ -107,15 +111,17 @@ export function initSettings(w: Win, arg?: unknown): void {
     systeme: () => group('Fenêtres et recherche',
       toggle('restore', S.restore, 'Rouvrir les fenêtres de la dernière session', 'Au déverrouillage, les fenêtres reprennent leur place'),
       toggle('clip', S.clipHist, 'Historique du presse-papiers', 'Ctrl + Alt + V : les derniers textes copiés, prêts à être recollés (jamais les mots de passe)', 'copier coller'),
+      toggle('contenu', S.contenu, 'Chercher dans les documents', 'Le menu Démarrer trouve aussi les mots écrits dans vos textes, PDF et documents de bureau. Tout reste sur cet ordinateur.', 'recherche contenu index'),
       card('Accueil de Lumen OS', 'Internet, apparence, sécurité et sauvegarde, pas à pas', '<span class="btns"><button data-accueil>Revoir l’accueil</button></span>', 'assistant premier démarrage bienvenue'),
-      card('Moteur de recherche', 'Pour le Navigateur et la recherche sur le web', select('search', 'Moteur de recherche', Object.entries(MOTEURS).map(([k, m]) => [k, m.n]), S.search))) + group(app ? 'Démarrage' : 'Lumen OS sur votre appareil',
+      card('Moteur de recherche', 'Pour le Navigateur et la recherche sur le web', select('search', 'Moteur de recherche', Object.entries(MOTEURS).map(([k, m]) => [k, m.n]), S.search))) + defautsSection() + (session ? '' : group(app ? 'Démarrage' : 'Lumen OS sur votre appareil',
       toggle('full', full, 'Plein écran', 'Aussi avec la touche F11'),
       app ? toggle('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : toggle('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session'))
         : card('Installer Lumen OS', 'Ce site est une démo. Le vrai système s’installe sur un PC ou une machine virtuelle : vrais fichiers, applis, Wi-Fi, son…', `<a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a>`, 'télécharger iso')
-          + (canInstall() ? card('Installer ce site comme une appli', 'Une icône sur cet appareil ; Lumen OS s’ouvre alors aussi sans connexion', '<span class="btns"><button data-pwa>Installer</button></span>') : ''))
-      + (exe && !exe.native ? group('Programmes .exe', card('Programmes .exe', exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? ''), exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : '', 'désinstaller')) : ''),
+          + (canInstall() ? card('Installer ce site comme une appli', 'Une icône sur cet appareil ; Lumen OS s’ouvre alors aussi sans connexion', '<span class="btns"><button data-pwa>Installer</button></span>') : '')))
+      + (exe && !exe.native ? group('Programmes .exe', card('Programmes .exe', exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? ''), exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : '', 'désinstaller')) : '')
+      + disksSection(),
     admin: adminSection,
-    maj: () => group('Mises à jour', updatesCard(app)) + rollbackSection(),
+    maj: () => group('Mises à jour', updatesCard(app)) + firmwareSection() + rollbackSection(),
     donnees: () => backupSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
   };
 
@@ -160,7 +166,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     if (t.dataset.cat) return open(t.dataset.cat as Cat);
-    if (hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
+    if (sesClick(w, t) || matClick(w, t) || hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
     const d = t.dataset;
     if ('accueil' in d) { openWelcome(); return; }
     if ('secu' in d) { openApp('security'); return; }
@@ -181,6 +187,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     else if (d.tg === 'restore') S.restore = !S.restore;
     else if (d.tg === 'contrast') S.contrast = !S.contrast;
     else if (d.tg === 'clip') { S.clipHist = !S.clipHist; if (!S.clipHist) clearClipboard(); }
+    else if (d.tg === 'contenu') { S.contenu = !S.contenu; saveS(); void majContenu(); }
     else if (d.tg === 'reader') { screenReader(!reader).then(v => { reader = v; if (w.el.isConnected) w.refresh!(); }); return; }
     else if (d.tg === 'battAlert') S.battAlert = !S.battAlert;
     else if (d.tg === 'nightAuto') { S.nightAuto = !S.nightAuto; saveS(); checkNight(apply); }
@@ -199,6 +206,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   };
   w.body.oninput = e => {
     const t = e.target as HTMLInputElement;
+    if (sesInput(t)) return;
     adminInput(t);
     if (t.dataset.r === 'vol') { changeVolume(+t.value); saveS(); }
     else if (t.dataset.r === 'bright') { setBrightness(+t.value); apply(); }
@@ -209,6 +217,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     const f = e.target as HTMLFormElement;
     if ('admf' in f.dataset) { e.preventDefault(); adminSubmit(w, f); return; }
     if ('vpnf' in f.dataset) { e.preventDefault(); netSubmit(w, f); return; }
+    if ('bkenc' in f.dataset || 'bkask' in f.dataset) { e.preventDefault(); sysSubmit(w, f); return; }
     if (!('pinf' in f.dataset)) return;
     e.preventDefault();
     const a = (f.elements.namedItem('a') as HTMLInputElement).value, b = (f.elements.namedItem('b') as HTMLInputElement).value;
@@ -221,12 +230,14 @@ export function initSettings(w: Win, arg?: unknown): void {
     if (t.dataset.time) { if (t.value) { S[t.dataset.time as 'nightFrom' | 'nightTo'] = t.value; saveS(); checkNight(apply); } return; }
     if ('zoom' in t.dataset) { S.zoom = +t.value; saveS(); apply(); return; }
     if ('search' in t.dataset) { S.search = t.value; saveS(); return; }
-    if (!hwChange(w, t) && !sysChange(w, t)) adminChange(w, t);
+    if (!sesChange(w, t) && !hwChange(w, t) && !sysChange(w, t)) adminChange(w, t);
   });
   r();
   sync();
   hwLoad(w);
   void sysLoad(w);
+  void sesLoad(w);
+  void matLoad(w);
   rollbackLoad();
   void netLoad(w);
   loadAdmin();

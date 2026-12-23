@@ -2,9 +2,9 @@ import { store } from '../core/store';
 import { emit } from '../core/bus';
 import { DEF, copyName, dir, getNode, uniq, walk, type DirNode, type FNode, type FileNode } from './tree';
 import { newId, openIdb, type Data, type FsStore } from './idb';
-import { FsError, b64ToBytes, bytesToB64, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place, type TrashBin, type TrashItem } from './types';
+import { FsError, b64ToBytes, bytesToB64, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place, type TextHit, type TrashBin, type TrashItem } from './types';
 import { isTextName } from './textNames';
-import { decoderTexte, nomRefuse, plier } from './texte';
+import { decoderTexte, nomRefuse, passage, plier } from './texte';
 
 /** Nom d'un nouvel élément : mêmes règles que sur le disque (pas de / : ? …). */
 const valide = (nom: string) => { const r = nomRefuse(nom); if (r) throw new FsError('invalid', r); };
@@ -230,6 +230,17 @@ export function createBrowserFS(idb?: { store: FsStore; root: DirNode }): FileSy
     async search(q, limit, from = []) {
       const s = plier(q);
       return walk(getDir(from), from, []).filter(p => plier(p.at(-1)!).includes(s)).slice(0, limit);
+    },
+    async searchText(q, limit) {
+      const out: TextHit[] = [];
+      for (const p of walk(root, [], [])) {
+        if (out.length >= limit) break;
+        const n = p[0] === TRASH ? null : get(p);
+        if (!n || n.t === 'dir' || !/\./.test(p.at(-1)!) || !isTextName(p.at(-1)!)) continue;
+        const x = passage(p, await (n.t === 'txt' ? load(n) as Promise<string> : Promise.resolve('')).catch(() => ''), q);
+        if (x) out.push(x);
+      }
+      return out;
     },
     async reset() { const old = root; root = DEF(); info = {}; saveInfo(); await commit(old); }
   };

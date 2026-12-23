@@ -1,0 +1,2 @@
+# Avec la mémoire compressée seulement : s'en servir tôt, et page par page (elle est rapide, contrairement à un disque).
+ACTION=="add|change", KERNEL=="zram0", ATTR{initstate}=="1", SYSCTL{vm.swappiness}="150", SYSCTL{vm.page-cluster}="0"

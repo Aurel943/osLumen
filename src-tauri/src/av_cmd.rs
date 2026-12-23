@@ -111,7 +111,7 @@ pub fn parse_line(l: &str) -> Option<Line> {
 }
 
 /// Le bac à sable marche-t-il ici ? (bwrap peut être absent ou interdit)
-fn sandbox() -> bool {
+pub(crate) fn sandbox() -> bool {
     static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *OK.get_or_init(|| which("bwrap").is_some() && run_for("bwrap", &["--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "true"], 5).is_ok_and(|o| o.status.success()))
 }
