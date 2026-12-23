@@ -28,6 +28,7 @@ import { devicesSection, displaysSection, hwChange, hwClick, hwLoad } from './ha
 import { MOTEURS } from '../../web/moteurs';
 import { defautsSection, pointeurSection, sesChange, sesClick, sesInput, sesLoad } from './session';
 import { disksSection, firmwareSection, matClick, matLoad, powerSection } from './materiel';
+import { majContenu } from '../../system/contenu';
 import { card, group, minutes, select, toggle } from './cartes';
 import { adminChange, adminClick, adminInput, adminLoad, adminSection, adminSubmit } from './admin';
 import { netClick, netLoad, netSection, netSubmit } from './reseau';
@@ -110,6 +111,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     systeme: () => group('Fenêtres et recherche',
       toggle('restore', S.restore, 'Rouvrir les fenêtres de la dernière session', 'Au déverrouillage, les fenêtres reprennent leur place'),
       toggle('clip', S.clipHist, 'Historique du presse-papiers', 'Ctrl + Alt + V : les derniers textes copiés, prêts à être recollés (jamais les mots de passe)', 'copier coller'),
+      toggle('contenu', S.contenu, 'Chercher dans les documents', 'Le menu Démarrer trouve aussi les mots écrits dans vos textes, PDF et documents de bureau. Tout reste sur cet ordinateur.', 'recherche contenu index'),
       card('Accueil de Lumen OS', 'Internet, apparence, sécurité et sauvegarde, pas à pas', '<span class="btns"><button data-accueil>Revoir l’accueil</button></span>', 'assistant premier démarrage bienvenue'),
       card('Moteur de recherche', 'Pour le Navigateur et la recherche sur le web', select('search', 'Moteur de recherche', Object.entries(MOTEURS).map(([k, m]) => [k, m.n]), S.search))) + defautsSection() + (session ? '' : group(app ? 'Démarrage' : 'Lumen OS sur votre appareil',
       toggle('full', full, 'Plein écran', 'Aussi avec la touche F11'),
@@ -185,6 +187,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     else if (d.tg === 'restore') S.restore = !S.restore;
     else if (d.tg === 'contrast') S.contrast = !S.contrast;
     else if (d.tg === 'clip') { S.clipHist = !S.clipHist; if (!S.clipHist) clearClipboard(); }
+    else if (d.tg === 'contenu') { S.contenu = !S.contenu; saveS(); void majContenu(); }
     else if (d.tg === 'reader') { screenReader(!reader).then(v => { reader = v; if (w.el.isConnected) w.refresh!(); }); return; }
     else if (d.tg === 'battAlert') S.battAlert = !S.battAlert;
     else if (d.tg === 'nightAuto') { S.nightAuto = !S.nightAuto; saveS(); checkNight(apply); }
