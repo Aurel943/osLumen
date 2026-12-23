@@ -58,6 +58,8 @@
           "openbox",
           "xdg-utils",
           "x11-xserver-utils",
+          "xsettingsd",
+          "gsettings-desktop-schemas",
           "flatpak",
           "lxpolkit",
           "curl",

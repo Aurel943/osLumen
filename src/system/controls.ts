@@ -52,6 +52,8 @@ export async function setZoom(f: number): Promise<void> {
   if (!inTauri()) return;
   const { getCurrentWebview } = await import('@tauri-apps/api/webview');
   await getCurrentWebview().setZoom(f);
+  // WebKit agrandit deux fois les traits des icônes réglés en CSS : les styles les divisent par --z.
+  document.documentElement.style.setProperty('--z', String(f));
 }
 /** Sorties audio et micros (Linux) ; null ailleurs. */
 export interface AudioDev { id: string; name: string; current: boolean }

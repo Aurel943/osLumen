@@ -87,7 +87,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       toggle('night', S.night, 'Mode nuit', 'Teinte plus chaude, plus douce pour les yeux le soir'),
       toggle('nightAuto', S.nightAuto, 'Mode nuit automatique', 'S’active et se coupe tout seul aux heures choisies', 'horaire programmer'),
       S.nightAuto ? card('Horaires du mode nuit', '', `<label>De <input type="time" data-time="nightFrom" value="${S.nightFrom}" aria-label="Début du mode nuit" required></label><label>à <input type="time" data-time="nightTo" value="${S.nightTo}" aria-label="Fin du mode nuit" required></label>`) : '',
-      card('Taille de l’affichage', app ? 'Textes, icônes et fenêtres' : 'Dans un navigateur : Ctrl + + et Ctrl + − agrandissent ou réduisent la page', app ? select('zoom', 'Taille de l’affichage', [100, 110, 125, 150, 175, 200].map(z => [String(z), `${z} %`]), String(S.zoom)) : '', 'zoom grossir échelle')) + displaysSection(),
+      card('Taille de l’affichage', app ? 'Textes, icônes et fenêtres, y compris celles des autres applis (certaines à leur prochaine ouverture)' : 'Dans un navigateur : Ctrl + + et Ctrl + − agrandissent ou réduisent la page', app ? select('zoom', 'Taille de l’affichage', [['0', 'Automatique'], ...[100, 110, 125, 150, 175, 200, 250].map((z): [string, string] => [String(z), `${z} %`])], String(S.zoom)) : '', 'zoom grossir échelle')) + displaysSection(),
     son: soundSection,
     reseau: netSection,
     appareils: () => devicesSection() || group('Appareils', card('Bluetooth et imprimantes', app ? 'Ils se règlent dans les paramètres de l’ordinateur.' : 'Dans Lumen OS installé, ils se règlent ici. Sur le site, ce sont ceux de votre appareil.', '', 'casque souris clavier imprimer')),

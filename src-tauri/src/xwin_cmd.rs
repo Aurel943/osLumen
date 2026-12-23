@@ -198,6 +198,26 @@ mod x {
         }).unwrap_or_else(|| Err("affichage X11 indisponible".into()))
     }
 
+    /// Renvoie à une fenêtre de Lumen sa propre taille, comme si elle venait de changer : GTK refait sa mise en page.
+    pub fn resend_size(w: Window) -> Result<(), String> {
+        use x11rb::protocol::xproto::{ConfigureNotifyEvent, CONFIGURE_NOTIFY_EVENT};
+        with(|x| {
+            let go = || -> Result<(), Box<dyn std::error::Error>> {
+                let g = x.c.get_geometry(w)?.reply()?;
+                let p = x.c.translate_coordinates(w, x.root, 0, 0)?.reply()?;
+                // GTK ignore une taille identique à la dernière connue : une taille voisine d'abord, puis la vraie.
+                for m in [2, 0] {
+                    let ev = ConfigureNotifyEvent { response_type: CONFIGURE_NOTIFY_EVENT, sequence: 0, event: w, window: w, above_sibling: x11rb::NONE,
+                        x: p.dst_x, y: p.dst_y, width: g.width.saturating_sub(m).max(1), height: g.height.saturating_sub(m).max(1), border_width: 0, override_redirect: false };
+                    x.c.send_event(false, w, EventMask::STRUCTURE_NOTIFY, ev)?;
+                }
+                x.c.flush()?;
+                Ok(())
+            };
+            go().map_err(|e| e.to_string())
+        }).unwrap_or_else(|| Err("affichage X11 indisponible".into()))
+    }
+
     fn with<T>(f: impl FnOnce(&mut X) -> T) -> Option<T> {
         let mut g = conn().lock().ok()?;
         if g.is_none() { *g = open(); }
@@ -276,6 +296,9 @@ pub(crate) fn ext_act(id: u32, action: &str) -> Result<(), String> { x::act(id, 
 
 #[cfg(target_os = "linux")]
 pub(crate) fn set_desktop(id: u32, on: bool) -> Result<(), String> { x::set_desktop(id, on) }
+
+#[cfg(target_os = "linux")]
+pub(crate) fn redire_taille(id: u32) -> Result<(), String> { x::resend_size(id) }
 
 #[tauri::command]
 pub async fn ext_windows() -> Vec<ExtWin> {

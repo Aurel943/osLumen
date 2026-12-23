@@ -27,14 +27,14 @@ export interface Settings { theme: Theme; accent: string; wall: number; night: b
   /** Moteur de recherche du Navigateur (clé de MOTEURS). */ search: string;
   /** Rouvrir les fenêtres de la dernière session au déverrouillage. */ restore: boolean;
   /** Historique du presse-papiers (Ctrl + Alt + V). */ clipHist: boolean;
-  /** Accessibilité : contraste élevé, taille de l'affichage (%, appli de bureau). */ contrast: boolean; zoom: number;
+  /** Accessibilité : contraste élevé, taille de l'affichage (%, appli de bureau ; 0 : selon l'écran). */ contrast: boolean; zoom: number;
   /** Alimentation (session Lumen OS) : minutes avant l'extinction de l'écran, la veille sur secteur et sur batterie (0 : jamais). */ screenOff: number; sleepAc: number; sleepBatt: number;
   /** Alertes de batterie à 20 et 10 %. */ battAlert: boolean;
   /** Mode nuit automatique, de nightFrom à nightTo (« HH:MM »). */ nightAuto: boolean; nightFrom: string; nightTo: string;
   /** Clavier choisi (« fr:oss »), vide : celui du système. */ kbd: string;
   /** Sauvegarde automatique, et disque externe où la ranger (vide : l'ordinateur). */ backupEvery: 'off' | 'day' | 'week'; backupDisk: string;
   /** Antivirus : analyse des fichiers qui arrivent, et analyse rapide régulière. */ avWatch: boolean; avEvery: 'off' | 'day' | 'week' }
-export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false, fx: 'auto', lockAfter: 10, search: 'google', restore: true, clipHist: true, contrast: false, zoom: 100,
+export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false, fx: 'auto', lockAfter: 10, search: 'google', restore: true, clipHist: true, contrast: false, zoom: 0,
   screenOff: 10, sleepAc: 0, sleepBatt: 20, battAlert: true, nightAuto: false, nightFrom: '21:00', nightTo: '07:00', kbd: '', backupEvery: 'off', backupDisk: '', avWatch: true, avEvery: 'week' };
 
 /** Réglages persistants (clé « set » du stockage), chargés par loadSettings au démarrage. */

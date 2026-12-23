@@ -21,7 +21,13 @@ command -v xdg-user-dirs-update >/dev/null 2>&1 && xdg-user-dirs-update
 if command -v lxpolkit >/dev/null 2>&1; then lxpolkit >/dev/null 2>&1 & fi
 
 if command -v openbox >/dev/null 2>&1; then
-  openbox --config-file /usr/share/lumen-os/openbox-rc.xml &
+  # Copie propre à la session : Lumen OS y règle le thème, la taille du texte et la place de la barre des tâches.
+  rc="${XDG_CONFIG_HOME:-$HOME/.config}/lumen-os/openbox-rc.xml"
+  if mkdir -p "${rc%/*}" && cp /usr/share/lumen-os/openbox-rc.xml "$rc"; then export LUMEN_OPENBOX_RC="$rc"
+  else rc=/usr/share/lumen-os/openbox-rc.xml; fi
+  # Lumen OS agrandit lui-même le texte des barres de titre : Openbox doit démarrer à la densité normale.
+  command -v xrdb >/dev/null 2>&1 && echo 'Xft.dpi: 96' | xrdb -nocpp -merge - >/dev/null 2>&1
+  openbox --config-file "$rc" &
   sleep 0.5
 fi
 

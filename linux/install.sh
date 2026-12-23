@@ -42,7 +42,7 @@ apt-get update -q
 have() { LC_ALL=C apt-cache policy "$1" 2>/dev/null | grep -q "Candidate: [^(]"; }
 first() { for p in "$@"; do if have "$p"; then echo "$p"; return; fi; done; }
 
-PKGS=(xserver-xorg xinit x11-xserver-utils dbus-x11 lightdm lightdm-gtk-greeter openbox xdg-utils
+PKGS=(xserver-xorg xinit x11-xserver-utils xsettingsd gsettings-desktop-schemas dbus-x11 lightdm lightdm-gtk-greeter openbox xdg-utils
       network-manager pipewire pipewire-pulse wireplumber
       fonts-noto-core fonts-noto-color-emoji curl ca-certificates)
 PKGS+=("$(first polkitd policykit-1)")

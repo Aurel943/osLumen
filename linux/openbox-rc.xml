@@ -4,7 +4,11 @@
   <!-- Le clavier va à la fenêtre sous la souris : pas de capture des clics (elle gênait la vue web de Lumen OS). -->
   <focus><focusNew>yes</focusNew><followMouse>yes</followMouse><focusDelay>0</focusDelay><underMouse>no</underMouse><raiseOnFocus>no</raiseOnFocus></focus>
   <placement><policy>Smart</policy><center>yes</center></placement>
-  <theme><name>Clearlooks</name><titleLayout>NLIMC</titleLayout></theme>
+  <!-- Thème, marge du bas et taille du texte : remplacés par Lumen OS selon Paramètres (habillage.rs). -->
+  <theme><name>Clearlooks</name><titleLayout>LIMC</titleLayout>
+    <font place="ActiveWindow"><name>Noto Sans</name><size>10</size><weight>normal</weight></font>
+    <font place="InactiveWindow"><name>Noto Sans</name><size>10</size><weight>normal</weight></font>
+  </theme>
   <desktops><number>1</number></desktops>
   <!-- Les fenêtres agrandies laissent visible la barre des tâches de Lumen OS (48 pixels en bas). -->
   <margins><top>0</top><bottom>48</bottom><left>0</left><right>0</right></margins>
@@ -22,6 +26,7 @@
       <mousebind button="A-Left" action="Drag"><action name="Move"/></mousebind>
     </context>
     <context name="Titlebar">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
       <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
       <mousebind button="Left" action="DoubleClick"><action name="ToggleMaximize"/></mousebind>
     </context>

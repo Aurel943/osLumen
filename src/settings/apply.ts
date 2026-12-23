@@ -3,6 +3,7 @@ import { $ } from '../core/dom';
 import { S, Q, wallURL } from './state';
 import { setZoom } from '../system/controls';
 import { inTauri } from '../core/env';
+import { dress, inDress, realZoom } from '../system/habillage';
 import { hwNight, syncNight } from '../system/nuit';
 
 let zoomed = 100, wallSent = -1;
@@ -35,7 +36,11 @@ export function apply(): void {
   document.body.classList.toggle('eco', Q.eco || lightFx() || S.contrast);
   document.body.classList.toggle('contrast', S.contrast);
   // Appli de bureau : vrai zoom de la page (textes, icônes, fenêtres), les coordonnées restent justes.
-  if (S.zoom !== zoomed) { zoomed = S.zoom; setZoom(S.zoom / 100).catch(() => { /* zoom refusé */ }); }
+  const z = realZoom(S.zoom);
+  // (Dans la session, dress s'en charge, avec l'échelle des autres applis.)
+  if (!inDress() && z !== zoomed) { zoomed = z; setZoom(z / 100).catch(() => { /* zoom refusé */ }); }
+  // En thème automatique, rien au-dessus de Lumen n'impose de mode : clair.
+  dress(S.theme === 'auto' ? false : mode === 'dark', S.accent, z, S.contrast);
   $('#tWifi').classList.toggle('off', !navigator.onLine);
   $('#usrN').textContent = S.user; $('#avL').textContent = (S.user.trim()[0] || 'U').toUpperCase();
   $<HTMLInputElement>('#qb').value = String(S.bright); $<HTMLInputElement>('#qv').value = String(S.vol);

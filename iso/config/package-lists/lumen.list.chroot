@@ -16,6 +16,8 @@ libpam-systemd
 xserver-xorg
 xinit
 x11-xserver-utils
+xsettingsd
+gsettings-desktop-schemas
 dbus-x11
 lightdm
 lightdm-gtk-greeter

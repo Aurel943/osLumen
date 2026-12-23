@@ -10,6 +10,7 @@ mod drives_cmd;
 mod ecrans;
 mod exe_cmd;
 mod files_cmd;
+mod habillage;
 mod hw_cmd;
 mod lock_cmd;
 mod maj_cmd;
@@ -205,6 +206,7 @@ pub fn run() {
             lock_cmd::lock_engage,
             lock_cmd::lock_unlock,
             a11y_cmd::screen_reader,
+            habillage::habiller,
             hw_cmd::brightness_get,
             hw_cmd::brightness_set,
             hw_cmd::bt_list,
