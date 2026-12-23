@@ -21,6 +21,14 @@ lightdm
 lightdm-gtk-greeter
 openbox
 xdg-utils
+# Apparence des autres applis (thème, couleur, taille), choix de fichiers des applis isolées
+xsettingsd
+gsettings-desktop-schemas
+dconf-gsettings-backend
+adwaita-icon-theme
+shared-mime-info
+xdg-desktop-portal
+xdg-desktop-portal-gtk
 xdg-user-dirs
 plymouth
 plymouth-themes
@@ -117,6 +125,19 @@ sane-airscan
 wireguard-tools
 openvpn
 network-manager-openvpn
+
+# Autonomie, mémoire compressée, micrologiciels du matériel
+power-profiles-daemon
+systemd-zram-generator
+fwupd
+fwupd-signed
+
+# Recherche dans les PDF, enregistrement de l'écran
+poppler-utils
+gstreamer1.0-tools
+gstreamer1.0-plugins-base
+gstreamer1.0-pulseaudio
+gstreamer1.0-x
 
 # Luminosité, imprimantes, codecs du Lecteur
 brightnessctl

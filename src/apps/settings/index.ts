@@ -27,6 +27,7 @@ import { checkNight } from '../../system/nuit';
 import { devicesSection, displaysSection, hwChange, hwClick, hwLoad } from './hardware';
 import { MOTEURS } from '../../web/moteurs';
 import { defautsSection, pointeurSection, sesChange, sesClick, sesInput, sesLoad } from './session';
+import { disksSection, firmwareSection, matClick, matLoad, powerSection } from './materiel';
 import { card, group, minutes, select, toggle } from './cartes';
 import { adminChange, adminClick, adminInput, adminLoad, adminSection, adminSubmit } from './admin';
 import { netClick, netLoad, netSection, netSubmit } from './reseau';
@@ -93,7 +94,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     son: soundSection,
     reseau: netSection,
     appareils: () => pointeurSection() + devicesSection() || group('Appareils', card('Bluetooth et imprimantes', app ? 'Ils se règlent dans les paramètres de l’ordinateur.' : 'Dans Lumen OS installé, ils se règlent ici. Sur le site, ce sont ceux de votre appareil.', '', 'casque souris clavier imprimer')),
-    energie: energySection,
+    energie: () => powerSection() + energySection(),
     region: regionSection,
     acces: () => group('Voir',
       toggle('contrast', S.contrast, 'Contraste élevé', 'Textes et bordures plus marqués, sans transparence ni animation ; contour épais autour de l’élément choisi au clavier'),
@@ -115,9 +116,10 @@ export function initSettings(w: Win, arg?: unknown): void {
       app ? toggle('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : toggle('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session'))
         : card('Installer Lumen OS', 'Ce site est une démo. Le vrai système s’installe sur un PC ou une machine virtuelle : vrais fichiers, applis, Wi-Fi, son…', `<a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a>`, 'télécharger iso')
           + (canInstall() ? card('Installer ce site comme une appli', 'Une icône sur cet appareil ; Lumen OS s’ouvre alors aussi sans connexion', '<span class="btns"><button data-pwa>Installer</button></span>') : '')))
-      + (exe && !exe.native ? group('Programmes .exe', card('Programmes .exe', exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? ''), exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : '', 'désinstaller')) : ''),
+      + (exe && !exe.native ? group('Programmes .exe', card('Programmes .exe', exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? ''), exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : '', 'désinstaller')) : '')
+      + disksSection(),
     admin: adminSection,
-    maj: () => group('Mises à jour', updatesCard(app)) + rollbackSection(),
+    maj: () => group('Mises à jour', updatesCard(app)) + firmwareSection() + rollbackSection(),
     donnees: () => backupSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
   };
 
@@ -162,7 +164,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     if (t.dataset.cat) return open(t.dataset.cat as Cat);
-    if (sesClick(w, t) || hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
+    if (sesClick(w, t) || matClick(w, t) || hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
     const d = t.dataset;
     if ('accueil' in d) { openWelcome(); return; }
     if ('secu' in d) { openApp('security'); return; }
@@ -232,6 +234,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   hwLoad(w);
   void sysLoad(w);
   void sesLoad(w);
+  void matLoad(w);
   rollbackLoad();
   void netLoad(w);
   loadAdmin();

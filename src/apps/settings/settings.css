@@ -55,3 +55,4 @@
 .set select{padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit;max-width:240px}
 .set select:disabled{opacity:.6}
 @media(max-width:620px){.setx{flex-direction:column}.snav{width:auto;flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid var(--line);padding:6px}.snav .sq{width:150px;flex:none;margin:0 4px 0 0}.snav button{flex:none}.set{padding:14px}}
+.set .etat{white-space:nowrap}.set .etat.bon{color:#2a9d6a}.set .etat.usure{color:#c98500}.set .etat.inconnu{color:var(--mut)}

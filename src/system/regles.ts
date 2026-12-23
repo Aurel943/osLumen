@@ -23,3 +23,24 @@ export const inRange = (t: string, from: string, to: string): boolean => (from =
 export type BackupEvery = 'off' | 'day' | 'week';
 /** Une sauvegarde automatique est-elle due ? */
 export const backupDue = (last: number, every: BackupEvery, now: number): boolean => every !== 'off' && now - last >= (every === 'day' ? 1 : 7) * 86_400_000 - 3_600_000;
+
+// ---------------------------------------------------------------- Matériel
+
+export type ModeEnergie = 'power-saver' | 'balanced' | 'performance';
+/** Mode de l'ordinateur : l'économiseur passe avant le choix « Performances ». */
+export const modeVoulu = (eco: boolean, perf: boolean, modes: ModeEnergie[]): ModeEnergie => (eco ? 'power-saver' : perf && modes.includes('performance') ? 'performance' : 'balanced');
+/**
+ * Économiseur automatique : vrai pour l'activer (20 % ou moins, sur batterie), faux pour le couper (de nouveau branché, et
+ * seulement s'il a été activé tout seul : `seul`), null pour ne rien changer.
+ */
+export function ecoDue(level: number, charging: boolean, eco: boolean, seul: boolean, permis: boolean): boolean | null {
+  if (charging) return eco && seul ? false : null;
+  return permis && !eco && level <= 20 ? true : null;
+}
+
+export type EtatDisque = 'bon' | 'usure' | 'danger' | 'inconnu';
+/** Disques à signaler : un danger tous les 2 jours, une usure tous les 60 jours. `vu` : dernière alerte de chaque disque. */
+export const alerteDisques = <T extends { id: string; etat: EtatDisque }>(l: T[], vu: Record<string, number>, now: number): T[] => {
+  const pause = { danger: 2, usure: 60 } as Record<EtatDisque, number>;
+  return l.filter(d => pause[d.etat] && now - (vu[d.id] ?? 0) >= pause[d.etat] * 86_400_000);
+};

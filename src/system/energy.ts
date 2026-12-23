@@ -60,7 +60,8 @@ export async function initEnergy(): Promise<void> {
     done = r.done;
     if (!r.alert || !S.battAlert) return;
     if (r.alert === 10) urgent('Batterie très faible', `Il reste ${i.battery.level} % : branchez l’ordinateur et enregistrez votre travail.`, 'alarm');
-    else urgent('Batterie faible', `Il reste ${i.battery.level} %.${Q.eco ? '' : ' Cliquez pour activer l’économiseur.'}`, 'notif', Q.eco ? undefined : () => { Q.eco = true; apply(); });
+    const eco = Q.eco || (energyHere && S.ecoAuto);
+    if (r.alert !== 10) urgent('Batterie faible', `Il reste ${i.battery.level} %.${eco ? ' L’économiseur est activé.' : ' Cliquez pour activer l’économiseur.'}`, 'notif', eco ? undefined : () => { Q.eco = true; apply(); });
   });
   if (!inTauri() || !(await isSession())) return;
   energyHere = true;

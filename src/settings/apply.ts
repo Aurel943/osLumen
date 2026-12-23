@@ -1,3 +1,4 @@
+import { syncEnergie } from '../system/materiel';
 import { hwBrightness } from '../system/brightness';
 import { $ } from '../core/dom';
 import { S, Q, wallURL } from './state';
@@ -27,6 +28,7 @@ export function apply(): void {
   $('#dim').style.opacity = hwBrightness() ? '0' : ((100 - S.bright) / 100 * .75).toFixed(2);
   $('#night').classList.toggle('on', S.night && !hwNight());
   void syncNight(apply);
+  void syncEnergie();
   const silent = Q.mute || !S.vol;
   $('#tVol').style.opacity = silent ? '.55' : '1';
   $('#tVol .w1').style.display = !silent ? '' : 'none';
