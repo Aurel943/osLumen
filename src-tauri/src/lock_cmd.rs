@@ -26,6 +26,8 @@ pub struct LockInfo {
 }
 
 static LOCKED: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "linux")]
+pub(crate) fn locked() -> bool { LOCKED.load(Ordering::SeqCst) }
 /// Essais manqués d'affilée, et fin de l'attente imposée après trop d'essais.
 static FAILS: AtomicU32 = AtomicU32::new(0);
 static WAIT: Mutex<Option<Instant>> = Mutex::new(None);
@@ -288,6 +290,7 @@ mod guard {
     }
 
     pub fn start(app: tauri::AppHandle) {
+        crate::ecrans::desktop(&app);
         if let Some(w) = main_window(&app) {
             let _ = w.set_always_on_bottom(false);
             let _ = w.set_always_on_top(true);
@@ -315,6 +318,7 @@ mod guard {
             // Dans la session, Lumen OS est le bureau : sous les fenêtres des applis.
             let _ = w.set_always_on_bottom(true);
         }
+        crate::ecrans::desktop(app);
         for (label, w) in app.webview_windows() { if label != "main" && !label.starts_with("fond-") { let _ = w.show(); } }
         let (ids, active) = std::mem::take(&mut *HIDDEN.lock().unwrap_or_else(|e| e.into_inner()));
         let alive: Vec<u32> = ext_list().iter().map(|w| w.id).collect();

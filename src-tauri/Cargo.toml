@@ -61,6 +61,8 @@ futures-util = { version = "0.3", default-features = false }
 webkit2gtk = { version = "3", features = ["v2_40"] }
 # Verrouillage de l'écran : capture du clavier et de la souris (GTK, déjà utilisé par Tauri).
 gtk = "0.19"
+# Numéro X11 des fenêtres de Lumen OS, déclarées comme bureau (sous les applis).
+gdkx11 = "0.19"
 
 # Verrouillage de l'écran : compte de l'utilisateur, et PAM chargé à l'exécution (Linux).
 [target.'cfg(unix)'.dependencies]

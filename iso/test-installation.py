@@ -156,6 +156,10 @@ FIN""")
         self.ok(not panne, f'aucun service en panne {panne}'.rstrip())
         self.ok(m.sh('ufw status | head -1').endswith('active'), 'pare-feu actif')
 
+        # Lumen OS est déclaré comme bureau : sinon, il cache les autres applis dès que la souris en sort.
+        self.ok(m.attendre("command -v xprop || { apt-get update -q && apt-get install -y -q x11-utils; }", 300 * self.lent)
+                and m.attendre("su ada -c \"DISPLAY=:0 xprop -name 'Lumen OS' _NET_WM_WINDOW_TYPE\" | grep -q TYPE_DESKTOP", 30 * self.lent), 'les autres applis restent devant Lumen OS')
+
         # VPN, comme l'ajoute Paramètres › Réseau : le compte y a droit sans mot de passe.
         vpn = '[Interface]\nPrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=\nAddress = 10.99.0.2/32\n[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\nAllowedIPs = 10.99.0.0/24\nEndpoint = 192.0.2.1:51820\n'
         self.session(f"printf %s {shlex.quote(vpn)} > ~/essai.conf; nmcli connection import type wireguard file ~/essai.conf; nmcli connection up essai; rm ~/essai.conf")

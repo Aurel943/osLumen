@@ -36,9 +36,32 @@ pub fn start(app: &tauri::AppHandle) {
         std::thread::sleep(std::time::Duration::from_secs(2));
         loop {
             sync(&app);
+            desktop(&app);
             std::thread::sleep(std::time::Duration::from_secs(3));
         }
     });
+}
+
+/// Lumen OS et les fonds sont le bureau : sous les fenêtres des applis, même quand ils ont le clavier.
+/// Écran verrouillé, la fenêtre principale redevient une fenêtre normale, pour rester devant tout.
+pub fn desktop(app: &tauri::AppHandle) {
+    #[cfg(target_os = "linux")]
+    {
+        if !std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1") { return; }
+        let a = app.clone();
+        // Tout se fait sur le fil principal : l'état du verrouillage est lu au moment d'agir, sans ordre croisé.
+        let _ = app.run_on_main_thread(move || {
+            use gtk::prelude::*;
+            for (label, w) in a.webview_windows() {
+                if label != "main" && !label.starts_with("fond-") { continue; }
+                let on = label != "main" || !crate::lock_cmd::locked();
+                let Some(x) = w.gtk_window().ok().and_then(|g| g.window()).and_then(|g| g.downcast::<gdkx11::X11Window>().ok()) else { continue };
+                let _ = crate::xwin_cmd::set_desktop(x.xid() as u32, on);
+            }
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = app;
 }
 
 fn sync(app: &tauri::AppHandle) {

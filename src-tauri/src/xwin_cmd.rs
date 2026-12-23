@@ -111,9 +111,10 @@ mod x {
 
     struct X { c: RustConnection, root: Window, a: HashMap<&'static str, u32>, icons: HashMap<u32, Option<String>> }
 
-    const NAMES: [&str; 15] = ["_NET_CLIENT_LIST", "_NET_ACTIVE_WINDOW", "_NET_WM_NAME", "UTF8_STRING", "_NET_WM_STATE", "_NET_WM_STATE_HIDDEN",
+    const NAMES: [&str; 16] = ["_NET_CLIENT_LIST", "_NET_ACTIVE_WINDOW", "_NET_WM_NAME", "UTF8_STRING", "_NET_WM_STATE", "_NET_WM_STATE_HIDDEN",
         "_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_NORMAL", "_NET_WM_WINDOW_TYPE_DIALOG", "_NET_WM_PID",
-        "_NET_WM_ICON", "_NET_CLOSE_WINDOW", "WM_CHANGE_STATE", "_NET_WM_WINDOW_TYPE_UTILITY"];
+        "_NET_WM_ICON", "_NET_CLOSE_WINDOW", "WM_CHANGE_STATE", "_NET_WM_WINDOW_TYPE_UTILITY",
+        "_NET_WM_WINDOW_TYPE_DESKTOP"];
 
     fn conn() -> &'static Mutex<Option<X>> {
         static C: OnceLock<Mutex<Option<X>>> = OnceLock::new();
@@ -173,6 +174,28 @@ mod x {
             self.c.send_event(false, self.root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, ev).map_err(|e| e.to_string())?;
             self.c.flush().map_err(|e| e.to_string())
         }
+    }
+
+    /// Déclare une fenêtre de Lumen OS comme « bureau » (toujours sous les applis) ou comme fenêtre normale (verrouillage).
+    /// Sans cela, Openbox fait passer une fenêtre plein écran devant toutes les autres dès qu'elle a le clavier :
+    /// il suffisait que la souris sorte d'une appli pour que celle-ci disparaisse derrière Lumen OS.
+    pub fn set_desktop(w: Window, on: bool) -> Result<(), String> {
+        use x11rb::protocol::xproto::PropMode;
+        use x11rb::wrapper::ConnectionExt as _;
+        with(|x| {
+            let kind = x.a[if on { "_NET_WM_WINDOW_TYPE_DESKTOP" } else { "_NET_WM_WINDOW_TYPE_NORMAL" }];
+            if x.prop32(w, x.a["_NET_WM_WINDOW_TYPE"], 16) == [kind] { return Ok(()); }
+            let go = || -> Result<(), Box<dyn std::error::Error>> {
+                x.c.change_property32(PropMode::REPLACE, w, x.a["_NET_WM_WINDOW_TYPE"], AtomEnum::ATOM, &[kind])?;
+                // Openbox ne relit le type d'une fenêtre déjà ouverte que si WM_TRANSIENT_FOR change. Une fenêtre
+                // « rattachée à elle-même » est ignorée : l'écrire puis l'effacer ne change rien d'autre.
+                x.c.change_property32(PropMode::REPLACE, w, AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW, &[w])?;
+                x.c.delete_property(w, AtomEnum::WM_TRANSIENT_FOR.into())?;
+                x.c.flush()?;
+                Ok(())
+            };
+            go().map_err(|e| e.to_string())
+        }).unwrap_or_else(|| Err("affichage X11 indisponible".into()))
     }
 
     fn with<T>(f: impl FnOnce(&mut X) -> T) -> Option<T> {
@@ -250,6 +273,9 @@ pub async fn idle_ms() -> Option<u64> {
 pub(crate) fn ext_list() -> Vec<ExtWin> { x::list() }
 #[cfg(target_os = "linux")]
 pub(crate) fn ext_act(id: u32, action: &str) -> Result<(), String> { x::act(id, action) }
+
+#[cfg(target_os = "linux")]
+pub(crate) fn set_desktop(id: u32, on: bool) -> Result<(), String> { x::set_desktop(id, on) }
 
 #[tauri::command]
 pub async fn ext_windows() -> Vec<ExtWin> {
