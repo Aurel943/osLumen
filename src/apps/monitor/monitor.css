@@ -8,7 +8,7 @@
 .mon .big.ok{color:#2a9d8f}.mon .big.ko{color:#e0607e}
 .mon small{color:var(--mut);font-size:12px;overflow-wrap:anywhere}
 .mon .spark{width:100%;height:40px;display:block}
-.mon .spark polyline{fill:none;stroke:var(--ac);stroke-width:2;stroke-linejoin:round}
+.mon .spark polyline{fill:none;stroke:var(--ac);stroke-width:calc(2px / var(--z, 1));stroke-linejoin:round}
 .mon .bar{height:8px;border-radius:4px;background:var(--hov);overflow:hidden}
 .mon .bar i{display:block;height:100%;background:var(--ac);border-radius:4px;transition:width .4s}
 .mon h3{margin:20px 0 8px;font-size:15px;display:flex;gap:8px;align-items:baseline}

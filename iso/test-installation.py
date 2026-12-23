@@ -158,7 +158,7 @@ FIN""")
         self.ok('zram0' in m.sh('swapon --noheadings --show=NAME,PRIO'), 'mémoire compressée active')
 
         # Ce que Lumen OS demande au système : modes d'alimentation, disques, micrologiciels, applis par défaut, vidéo de l'écran.
-        appel = lambda svc, chemin, iface: self.session(f"busctl --system introspect {svc} {chemin} {iface} --no-pager | head -40; echo code ${{PIPESTATUS[0]}}")
+        appel = lambda svc, chemin, iface: self.session(f"busctl --system introspect {svc} {chemin} {iface} --no-pager | head -200; echo code ${{PIPESTATUS[0]}}")
         self.ok('ActiveProfile' in appel('net.hadess.PowerProfiles', '/net/hadess/PowerProfiles', 'net.hadess.PowerProfiles'), 'modes d’alimentation disponibles')
         self.ok('DaemonVersion' in appel('org.freedesktop.fwupd', '/', 'org.freedesktop.fwupd'), 'micrologiciels : service disponible')
         self.ok(self.session('xdg-mime query default application/pdf') == 'lumen-os-ouvrir.desktop', 'les PDF s’ouvrent dans Lumen OS')

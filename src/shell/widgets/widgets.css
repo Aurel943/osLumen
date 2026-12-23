@@ -34,5 +34,5 @@
 #wdg .wg-bar i{display:block;height:100%;background:var(--ac)}
 #wdgb{display:flex;align-items:center;gap:4px;height:40px;padding:0 10px;margin-left:6px;border-radius:6px;font-weight:600}
 #wdgb:hover{background:var(--hov)}
-#wdgb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+#wdgb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1))}
 #wdgb .wg-ico{font-size:18px}

@@ -12,7 +12,27 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
-pub struct Apparence { pub sombre: bool, /** « #rrggbb » */ pub accent: String, /** Taille de l'affichage, en %. */ pub zoom: u32, /** Hauteur de la barre des tâches, en pixels de l'écran. */ pub barre: u32 }
+pub struct Apparence { pub sombre: bool, /** « #rrggbb » */ pub accent: String, /** Taille de l'affichage, en %. */ pub zoom: u32, /** Hauteur de la barre des tâches, en pixels de l'écran. */ pub barre: u32, #[serde(default)] pub contraste: bool }
+
+impl Apparence {
+    /// Agrandissement entier confié à GTK (×2 dès 200 %) ; le reste passe par les textes et le thème.
+    fn fois(&self) -> u32 { (self.zoom / 100).max(1) }
+    /// Nom du thème GTK : il change avec les réglages, pour que les applis ouvertes le relisent.
+    /// « -dark » est ce que Firefox et d'autres reconnaissent comme un thème sombre.
+    pub fn nom(&self) -> String { format!("Lumen-{}-{}{}{}", &self.accent[1..], self.zoom, if self.contraste { "-contraste" } else { "" }, if self.sombre { "-dark" } else { "" }) }
+    /// Le même, pour les menus de Lumen OS. Sans « -dark » à la fin : les pages choisissent leur mode sans lui.
+    pub fn nom_interne(&self) -> String { format!("{}-interne", self.nom()) }
+}
+
+/// Fond, second fond, texte et texte discret, comme dans l'interface.
+fn couleurs(a: &Apparence) -> (&'static str, &'static str, &'static str, &'static str) {
+    match (a.sombre, a.contraste) {
+        (false, false) => ("#fbfbfc", "#f0f1f4", "#1b1d21", "#5c6370"),
+        (true, false) => ("#1f2125", "#292b30", "#eef0f3", "#a4aab4"),
+        (false, true) => ("#ffffff", "#ececec", "#000000", "#2b2b2b"),
+        (true, true) => ("#000000", "#151515", "#ffffff", "#e6e6e6"),
+    }
+}
 
 fn rgb(c: &str) -> [f64; 3] {
     let n = u32::from_str_radix(c.trim_start_matches('#'), 16).unwrap_or(0xff7a59);
@@ -39,8 +59,8 @@ fn xbm(nom: &str, n: usize, plein: impl Fn(f64, f64) -> bool) -> (String, String
 pub fn theme(a: &Apparence) -> Vec<(String, String)> {
     let z = a.zoom as f64 / 100.0;
     let px = |v: f64| (v * z).round().max(1.0) as u32;
-    let (win, win2, ink, mut_) = if a.sombre { ("#1f2125", "#292b30", "#eef0f3", "#a4aab4") } else { ("#fbfbfc", "#f0f1f4", "#1b1d21", "#5c6370") };
-    let (actif, survol, bord) = (melange(&a.accent, win2, 0.09), melange(ink, win2, 0.12), melange(ink, win2, 0.2));
+    let (win, win2, ink, mut_) = couleurs(a);
+    let (actif, survol, bord) = (melange(&a.accent, win2, 0.09), melange(ink, win2, 0.12), melange(ink, win2, if a.contraste { 1.0 } else { 0.2 }));
     let n = px(11.0) as usize;
     let (t, e) = (n as f64, (1.2 * z).round().max(1.0));
     let mut f = vec![
@@ -68,6 +88,67 @@ osd.border.width: 1\nosd.border.color: {bord}\nosd.bg: flat solid\nosd.bg.color:
     f
 }
 
+/// Thème GTK 3 : celui que GTK contient (Adwaita), aux couleurs, aux arrondis et à la taille de Lumen.
+/// `pct` : ce qu'il reste à agrandir ici (%). `interne` : pour Lumen OS lui-même, dont GTK n'agrandit pas les textes.
+pub fn theme_gtk(a: &Apparence, pct: u32, interne: bool) -> String {
+    let u = |n: u32| (n * pct + 50) / 100;
+    let (win, win2, encre, gris) = couleurs(a);
+    let ligne = melange(encre, win2, if a.contraste { 1.0 } else { 0.13 });
+    let acc = &a.accent;
+    let survol = melange(encre, win, 0.09);
+    let titre = melange(acc, win2, if a.contraste { 0.0 } else { 0.09 });
+    // Texte lisible sur l'accent, clair ou foncé.
+    let lum = { let c = rgb(acc); c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114 };
+    let sur = if lum > 170.0 { "#1b1d21" } else { "#ffffff" };
+    // Pas d'arrondi sur les menus et les bulles : sans gestionnaire de transparence, leurs coins seraient noirs.
+    let (r, h, v, b) = (u(6), u(12), u(6), if a.contraste { 2 } else { 1 });
+    let (tb, ic, bt) = (u(38), u(16), u(46));
+    format!(r#"/* Écrit par Lumen OS : tout changement est remplacé. */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained{dark}.css");
+@define-color theme_bg_color {win2}; @define-color theme_base_color {win}; @define-color theme_fg_color {encre}; @define-color theme_text_color {encre};
+@define-color theme_selected_bg_color {acc}; @define-color theme_selected_fg_color {sur}; @define-color borders {ligne}; @define-color insensitive_fg_color {gris};
+@define-color theme_unfocused_bg_color {win2}; @define-color theme_unfocused_base_color {win}; @define-color theme_unfocused_fg_color {encre}; @define-color theme_unfocused_text_color {encre};
+@define-color theme_unfocused_selected_bg_color {acc}; @define-color theme_unfocused_selected_fg_color {sur}; @define-color unfocused_borders {ligne};
+window.background, dialog, .background {{ background-color: {win2}; color: {encre}; }}
+.view, textview text, treeview.view {{ background-color: {win}; color: {encre}; }}
+*:selected, *:selected:focus, .view:selected, .view:selected:focus, treeview.view:selected:focus, treeview.view:selected, textview text selection, entry selection, label selection, row:selected {{ background-color: {acc}; color: {sur}; }}
+
+menu, .menu, .context-menu {{ background-color: {win}; color: {encre}; border: {b}px solid {ligne}; border-radius: 0; padding: {v}px; }}
+menuitem, menu menuitem, .menu menuitem {{ min-height: {ic}px; padding: {v}px {h}px; border-radius: {r}px; color: {encre}; text-shadow: none; }}
+menu menuitem:hover, .menu menuitem:hover, menubar > menuitem:hover {{ background-color: {survol}; color: {encre}; box-shadow: none; }}
+menu menuitem:disabled, menu menuitem:disabled label, menu menuitem accelerator {{ color: {gris}; }}
+menu separator, .menu separator {{ background-color: {ligne}; min-height: 1px; margin: {v}px 0; }}
+menubar {{ background-color: {win2}; color: {encre}; box-shadow: none; }}
+popover.background {{ background-color: {win}; border: {b}px solid {ligne}; border-radius: 0; padding: {v}px; color: {encre}; }}
+modelbutton {{ min-height: {ic}px; padding: {v}px {h}px; border-radius: {r}px; }}
+modelbutton:hover {{ background-color: {survol}; }}
+combobox window.popup, window.popup {{ background-color: {win}; }}
+/* Listes déroulantes des pages web et de Lumen : la ligne survolée comme dans les menus. */
+window.popup treeview.view, window.popup .view {{ padding: {v}px; background-color: {win}; color: {encre}; }}
+window.popup treeview.view {{ outline-style: none; -GtkTreeView-vertical-separator: {v2}; -GtkTreeView-horizontal-separator: {h}; }}
+window.popup treeview.view:selected, window.popup treeview.view:selected:focus {{ background-color: {survol}; color: {encre}; }}
+window.popup > frame > border, window.popup border {{ border: {b}px solid {ligne}; }}
+tooltip, tooltip.background {{ background-color: {win}; color: {encre}; border: {b}px solid {ligne}; border-radius: 0; box-shadow: none; }}
+tooltip * {{ color: {encre}; background: none; text-shadow: none; }}
+
+headerbar, .titlebar {{ min-height: {tb}px; padding: 0 0 0 {h}px; background: {titre}; color: {encre}; border-color: {ligne}; box-shadow: none; }}
+headerbar:backdrop, .titlebar:backdrop {{ background: {win2}; color: {gris}; }}
+headerbar button.titlebutton, .titlebar button.titlebutton {{ min-width: {bt}px; min-height: {tb}px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: {encre}; -gtk-icon-shadow: none; }}
+headerbar button.titlebutton:hover, .titlebar button.titlebutton:hover {{ background: {survol}; }}
+headerbar button.titlebutton.close:hover, .titlebar button.titlebutton.close:hover {{ background: #d93f3f; color: #ffffff; }}
+decoration {{ border-radius: 0; }}
+
+button:not(.titlebutton) {{ min-height: {bh}px; padding: {bp}px {h}px; border: {b}px solid {ligne}; border-radius: {r}px; background: {win}; color: {encre}; box-shadow: none; text-shadow: none; }}
+button:not(.titlebutton):hover {{ background: {survol}; }}
+button:not(.titlebutton):disabled {{ color: {gris}; }}
+button.suggested-action:not(.titlebutton), button.suggested-action:not(.titlebutton):hover, button.default:not(.titlebutton) {{ background: {acc}; color: {sur}; border-color: {acc}; }}
+button:not(.titlebutton):focus, entry:focus {{ outline: none; border-color: {acc}; box-shadow: 0 0 0 1px {acc}; }}
+entry {{ min-height: {bh}px; padding: {bp}px {v}px; border: {b}px solid {ligne}; border-radius: {r}px; background: {win}; color: {encre}; box-shadow: none; }}
+check:checked, radio:checked, switch:checked, scale highlight, progressbar progress {{ background: {acc}; border-color: {acc}; color: {sur}; }}
+scrollbar slider {{ background-color: {gris}; }}
+{texte}"#, texte = if interne { format!("menu, .menu, window.popup, treeview, treeview.view, tooltip {{ font-size: {}px; }}\ntreeview.view {{ -GtkTreeView-vertical-separator: {}; -GtkTreeView-horizontal-separator: {h}; outline-style: none; }}\nmenu check, menu radio, menu arrow {{ min-width: {ic}px; min-height: {ic}px; }}\n", (40 * pct + 150) / 300, u(8)) } else { String::new() }, dark = if a.sombre { "-dark" } else { "" }, bh = u(24), bp = u(3), v2 = u(10))
+}
+
 /// Réglages d'Openbox de la session : le modèle livré, avec le thème, la police et la hauteur de la barre.
 pub fn openbox(modele: &str, a: &Apparence) -> String {
     let taille = 10 * a.zoom / 100;
@@ -79,16 +160,18 @@ pub fn openbox(modele: &str, a: &Apparence) -> String {
 
 /// Réglages lus par les applis GTK et Qt. Les tailles entières passent par l'échelle des fenêtres, le reste par les polices.
 pub fn xsettings(a: &Apparence) -> String {
-    let fois = if a.zoom >= 200 { a.zoom / 100 } else { 1 };
+    let fois = a.fois();
     let ppp = 96 * 1024 * a.zoom / 100;
     format!("Net/ThemeName \"{}\"\nNet/IconThemeName \"Adwaita\"\nGtk/CursorThemeName \"Adwaita\"\nGtk/CursorThemeSize {}\nGtk/DecorationLayout \"icon:minimize,maximize,close\"\nXft/Antialias 1\nXft/Hinting 1\nXft/HintStyle \"hintslight\"\nXft/DPI {ppp}\nGdk/UnscaledDPI {}\nGdk/WindowScalingFactor {fois}\nNet/EnableEventSounds 0\n",
-        if a.sombre { "Adwaita-dark" } else { "Adwaita" }, 24 * a.zoom / 100, ppp / fois)
+        a.nom(), 24 * a.zoom / 100, ppp / fois)
 }
 
-/// Taille conseillée d'après l'écran : pixels et millimètres. 100 quand l'écran ne dit pas sa taille (machine virtuelle).
-pub fn conseil(w: u32, h: u32, mm_w: u32, mm_h: u32) -> u32 {
+/// Taille conseillée d'après l'écran : pixels et millimètres.
+pub fn conseil(w: u32, h: u32, mm_w: u32, mm_h: u32, virtuelle: bool) -> u32 {
     let diag = ((mm_w * mm_w + mm_h * mm_h) as f64).sqrt() / 25.4;
-    if !(9.0..=80.0).contains(&diag) { return 100; }
+    // Écran sans taille, ou taille inventée par une machine virtuelle : seule la définition compte.
+    // Un tel nombre de pixels y vient d'un écran très fin (Retina).
+    if virtuelle || !(9.0..=80.0).contains(&diag) { return if w.min(h) >= 1600 { 200 } else { 100 }; }
     let ppp = w as f64 / (mm_w as f64 / 25.4);
     // Un téléviseur se regarde de loin : la définition compte alors plus que la finesse.
     let f = if diag > 38.0 { h as f64 / 1080.0 } else { (ppp / 110.0).min(h as f64 / 800.0) };
@@ -116,9 +199,14 @@ fn appliquer(a: &Apparence) {
     for (n, s) in theme(a) { change |= ecrire(&themes.join(n), &s); }
     if let Ok(m) = std::fs::read_to_string("/usr/share/lumen-os/openbox-rc.xml") { change |= ecrire(&d.join("openbox.xml"), &openbox(&m, a)); }
 
-    // Variante sombre d'Adwaita pour GTK 3 : comprise dans GTK, il manque seulement un nom pour la choisir.
-    if !Path::new("/usr/share/themes/Adwaita-dark").exists() {
-        ecrire(&themes.join("../../Adwaita-dark/gtk-3.0/gtk.css"), "@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css\");\n");
+    // Thèmes GTK 3, pour les autres applis et pour Lumen OS. Les précédents ne servent plus.
+    let gtk = themes.join("../..");
+    let garde = [a.nom(), a.nom_interne()];
+    ecrire(&gtk.join(&garde[0]).join("gtk-3.0/gtk.css"), &theme_gtk(a, a.zoom / a.fois(), false));
+    ecrire(&gtk.join(&garde[1]).join("gtk-3.0/gtk.css"), &theme_gtk(a, a.zoom, true));
+    for e in std::fs::read_dir(&gtk).into_iter().flatten().flatten() {
+        let n = e.file_name().to_string_lossy().into_owned();
+        if n.starts_with("Lumen-") && !garde.contains(&n) { let _ = std::fs::remove_dir_all(e.path()); }
     }
 
     let taille = ecrire(&d.join("xresources"), &format!("Xft.dpi: {}\nXcursor.size: {}\nXcursor.theme: Adwaita\n", 96 * a.zoom / 100, 24 * a.zoom / 100));
@@ -126,7 +214,7 @@ fn appliquer(a: &Apparence) {
     if change || taille { let _ = run_for("openbox", &["--reconfigure"], 4); }
     if ecrire(&d.join("xsettings.conf"), &xsettings(a)) {
         if let Some(pid) = std::env::var("LUMEN_XSETTINGS").ok().and_then(|p| p.parse::<i32>().ok()).filter(|p| *p > 1) { unsafe { libc::kill(pid, libc::SIGHUP); } }
-        for (k, v) in [("color-scheme", if a.sombre { "prefer-dark" } else { "default" }.to_string()), ("gtk-theme", if a.sombre { "Adwaita-dark" } else { "Adwaita" }.into()), ("cursor-size", (24 * a.zoom / 100).to_string())] {
+        for (k, v) in [("color-scheme", if a.sombre { "prefer-dark" } else { "default" }.to_string()), ("gtk-theme", a.nom()), ("cursor-size", (24 * a.zoom / 100).to_string())] {
             let _ = run_for("gsettings", &["set", "org.gnome.desktop.interface", k, &v], 4);
         }
         let _ = run_for("gsettings", &["set", "org.gnome.desktop.wm.preferences", "button-layout", "icon:minimize,maximize,close"], 4);
@@ -150,6 +238,11 @@ pub async fn apparence_set(app: tauri::AppHandle, a: Apparence) -> Result<(), St
         static V: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _v = V.lock().unwrap_or_else(|e| e.into_inner());
         appliquer(&a);
+        // Menus, listes déroulantes et bulles de Lumen OS et de son Navigateur.
+        if session().is_some() {
+            let nom = a.nom_interne();
+            let _ = app.run_on_main_thread(move || { use gtk::prelude::*; if let Some(s) = gtk::Settings::default() { s.set_property("gtk-theme-name", nom); } });
+        }
     }).await.map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -159,7 +252,10 @@ pub async fn apparence_set(app: tauri::AppHandle, a: Apparence) -> Result<(), St
 pub fn zoom_conseille() -> Option<u32> {
     session()?;
     #[cfg(target_os = "linux")]
-    { crate::xwin_cmd::x::taille_ecran().map(|(w, h, a, b)| conseil(w, h, a, b)) }
+    {
+        let vm = crate::ctl_cmd::run_for("systemd-detect-virt", &["--vm", "--quiet"], 3).is_ok_and(|o| o.status.success());
+        crate::xwin_cmd::x::taille_ecran().map(|(w, h, a, b)| conseil(w, h, a, b, vm))
+    }
     #[cfg(not(target_os = "linux"))]
     { None }
 }
@@ -180,7 +276,7 @@ pub fn independant() {
 mod tests {
     use super::*;
 
-    fn a(zoom: u32) -> Apparence { Apparence { sombre: true, accent: "#2a9d8f".into(), zoom, barre: 48 * zoom / 100 } }
+    fn a(zoom: u32) -> Apparence { Apparence { sombre: true, accent: "#2a9d8f".into(), zoom, barre: 48 * zoom / 100, contraste: false } }
 
     #[test]
     fn boutons_a_la_bonne_taille() {
@@ -211,12 +307,24 @@ mod tests {
 
     #[test]
     fn taille_conseillee() {
-        assert_eq!(conseil(1920, 1080, 510, 290), 100); // 23 pouces
-        assert_eq!(conseil(1920, 1080, 309, 174), 125); // portable 14 pouces
-        assert_eq!(conseil(2560, 1600, 286, 179), 200); // 13 pouces très fin
-        assert_eq!(conseil(3840, 2160, 597, 336), 150); // 27 pouces 4K
-        assert_eq!(conseil(3840, 2160, 344, 194), 250); // portable 15 pouces 4K
-        assert_eq!(conseil(3840, 2160, 1210, 680), 200); // téléviseur 55 pouces
-        assert_eq!(conseil(1280, 800, 0, 0), 100);
+        assert_eq!(conseil(1920, 1080, 510, 290, false), 100); // 23 pouces
+        assert_eq!(conseil(1920, 1080, 309, 174, false), 125); // portable 14 pouces
+        assert_eq!(conseil(2560, 1600, 286, 179, false), 200); // 13 pouces très fin
+        assert_eq!(conseil(3840, 2160, 597, 336, false), 150); // 27 pouces 4K
+        assert_eq!(conseil(3840, 2160, 344, 194, false), 250); // portable 15 pouces 4K
+        assert_eq!(conseil(3840, 2160, 1210, 680, false), 200); // téléviseur 55 pouces
+        assert_eq!(conseil(1280, 800, 0, 0, false), 100);
+        // Machine virtuelle : la taille annoncée ne veut rien dire.
+        assert_eq!(conseil(2880, 1800, 762, 476, true), 200);
+        assert_eq!(conseil(1440, 900, 381, 238, true), 100);
+    }
+
+    #[test]
+    fn theme_des_autres_applis() {
+        let s = theme_gtk(&a(200), 100, false);
+        assert!(s.contains("gtk-contained-dark.css") && s.contains("theme_selected_bg_color #2a9d8f") && !s.contains("font-size"));
+        assert!(theme_gtk(&a(200), 200, true).contains("tooltip { font-size: 27px; }"));
+        assert_eq!(a(200).nom(), "Lumen-2a9d8f-200-dark");
+        assert!(!a(200).nom_interne().ends_with("-dark"));
     }
 }

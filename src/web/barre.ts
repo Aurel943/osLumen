@@ -19,7 +19,8 @@ interface Reglages { bloqueur: boolean; exceptions: string[]; suggestions: boole
 interface Donnees { favoris: Lien[]; historique: Visite[]; telechargements: Fichier[]; barre_favoris: boolean; reglages: Reglages; session: Lien[] }
 interface Dl { etat: 'en_cours' | 'fini' | 'echec'; nom: string; url: string; fichier: string | null; dossier: string | null }
 
-const R = (window as unknown as { __LUMEN_WEB?: { moteur?: string; accent?: string; theme?: string; prive?: boolean; bloqueur?: boolean } }).__LUMEN_WEB ?? {};
+const R = (window as unknown as { __LUMEN_WEB?: { moteur?: string; accent?: string; theme?: string; prive?: boolean; bloqueur?: boolean; zoom?: number } }).__LUMEN_WEB ?? {};
+document.documentElement.style.setProperty('--z', String(R.zoom ?? 1));
 const root = document.documentElement;
 if (R.accent && /^#[0-9a-f]{3,8}$/i.test(R.accent)) root.style.setProperty('--acc', R.accent);
 if (R.theme === 'light' || R.theme === 'dark') root.dataset.theme = R.theme;

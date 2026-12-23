@@ -2,10 +2,10 @@
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .tile{display:flex;flex-direction:column;gap:6px;align-items:center;font-size:13px}
 .tile b{width:100%;height:48px;border-radius:8px;display:grid;place-items:center;background:var(--hov);border:1px solid var(--line);transition:background .15s}
-.tile b svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tile b svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1));stroke-linecap:round;stroke-linejoin:round}
 .tile.on b{background:var(--ac);color:#fff;border-color:transparent}
 .sl{display:flex;align-items:center;gap:12px;margin-top:16px}
-.sl svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.sl svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1));stroke-linecap:round}
 input[type=range]{flex:1;accent-color:var(--ac);height:24px}
 .qf{display:flex;justify-content:space-between;align-items:center;margin:16px -18px -18px;padding:10px 18px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
 #qs{width:36px;height:36px;border-radius:6px;display:grid;place-items:center;color:var(--ink)}
@@ -40,7 +40,7 @@ input[type=range]{flex:1;accent-color:var(--ac);height:24px}
 .net .nh span{flex:1;min-width:0}
 .net .nh b{display:block;font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .net .nh small{color:var(--mut);font-size:12px}
-.net svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.net svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1));stroke-linecap:round}
 .net svg.lk{width:15px;height:15px;color:var(--mut)}
 .na{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:0 10px 10px 42px}
 .na input{flex:1 1 100%;font-size:14px;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink)}

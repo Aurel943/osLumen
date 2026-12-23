@@ -29,7 +29,7 @@ pub fn echelle(app: &AppHandle, pct: u32) {
     if ECHELLE.swap(pct, Ordering::Relaxed) == pct { return; }
     let l: Vec<(String, Vec<(u32, f64)>)> = app.state::<WebState>().fen.lock().unwrap().iter().map(|(w, f)| (w.clone(), f.onglets.iter().filter(|o| o.vue).map(|o| (o.id, o.zoom)).collect())).collect();
     for (w, onglets) in l {
-        if let Some(b) = app.get_webview(&format!("{w}-bar")) { let _ = b.set_zoom(ech()); }
+        if let Some(b) = app.get_webview(&format!("{w}-bar")) { let _ = b.set_zoom(ech()); let _ = b.eval(format!("document.documentElement.style.setProperty('--z', '{}')", ech())); }
         for (id, z) in onglets { if let Some(v) = app.get_webview(&vue_label(&w, id)) { let _ = v.set_zoom(z * ech()); } }
         disposer(app, &w);
     }
@@ -922,7 +922,7 @@ fn ouvrir(app: &AppHandle, url: Option<Url>, moteur: &str, accent: &str, theme: 
         onglets: vec![], actif: 0, haut: HAUT, fermes: vec![], jeton: jeton(), moteur: moteur.into(), accent: accent.into(), theme: theme.into(), prive, liste: false, attente: None, appareil: None,
     });
     let size = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
-    let reglages = serde_json::json!({ "moteur": moteur, "accent": accent, "theme": theme, "prive": prive, "bloqueur": bloqueur::DISPONIBLE });
+    let reglages = serde_json::json!({ "moteur": moteur, "accent": accent, "theme": theme, "prive": prive, "bloqueur": bloqueur::DISPONIBLE, "zoom": ech() });
     let barre = WebviewBuilder::new(format!("{label}-bar"), WebviewUrl::App("barre.html".into()))
         .initialization_script(format!("window.__LUMEN_WEB = {reglages};"))
         .devtools(false);
