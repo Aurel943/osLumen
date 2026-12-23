@@ -26,6 +26,8 @@ pub struct LockInfo {
 }
 
 static LOCKED: AtomicBool = AtomicBool::new(false);
+/// Écran verrouillé en ce moment.
+pub fn verrouille() -> bool { LOCKED.load(Ordering::SeqCst) }
 /// Essais manqués d'affilée, et fin de l'attente imposée après trop d'essais.
 static FAILS: AtomicU32 = AtomicU32::new(0);
 static WAIT: Mutex<Option<Instant>> = Mutex::new(None);
@@ -289,12 +291,11 @@ mod guard {
 
     pub fn start(app: tauri::AppHandle) {
         if let Some(w) = main_window(&app) {
-            let _ = w.set_always_on_bottom(false);
-            let _ = w.set_always_on_top(true);
             let _ = w.unminimize();
             let _ = w.show();
             let _ = w.set_focus();
         }
+        crate::xwin_cmd::x::verrou(true);
         // Les autres fenêtres de Lumen OS (outils du Navigateur…) sont cachées elles aussi.
         for (label, w) in app.webview_windows() { if label != "main" && !label.starts_with("fond-") { let _ = w.hide(); } }
         std::thread::spawn(move || {
@@ -310,11 +311,10 @@ mod guard {
 
     pub fn stop(app: &tauri::AppHandle) {
         grab(app, false);
-        if let Some(w) = main_window(app) {
-            let _ = w.set_always_on_top(false);
-            // Dans la session, Lumen OS est le bureau : sous les fenêtres des applis.
-            let _ = w.set_always_on_bottom(true);
-        }
+        // Dans la session, Lumen OS est le bureau : sous les fenêtres des applis.
+        crate::xwin_cmd::x::verrou(false);
+        // Les fenêtres rendues ne doivent pas passer pour un choix de la personne : l'ordre d'avant est gardé.
+        crate::bureau_x::silence(Duration::from_millis(900));
         for (label, w) in app.webview_windows() { if label != "main" && !label.starts_with("fond-") { let _ = w.show(); } }
         let (ids, active) = std::mem::take(&mut *HIDDEN.lock().unwrap_or_else(|e| e.into_inner()));
         let alive: Vec<u32> = ext_list().iter().map(|w| w.id).collect();
@@ -322,6 +322,7 @@ mod guard {
         for id in ids.iter().filter(|i| Some(**i) != active).chain(active.iter()) {
             if alive.contains(id) { let _ = ext_act(*id, "activate"); }
         }
+        if active.is_none() { if let Some(w) = main_window(app) { let _ = w.set_focus(); } }
     }
 }
 

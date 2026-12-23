@@ -60,6 +60,7 @@ export function removeDesk(n: number): void {
   for (const w of Object.values(W)) { const d = w.desk ?? 0; if (d === n) w.desk = Math.max(0, n - 1); else if (d > n) w.desk = d - 1; }
   deskN--;
   if (desk > n || desk >= deskN) desk = Math.max(0, desk - 1);
+  emit('desk:removed', n);
   showDesk(); refocus(); emit('desk');
 }
 
@@ -123,9 +124,19 @@ export function focus(w: Win): void {
   Object.values(W).forEach(o => o.el.classList.toggle('act', o === w));
   emit('wm:change');
 }
+/** Session Lumen OS : la fenêtre suivante peut être celle d'une autre appli ; renvoie vrai si elle a été choisie. */
+let suivante: (t: Win | null) => boolean = () => false;
+export const setNext = (f: (t: Win | null) => boolean): void => { suivante = f; };
+/** Donne le clavier à la fenêtre du dessous, après une fermeture ou une réduction. */
+function focusNext(): void { const t = topWin(); if (!suivante(t) && t) focus(t); }
+/** Une autre appli a pris le clavier : plus de fenêtre active dans Lumen. */
+export function blurActive(): void {
+  if (!active) return;
+  active.el.classList.remove('act'); active = null; emit('wm:change');
+}
 export function minimize(w: Win): void {
   w.el.classList.add('min'); w.el.classList.remove('act');
-  if (active === w) { active = null; const t = topWin(); if (t) focus(t); else emit('wm:change'); }
+  if (active === w) { active = null; focusNext(); emit('wm:change'); }
 }
 export function restore(w: Win): void { w.el.classList.remove('min'); focus(w); }
 export function toggleMax(w: Win): void { hideFlyout(); w.max = !w.max; w.el.classList.toggle('max', w.max); w.onresize && w.onresize(); emit('wm:change'); }
@@ -134,7 +145,7 @@ export function close(w: Win): void {
   hideFlyout();
   w.onclose && w.onclose();
   w.el.classList.add('closing'); setTimeout(() => w.el.remove(), 160);
-  delete W[w.id]; if (active === w) { active = null; const t = topWin(); if (t) focus(t); }
+  delete W[w.id]; if (active === w) { active = null; focusNext(); }
   emit('wm:change');
 }
 /** Relance le rendu des fenêtres d'une appli (ex. Paramètres après un changement de thème). */
@@ -177,7 +188,8 @@ export function snapKey(dir: 'left' | 'right' | 'up' | 'down'): void {
 /** Réapplique l'ancrage quand l'écran change de taille. */
 export function reflow(): void { Object.values(W).forEach(w => { if (w.snap) snapTo(w, w.snap); }); }
 
-function showSnap(z: Zone | null): void {
+/** Aperçu de la zone d'ancrage visée ; null pour le retirer. */
+export function showSnap(z: Zone | null): void {
   const p = $('#snap'); if (!z) { p.hidden = true; return; }
   const R = zoneRect(z, 100, 100);
   p.hidden = false;
@@ -189,21 +201,25 @@ function hideFlyout(): void { clearTimeout(flyTimer); fly?.remove(); fly = null;
 
 /** Menu des dispositions (moitiés, deux tiers, tiers, quarts) pour la fenêtre w, sous son bouton Agrandir. */
 export function showLayouts(w: Win): void {
-  hideFlyout();
   if (isMin(w)) return;
-  const b = $('.b-max', w.el), f = h('div', 'snapfly', LAYOUTS.map(g => `<div class="sf-scr">${g.map(z => {
+  const b = $('.b-max', w.el), r = b.getBoundingClientRect();
+  layoutsAt(r.left + r.width / 2, r.bottom + 4, z => { snapTo(w, z); focus(w); }, () => b.focus());
+}
+/** Le même menu, centré sur x et ouvert sous y ; `choisir` reçoit la zone voulue. */
+export function layoutsAt(x: number, y: number, choisir: (z: Zone) => void, annuler?: () => void): void {
+  hideFlyout();
+  const f = h('div', 'snapfly', LAYOUTS.map(g => `<div class="sf-scr">${g.map(z => {
     const R = zoneRect(z, 100, 100);
     return `<button data-z="${z}" title="${ZONE_NAMES[z]}" aria-label="${ZONE_NAMES[z]}" style="left:${R.x}%;top:${R.y}%;width:${R.w}%;height:${R.h}%"></button>`;
   }).join('')}</div>`).join(''));
   f.setAttribute('role', 'menu'); f.setAttribute('aria-label', 'Dispositions');
   document.body.append(f);
-  const r = b.getBoundingClientRect();
-  f.style.left = Math.max(6, Math.min(innerWidth - f.offsetWidth - 6, r.left + r.width / 2 - f.offsetWidth / 2)) + 'px';
-  f.style.top = r.bottom + 4 + 'px';
-  f.onclick = e => { const z = (e.target as Element).closest<HTMLElement>('[data-z]')?.dataset.z as Zone | undefined; if (z) { hideFlyout(); snapTo(w, z); focus(w); } };
+  f.style.left = Math.max(6, Math.min(innerWidth - f.offsetWidth - 6, x - f.offsetWidth / 2)) + 'px';
+  f.style.top = Math.max(0, y) + 'px';
+  f.onclick = e => { const z = (e.target as Element).closest<HTMLElement>('[data-z]')?.dataset.z as Zone | undefined; if (z) { hideFlyout(); choisir(z); } };
   f.onpointerenter = () => clearTimeout(flyHide);
   f.onpointerleave = () => { flyHide = window.setTimeout(hideFlyout, 250); };
-  f.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); hideFlyout(); b.focus(); } };
+  f.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); hideFlyout(); annuler?.(); } };
   fly = f;
   $<HTMLElement>('button', f).focus({ preventScroll: true });
 }

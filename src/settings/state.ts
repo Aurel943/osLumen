@@ -33,9 +33,11 @@ export interface Settings { theme: Theme; accent: string; wall: number; night: b
   /** Mode nuit automatique, de nightFrom à nightTo (« HH:MM »). */ nightAuto: boolean; nightFrom: string; nightTo: string;
   /** Clavier choisi (« fr:oss »), vide : celui du système. */ kbd: string;
   /** Sauvegarde automatique, et disque externe où la ranger (vide : l'ordinateur). */ backupEvery: 'off' | 'day' | 'week'; backupDisk: string;
-  /** Antivirus : analyse des fichiers qui arrivent, et analyse rapide régulière. */ avWatch: boolean; avEvery: 'off' | 'day' | 'week' }
+  /** Antivirus : analyse des fichiers qui arrivent, et analyse rapide régulière. */ avWatch: boolean; avEvery: 'off' | 'day' | 'week';
+  /** Pavé tactile et souris (session Lumen OS) : vitesses de -10 à 10. */ tap: boolean; padNatural: boolean; padSpeed: number; padTyping: boolean; mouseNatural: boolean; mouseSpeed: number; leftHanded: boolean }
 export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false, fx: 'auto', lockAfter: 10, search: 'google', restore: true, clipHist: true, contrast: false, zoom: 100,
-  screenOff: 10, sleepAc: 0, sleepBatt: 20, battAlert: true, nightAuto: false, nightFrom: '21:00', nightTo: '07:00', kbd: '', backupEvery: 'off', backupDisk: '', avWatch: true, avEvery: 'week' };
+  screenOff: 10, sleepAc: 0, sleepBatt: 20, battAlert: true, nightAuto: false, nightFrom: '21:00', nightTo: '07:00', kbd: '', backupEvery: 'off', backupDisk: '', avWatch: true, avEvery: 'week',
+  tap: true, padNatural: true, padSpeed: 0, padTyping: true, mouseNatural: false, mouseSpeed: 0, leftHanded: false };
 
 /** Réglages persistants (clé « set » du stockage), chargés par loadSettings au démarrage. */
 export const S: Settings = { ...DEFAULTS };

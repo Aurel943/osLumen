@@ -3,6 +3,7 @@ import { addRecent } from '../fs/recent';
 import { openApp } from '../wm/wm';
 import { toast } from '../shell/toast';
 import { ask } from '../wm/dialog';
+import { autreAppli, categorie } from '../system/defauts';
 import { errText, exeSupport, openExternal, runExe } from '../system/controls';
 
 export { isTextName } from '../fs/textNames';
@@ -49,18 +50,24 @@ export function unzipAsk(p: Path, host: HTMLElement = document.body): void {
   });
 }
 
-/** Ouvre un chemin : dossier dans Fichiers, image dans la Visionneuse, texte dans le Bloc-notes, le reste avec l'appli de l'ordinateur. */
-export async function openFile(p: Path): Promise<void> {
+/** Ouvre un chemin : dossier dans Fichiers, image dans la Visionneuse, texte dans le Bloc-notes, sauf autre choix ; le reste avec l'appli de l'ordinateur. */
+export async function openFile(p: Path): Promise<void> { return ouvrir(p, false); }
+/** Le même, toujours avec une appli de Lumen (fichier confié par une autre appli). */
+export const openInLumen = (p: Path): Promise<void> => ouvrir(p, true);
+
+async function ouvrir(p: Path, lumen: boolean): Promise<void> {
   const e = await fs().stat(p);
   if (!e) return toast('Fichier introuvable', p.at(-1), 'error');
   if (e.dir) { openApp('files', p); return; }
   const name = p.at(-1)!;
   if (isProgramName(name)) return runProgram(p);
+  // Une autre appli a été choisie pour ce type de fichier (Paramètres › Système).
+  if (!lumen && autreAppli(categorie(name, e.image))) return openWithSystem(p);
   if (/\.zip$/i.test(name)) return unzipAsk(p);
   if (isMediaName(name)) { addRecent(p); openApp('media', p); return; }
   if (/\.pdf$/i.test(name)) { addRecent(p); openApp('pdf', p); return; }
   if (/\.ics$/i.test(name)) { openApp('calendar', p); return; }
-  if (!e.image && fs().kind === 'tauri' && !isTextName(p.at(-1)!)) return openWithSystem(p);
+  if (!e.image && fs().kind === 'tauri' && !isTextName(name)) return lumen ? toast('Ouverture impossible', `Lumen OS ne sait pas ouvrir « ${name} ».`, 'error') : openWithSystem(p);
   addRecent(p);
   openApp(e.image ? 'viewer' : 'notes', p);
 }

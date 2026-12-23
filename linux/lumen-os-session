@@ -1,7 +1,7 @@
 #!/bin/sh
 # Session Lumen OS : lancée par l'écran de connexion (fichier /usr/share/xsessions/lumen-os.desktop).
 # Openbox gère les fenêtres des applis de l'ordinateur ; Lumen OS occupe tout l'écran, en dessous d'elles.
-# Quand Lumen OS se ferme (« Fermer la session »), la session se termine.
+# « Fermer la session » dans Lumen OS termine la session ; un arrêt inattendu relance seulement le bureau.
 
 export LUMEN_SESSION=1
 export XDG_CURRENT_DESKTOP=Lumen
@@ -20,8 +20,20 @@ command -v xdg-user-dirs-update >/dev/null 2>&1 && xdg-user-dirs-update
 # Fenêtre de mot de passe pour les actions d'administration (mises à jour du système…).
 if command -v lxpolkit >/dev/null 2>&1; then lxpolkit >/dev/null 2>&1 & fi
 
+# Réglages des fenêtres et des applis, réécrits par Lumen OS quand le thème ou la taille de l'affichage change.
+LUMEN_DOSSIER="${XDG_RUNTIME_DIR:-$HOME/.cache}/lumen-os"
+export LUMEN_DOSSIER
+mkdir -p "$LUMEN_DOSSIER" && chmod 700 "$LUMEN_DOSSIER"
+cp /usr/share/lumen-os/openbox-rc.xml "$LUMEN_DOSSIER/openbox.xml"
+if command -v xsettingsd >/dev/null 2>&1; then
+  printf 'Net/ThemeName "Adwaita"\nXft/DPI 98304\n' >"$LUMEN_DOSSIER/xsettings.conf"
+  xsettingsd -c "$LUMEN_DOSSIER/xsettings.conf" >/dev/null 2>&1 &
+  export LUMEN_XSETTINGS=$!
+fi
+
 if command -v openbox >/dev/null 2>&1; then
-  openbox --config-file /usr/share/lumen-os/openbox-rc.xml &
+  # Relancé s'il s'arrête sur une erreur : sans lui, les fenêtres des applis n'ont plus de barre de titre.
+  (n=0; while [ "$n" -lt 10 ] && ! openbox --config-file "$LUMEN_DOSSIER/openbox.xml"; do n=$((n + 1)); sleep 0.5; done) &
   sleep 0.5
 fi
 
@@ -43,12 +55,25 @@ if [ "${LUMEN_ISOLEMENT:-1}" != 0 ] && command -v bwrap >/dev/null 2>&1 && comma
   export WEBKIT_FORCE_SANDBOX=1
 fi
 
-debut="$(date +%s)"
-/usr/bin/lumen-os --shell
-code=$?
-# Arrêt brutal (signal) dans les 30 premières secondes.
-if [ -n "$isole" ] && [ "$code" -ge 128 ] && [ $(($(date +%s) - debut)) -lt 30 ]; then
-  unset WEBKIT_FORCE_SANDBOX
-  exec /usr/bin/lumen-os --shell
-fi
-exit "$code"
+# Si le bureau s'arrête d'un coup (défaut, mémoire pleine), il est relancé aussitôt : la session reste ouverte et les
+# autres applis aussi, avec leur travail. Il revient verrouillé. Quand il retombe dès le départ, on le relance dans des
+# conditions de plus en plus sûres ; au bout de cinq arrêts rapprochés, on rend la main à l'écran de connexion.
+arrets=0
+while :; do
+  debut="$(date +%s)"
+  /usr/bin/lumen-os --shell
+  code=$?
+  # 0 : « Fermer la session ». 129, 143 : arrêt demandé par le système (extinction, déconnexion).
+  case "$code" in 0|129|143) exit "$code" ;; esac
+  # Plus d'affichage : la session est finie.
+  if command -v xset >/dev/null 2>&1 && ! xset q >/dev/null 2>&1; then exit "$code"; fi
+  duree=$(($(date +%s) - debut))
+  if [ "$duree" -ge 120 ]; then arrets=1; else arrets=$((arrets + 1)); fi
+  [ "$arrets" -ge 5 ] && exit "$code"
+  if [ "$duree" -lt 30 ]; then
+    if [ -n "$isole" ]; then isole=""; unset WEBKIT_FORCE_SANDBOX
+    else export WEBKIT_DISABLE_COMPOSITING_MODE=1; fi
+  fi
+  echo "lumen-os-session : le bureau s'est arrêté (code $code), relance no $arrets" >&2
+  export LUMEN_REPRISE=1
+done

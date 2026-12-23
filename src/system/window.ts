@@ -1,5 +1,6 @@
 /** Fenêtre de Lumen OS : plein écran, mode shell et lancement avec la session (appli de bureau). */
 import { inTauri } from '../core/env';
+import { isSession } from './controls';
 
 const win = async () => (await import('@tauri-apps/api/window')).getCurrentWindow();
 
@@ -10,7 +11,8 @@ export async function isFullscreen(): Promise<boolean> {
 
 /** Navigateur : API Fullscreen (il faut un geste de l'utilisateur). Appli : la vraie fenêtre. */
 export async function setFullscreen(on: boolean): Promise<void> {
-  if (inTauri()) { await (await win()).setFullscreen(on); return; }
+  // Session Lumen OS : la fenêtre est déjà le bureau ; en plein écran, elle cacherait les autres applis.
+  if (inTauri()) { if (!(await isSession())) await (await win()).setFullscreen(on); return; }
   if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen?.();
   if (!on && document.fullscreenElement) await document.exitFullscreen();
 }
@@ -19,7 +21,7 @@ export const toggleFullscreen = async (): Promise<void> => setFullscreen(!(await
 
 /** Mode shell : plein écran sans bordure, comme un vrai bureau. */
 export async function setShellMode(on: boolean): Promise<void> {
-  if (!inTauri()) return;
+  if (!inTauri() || await isSession()) return;
   const w = await win();
   await w.setDecorations(!on);
   await w.setFullscreen(on);

@@ -36,10 +36,22 @@ export function apply(): void {
   document.body.classList.toggle('contrast', S.contrast);
   // Appli de bureau : vrai zoom de la page (textes, icônes, fenêtres), les coordonnées restent justes.
   if (S.zoom !== zoomed) { zoomed = S.zoom; setZoom(S.zoom / 100).catch(() => { /* zoom refusé */ }); }
+  void autresApplis(mode === 'dark');
   $('#tWifi').classList.toggle('off', !navigator.onLine);
   $('#usrN').textContent = S.user; $('#avL').textContent = (S.user.trim()[0] || 'U').toUpperCase();
   $<HTMLInputElement>('#qb').value = String(S.bright); $<HTMLInputElement>('#qv').value = String(S.vol);
   $('#trayL').setAttribute('aria-label', `Paramètres rapides · volume ${Q.mute ? 'coupé' : S.vol + ' %'}`);
+}
+
+let envoye = '';
+/** Session Lumen OS : les autres applis prennent le même thème, la même couleur et la même taille. */
+async function autresApplis(sombre: boolean): Promise<void> {
+  if (!inTauri()) return;
+  const a = { sombre, accent: S.accent, zoom: S.zoom, barre: Math.round(48 * S.zoom / 100) }, s = JSON.stringify(a);
+  if (s === envoye) return;
+  envoye = s;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('apparence_set', { a }).catch(() => { envoye = ''; });
 }
 
 /** Suit le thème du système et celui imposé par la page hôte (attribut data-theme). */

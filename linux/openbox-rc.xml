@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Openbox pour la session Lumen OS : gère les fenêtres des autres applis, touches de volume. -->
 <openbox_config xmlns="http://openbox.org/3.4/rc">
-  <!-- Le clavier va à la fenêtre sous la souris : pas de capture des clics (elle gênait la vue web de Lumen OS). -->
-  <focus><focusNew>yes</focusNew><followMouse>yes</followMouse><focusDelay>0</focusDelay><underMouse>no</underMouse><raiseOnFocus>no</raiseOnFocus></focus>
+  <!-- Le clavier va à la fenêtre cliquée : c'est Lumen OS qui s'en charge (bureau_x.rs), sans que rien ne capture
+       les clics (une capture par Openbox gênait la vue web). -->
+  <focus><focusNew>yes</focusNew><followMouse>no</followMouse><focusLast>yes</focusLast><underMouse>no</underMouse><raiseOnFocus>no</raiseOnFocus></focus>
   <placement><policy>Smart</policy><center>yes</center></placement>
   <theme><name>Clearlooks</name><titleLayout>NLIMC</titleLayout></theme>
-  <desktops><number>1</number></desktops>
+  <desktops><number>1</number><popupTime>0</popupTime></desktops>
   <!-- Les fenêtres agrandies laissent visible la barre des tâches de Lumen OS (48 pixels en bas). -->
   <margins><top>0</top><bottom>48</bottom><left>0</left><right>0</right></margins>
   <keyboard>
-    <keybind key="A-Tab"><action name="NextWindow"/></keybind>
-    <keybind key="A-F4"><action name="Close"/></keybind>
+    <!-- Alt + Tab, Alt + F4, Ctrl + Alt + …, Super et Impr. écran : dans Lumen OS (bureau_x.rs). -->
     <keybind key="XF86AudioRaiseVolume"><action name="Execute"><command>sh -c 'wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+ || pactl set-sink-volume @DEFAULT_SINK@ +5%'</command></action></keybind>
     <keybind key="XF86AudioLowerVolume"><action name="Execute"><command>sh -c 'wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- || pactl set-sink-volume @DEFAULT_SINK@ -5%'</command></action></keybind>
     <keybind key="XF86MonBrightnessUp"><action name="Execute"><command>brightnessctl -q set +5%</command></action></keybind>
@@ -35,11 +35,13 @@
     <context name="BRCorner"><mousebind button="Left" action="Drag"><action name="Resize"/></mousebind></context>
   </mouse>
   <applications>
-    <!-- Lumen OS : sans bordure, plein écran, sous les autres fenêtres (comme un bureau). -->
+    <!-- Lumen OS : sans bordure, sous les autres fenêtres, sur tous les bureaux. Pas « plein écran » : Openbox le
+         ferait passer au-dessus des autres applis dès qu'il a le clavier. -->
     <application title="Lumen OS">
       <decor>no</decor>
       <focus>yes</focus><!-- le clavier va au bureau dès l'ouverture -->
-      <fullscreen>yes</fullscreen>
+      <position force="yes"><x>0</x><y>0</y></position>
+      <desktop>all</desktop>
       <layer>below</layer>
       <skip_taskbar>yes</skip_taskbar>
     </application>
@@ -47,7 +49,7 @@
     <application title="Lumen OS fond">
       <decor>no</decor>
       <focus>no</focus>
-      <fullscreen>yes</fullscreen>
+      <desktop>all</desktop>
       <layer>below</layer>
       <skip_taskbar>yes</skip_taskbar>
       <skip_pager>yes</skip_pager>

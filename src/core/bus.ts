@@ -18,8 +18,12 @@ export interface Events {
   'events': [];
   /** Les fenêtres des autres applis ont changé (session Lumen OS sur Linux). */
   'ext:change': [];
+  /** Une fenêtre d'une autre appli (ou du Navigateur) vient de passer au premier plan. */
+  'ext:active': [number];
   /** Bureaux virtuels : bureau affiché, nombre de bureaux ou fenêtre déplacée. */
   'desk': [];
+  /** Bureau virtuel n supprimé. */
+  'desk:removed': [number];
   /** La session vient de s'ouvrir, fenêtres précédentes comprises. */
   'session': [];
   /** Antivirus : analyse, quarantaine ou protections. */

@@ -57,9 +57,7 @@ fn sync(app: &tauri::AppHandle) {
         if let Some(w) = app.get_webview_window(&label) {
             // Même position, autre définition : on suit.
             if w.outer_size().ok() != Some(PhysicalSize::new(r.w, r.h)) {
-                let _ = w.set_fullscreen(false);
                 let _ = w.set_size(PhysicalSize::new(r.w, r.h));
-                let _ = w.set_fullscreen(true);
             }
             continue;
         }
@@ -72,10 +70,15 @@ fn sync(app: &tauri::AppHandle) {
             .always_on_bottom(true)
             .build();
         if let Ok(w) = built {
+            // De type « bureau » : sous toutes les fenêtres, sur tous les bureaux virtuels, jamais par-dessus une appli.
+            #[cfg(target_os = "linux")]
+            {
+                let w2 = w.clone();
+                let _ = w.run_on_main_thread(move || { use gtk::prelude::*; if let Ok(g) = w2.gtk_window() { g.set_role("fond"); g.set_type_hint(gtk::gdk::WindowTypeHint::Desktop); } });
+            }
             let _ = w.set_position(PhysicalPosition::new(r.x, r.y));
             let _ = w.set_size(PhysicalSize::new(r.w, r.h));
             let _ = w.show();
-            let _ = w.set_fullscreen(true);
         }
     }
 }
