@@ -8,6 +8,7 @@ import { S, Q } from '../settings/state';
 import { apply } from '../settings/apply';
 import { toast, urgent } from '../shell/toast';
 import { isLocked, lock, lockSecured } from '../shell/session';
+import { depuis } from './enregistrement';
 import { idleMs, isLive, isSession, power } from './controls';
 import { lastInfo } from './live';
 import { batteryDue, energyDue } from './regles';
@@ -32,7 +33,7 @@ async function tick(live: boolean): Promise<void> {
   if (idle < prev) offDone = warned = false;
   prev = idle;
   const media = [...document.querySelectorAll<HTMLMediaElement>('video,audio')].filter(m => !m.paused);
-  if (media.some(m => m.tagName === 'VIDEO')) { awake = heard = now; return; }
+  if (depuis || media.some(m => m.tagName === 'VIDEO')) { awake = heard = now; return; }
   if (media.length) heard = now;
   const state = { screenOff: S.screenOff, sleepAfter: live ? 0 : batt ? S.sleepBatt : S.sleepAc, locked: isLocked(), playing: media.length > 0 };
   const d = { ...energyDue(Math.min(idle, now - heard), state), off: energyDue(idle, state).off };
@@ -60,7 +61,8 @@ export async function initEnergy(): Promise<void> {
     done = r.done;
     if (!r.alert || !S.battAlert) return;
     if (r.alert === 10) urgent('Batterie très faible', `Il reste ${i.battery.level} % : branchez l’ordinateur et enregistrez votre travail.`, 'alarm');
-    else urgent('Batterie faible', `Il reste ${i.battery.level} %.${Q.eco ? '' : ' Cliquez pour activer l’économiseur.'}`, 'notif', Q.eco ? undefined : () => { Q.eco = true; apply(); });
+    const eco = Q.eco || (energyHere && S.ecoAuto);
+    if (r.alert !== 10) urgent('Batterie faible', `Il reste ${i.battery.level} %.${eco ? ' L’économiseur est activé.' : ' Cliquez pour activer l’économiseur.'}`, 'notif', eco ? undefined : () => { Q.eco = true; apply(); });
   });
   if (!inTauri() || !(await isSession())) return;
   energyHere = true;

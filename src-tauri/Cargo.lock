@@ -2035,7 +2035,6 @@ dependencies = [
  "crc32fast",
  "flate2",
  "futures-util",
- "gdkx11",
  "gtk",
  "libc",
  "minisign-verify",

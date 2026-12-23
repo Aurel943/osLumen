@@ -20,9 +20,9 @@ interface Donnees { favoris: Lien[]; historique: Visite[]; telechargements: Fich
 interface Dl { etat: 'en_cours' | 'fini' | 'echec'; nom: string; url: string; fichier: string | null; dossier: string | null }
 
 const R = (window as unknown as { __LUMEN_WEB?: { moteur?: string; accent?: string; theme?: string; prive?: boolean; bloqueur?: boolean; zoom?: number } }).__LUMEN_WEB ?? {};
+document.documentElement.style.setProperty('--z', String(R.zoom ?? 1));
 const root = document.documentElement;
 if (R.accent && /^#[0-9a-f]{3,8}$/i.test(R.accent)) root.style.setProperty('--acc', R.accent);
-root.style.setProperty('--z', String(R.zoom ?? 1));
 if (R.theme === 'light' || R.theme === 'dark') root.dataset.theme = R.theme;
 // Navigation privée : barre sombre et violette, quel que soit le thème.
 if (R.prive) { root.dataset.theme = 'dark'; root.classList.add('prive'); }

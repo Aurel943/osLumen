@@ -30,67 +30,15 @@ pub fn others(all: &[Rect], main: Option<Rect>) -> Vec<Rect> {
 
 pub fn start(app: &tauri::AppHandle) {
     if !std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1") { return; }
-    #[cfg(target_os = "linux")]
-    clavier(app);
     let app = app.clone();
     std::thread::spawn(move || {
         // Laisse d'abord la fenêtre principale se mettre en plein écran.
         std::thread::sleep(std::time::Duration::from_secs(2));
         loop {
             sync(&app);
-            desktop(&app);
             std::thread::sleep(std::time::Duration::from_secs(3));
         }
     });
-}
-
-/// Openbox ne donne jamais le clavier à un « bureau » quand la souris y entre ou y clique : Lumen OS le reprend
-/// lui-même. Sinon, après une appli de l'ordinateur, on taperait encore dans celle-ci en étant dans Lumen OS.
-#[cfg(target_os = "linux")]
-fn clavier(app: &tauri::AppHandle) {
-    use gtk::{gdk, glib, prelude::*};
-    /// `clic` : après un clic, toujours ; au survol, sauf si un menu ouvert tient la souris.
-    fn reprend(w: &impl IsA<gtk::Widget>, time: u32, clic: bool) {
-        let Some(g) = w.toplevel().and_then(|t| t.downcast::<gtk::Window>().ok()) else { return };
-        let tenue = || {
-            let d = g.display();
-            gtk::grab_get_current().is_some() || d.default_seat().and_then(|s| s.pointer()).is_some_and(|p| d.device_is_grabbed(&p))
-        };
-        if g.is_active() || (!clic && tenue()) { return; }
-        if let Some(f) = g.window() { f.focus(time); }
-    }
-    let Some(main) = app.get_webview_window("main") else { return };
-    let _ = main.with_webview(|v| {
-        let v = v.inner();
-        v.add_events(gdk::EventMask::ENTER_NOTIFY_MASK | gdk::EventMask::BUTTON_PRESS_MASK);
-        v.connect_enter_notify_event(|w, e| {
-            if e.mode() == gdk::CrossingMode::Normal { reprend(w, e.time(), false); }
-            glib::Propagation::Proceed
-        });
-        v.connect_button_press_event(|w, e| { reprend(w, e.time(), true); glib::Propagation::Proceed });
-    });
-}
-
-/// Lumen OS et les fonds sont le bureau : sous les fenêtres des applis, même quand ils ont le clavier.
-/// Écran verrouillé, la fenêtre principale redevient une fenêtre normale, pour rester devant tout.
-pub fn desktop(app: &tauri::AppHandle) {
-    #[cfg(target_os = "linux")]
-    {
-        if !std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1") { return; }
-        let a = app.clone();
-        // Tout se fait sur le fil principal : l'état du verrouillage est lu au moment d'agir, sans ordre croisé.
-        let _ = app.run_on_main_thread(move || {
-            use gtk::prelude::*;
-            for (label, w) in a.webview_windows() {
-                if label != "main" && !label.starts_with("fond-") { continue; }
-                let on = label != "main" || !crate::lock_cmd::locked();
-                let Some(x) = w.gtk_window().ok().and_then(|g| g.window()).and_then(|g| g.downcast::<gdkx11::X11Window>().ok()) else { continue };
-                let _ = crate::xwin_cmd::set_desktop(x.xid() as u32, on);
-            }
-        });
-    }
-    #[cfg(not(target_os = "linux"))]
-    let _ = app;
 }
 
 fn sync(app: &tauri::AppHandle) {
@@ -109,9 +57,7 @@ fn sync(app: &tauri::AppHandle) {
         if let Some(w) = app.get_webview_window(&label) {
             // Même position, autre définition : on suit.
             if w.outer_size().ok() != Some(PhysicalSize::new(r.w, r.h)) {
-                let _ = w.set_fullscreen(false);
                 let _ = w.set_size(PhysicalSize::new(r.w, r.h));
-                let _ = w.set_fullscreen(true);
             }
             continue;
         }
@@ -124,10 +70,15 @@ fn sync(app: &tauri::AppHandle) {
             .always_on_bottom(true)
             .build();
         if let Ok(w) = built {
+            // De type « bureau » : sous toutes les fenêtres, sur tous les bureaux virtuels, jamais par-dessus une appli.
+            #[cfg(target_os = "linux")]
+            {
+                let w2 = w.clone();
+                let _ = w.run_on_main_thread(move || { use gtk::prelude::*; if let Ok(g) = w2.gtk_window() { g.set_role("fond"); g.set_type_hint(gtk::gdk::WindowTypeHint::Desktop); } });
+            }
             let _ = w.set_position(PhysicalPosition::new(r.x, r.y));
             let _ = w.set_size(PhysicalSize::new(r.w, r.h));
             let _ = w.show();
-            let _ = w.set_fullscreen(true);
         }
     }
 }

@@ -22,6 +22,7 @@
 .dlg form{width:min(340px,90%);background:var(--win);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:18px;box-shadow:var(--sh)}
 .dlg p{margin:0 0 12px;font-weight:600}
 .dlg input{width:100%;font-size:16px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win2)}
+.avec fieldset{border:0;margin:0;padding:0;max-height:220px;overflow:auto;display:grid;gap:2px}.avec label{display:flex;align-items:center;gap:10px;padding:8px;border-radius:6px}.avec label:hover{background:var(--hov)}.avec input{width:auto;accent-color:var(--ac)}.avec .tj{margin-top:8px;border-top:1px solid var(--line);border-radius:0;padding-top:12px}
 .dlg div{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 .ghost{padding:7px 14px;border-radius:6px;background:var(--hov)}
 .fbar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--win2)}

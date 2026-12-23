@@ -29,16 +29,19 @@ async function fromDisplayMedia(): Promise<HTMLCanvasElement> {
   } finally { s.getTracks().forEach(t => t.stop()); }
 }
 
+/** Premier nom libre dans Images › Captures d'écran, dossier créé au besoin. */
+export async function nouveauFichier(quoi: string, ext: string): Promise<Path> {
+  const pics = fs().special.pictures, dir: Path = [...pics, 'Captures d’écran'], d = new Date();
+  for (const x of [pics, dir]) if (!(await fs().stat(x))) await fs().mkdir(x);
+  return [...dir, await freeName(dir, `${quoi} du ${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()} à ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}`, ext)];
+}
+
 /** Prend la capture et l'enregistre ; renvoie son chemin. `open` : action au clic sur la notification. */
 export async function screenshot(open?: (p: Path) => void): Promise<Path | null> {
   try {
     const canvas = inTauri() && await isSession() ? await fromSession() : await fromDisplayMedia();
     const flash = document.createElement('div'); flash.className = 'flash'; document.body.append(flash); setTimeout(() => flash.remove(), 400);
-    const dir: Path = [...fs().special.pictures, 'Captures d’écran'];
-    if (!(await fs().stat(dir))) await fs().mkdir(dir);
-    const d = new Date();
-    const name = await freeName(dir, `Capture du ${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()} à ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}`, '.png');
-    const p = [...dir, name];
+    const p = await nouveauFichier('Capture', '.png'), name = p.at(-1)!;
     await fs().writeImage(p, canvas.toDataURL('image/png'));
     toast('Capture d’écran enregistrée', `Images › Captures d’écran › ${name}`, null, open ? () => open(p) : undefined);
     return p;

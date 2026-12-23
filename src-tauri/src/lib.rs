@@ -5,12 +5,14 @@ mod av_cmd;
 mod config_cmd;
 mod audio_cmd;
 mod backup_cmd;
+mod chiffre;
+mod contenu;
 mod ctl_cmd;
 mod drives_cmd;
 mod ecrans;
+mod enregistrement;
 mod exe_cmd;
 mod files_cmd;
-mod habillage;
 mod hw_cmd;
 mod lock_cmd;
 mod maj_cmd;
@@ -30,6 +32,13 @@ mod trash_cmd;
 mod bloqueur;
 mod vpn_cmd;
 mod web_cmd;
+mod apparence;
+mod bureau_x;
+mod defaut_cmd;
+mod lecture;
+mod materiel_cmd;
+mod pointeur;
+mod roles;
 mod xwin_cmd;
 
 use tauri::Manager;
@@ -51,12 +60,16 @@ pub(crate) fn locale_utf8() -> Option<&'static str> {
 }
 
 pub fn run() {
+    if let Some(code) = defaut_cmd::client() { std::process::exit(code); }
     if let Some(l) = locale_utf8() {
         // Avant tout thread : vaut pour les programmes lancés par Lumen (Terminal, applis, .exe).
         std::env::set_var("LANG", l);
         std::env::remove_var("LC_ALL");
         std::env::remove_var("LC_CTYPE");
     }
+    // Session Lumen OS : Lumen a son propre zoom ; l'échelle réglée pour les autres applis ne s'y ajoute pas.
+    let session = std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1");
+    if session { std::env::set_var("GDK_SCALE", "1"); }
     // Raccourci global : Ctrl + Alt + Espace ramène Lumen OS au premier plan, même depuis une autre appli.
     let summon = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
     tauri::Builder::default()
@@ -89,13 +102,33 @@ pub fn run() {
             notif_srv::start(app.handle());
             sites::demarrer(app.handle());
             ecrans::start(app.handle());
-            // Lancé avec la session (--shell) : plein écran sans bordure, comme un vrai bureau.
-            if std::env::args().any(|a| a == "--shell") {
-                if let Some(w) = app.get_webview_window("main") {
+            #[cfg(target_os = "linux")]
+            if session {
+                // GTK l'a lue : les applis lancées ensuite ne doivent pas en hériter.
+                std::env::remove_var("GDK_SCALE");
+                apparence::independant();
+            }
+            if let Some(w) = app.get_webview_window("main") {
+                roles::donner(&w.as_ref().window(), "main");
+                #[cfg(target_os = "linux")]
+                roles::surveiller(&w);
+                // Session Lumen OS : la fenêtre couvre l'écran sans être « plein écran » (voir xwin_cmd::x::ajuster).
+                if session {
+                    let _ = w.set_decorations(false);
+                    if let Ok(Some(m)) = w.primary_monitor() {
+                        let _ = w.set_position(*m.position());
+                        let _ = w.set_size(tauri::PhysicalSize::new(m.size().width, m.size().height + 1));
+                    }
+                // Lancé avec une autre session (--shell) : plein écran sans bordure, comme un vrai bureau.
+                } else if std::env::args().any(|a| a == "--shell") {
                     let _ = w.set_decorations(false);
                     let _ = w.set_fullscreen(true);
                 }
             }
+            bureau_x::start(app.handle());
+            if session { defaut_cmd::ecouter(app.handle()); }
+            // Relancé après un arrêt : verrouillé tout de suite, sans attendre que l'interface soit prête.
+            if session && std::env::var("LUMEN_REPRISE").is_ok_and(|v| v == "1") && lock_cmd::account_mode() { lock_cmd::engage(app.handle()); }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -111,7 +144,7 @@ pub fn run() {
             files_cmd::dir_details,
             files_cmd::fs_transfer,
             backup_cmd::backup_create,
-            backup_cmd::backup_settings,
+            enregistrement::enregistrer_debut, enregistrement::enregistrer_fin, contenu::contenu_indexer, contenu::contenu_chercher, materiel_cmd::energie_get, materiel_cmd::energie_set, materiel_cmd::disques_sante, materiel_cmd::micrologiciels, materiel_cmd::micrologiciel_maj, backup_cmd::backup_chiffree, backup_cmd::backup_mot_de_passe, backup_cmd::backup_settings,
             backup_cmd::backup_restore,
             audio_cmd::audio_devices,
             audio_cmd::audio_busy,
@@ -184,6 +217,7 @@ pub fn run() {
             ctl_cmd::wifi_disconnect,
             ctl_cmd::bluetooth_set,
             ctl_cmd::session_info,
+            ctl_cmd::reprise,
             ctl_cmd::power,
             ctl_cmd::open_path,
             ctl_cmd::install_system,
@@ -200,13 +234,27 @@ pub fn run() {
             store_cmd::store_launch,
             xwin_cmd::ext_windows,
             xwin_cmd::ext_window_action,
+            xwin_cmd::ext_place,
+            xwin_cmd::ext_desk,
+            xwin_cmd::bureaux_get,
+            xwin_cmd::bureaux_set,
+            xwin_cmd::lumen_devant,
+            lecture::media_touche,
+            pointeur::pointeur_set,
+            defaut_cmd::defauts_get,
+            defaut_cmd::defaut_set,
+            defaut_cmd::ouvrir_avec_liste,
+            defaut_cmd::ouvrir_avec,
+            defaut_cmd::web_defaut_ouvre,
+            defaut_cmd::rapatrier,
+            apparence::apparence_set,
+            apparence::zoom_conseille,
             xwin_cmd::screen_capture,
             xwin_cmd::idle_ms,
             lock_cmd::lock_info,
             lock_cmd::lock_engage,
             lock_cmd::lock_unlock,
             a11y_cmd::screen_reader,
-            habillage::habiller,
             hw_cmd::brightness_get,
             hw_cmd::brightness_set,
             hw_cmd::bt_list,
@@ -229,6 +277,12 @@ pub fn run() {
             web_cmd::web_window,
             web_cmd::web_externe
         ])
+        // Dans la session, fermer la fenêtre du bureau fermerait tout : seul « Fermer la session » le fait.
+        .on_window_event(|w, e| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                if w.label() == "main" && std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1") { api.prevent_close(); }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("impossible de démarrer Lumen OS");
 }

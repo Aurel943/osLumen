@@ -46,6 +46,9 @@ export interface TrashBin {
   empty(): Promise<void>;
 }
 
+/** Passage d'un document trouvé par son contenu. */
+export interface TextHit { path: Path; before: string; hit: string; after: string }
+
 export type FsErrorCode = 'not-found' | 'not-dir' | 'exists' | 'full' | 'denied' | 'invalid' | 'big';
 const MSG: Record<FsErrorCode, string> = {
   'not-found': 'introuvable',
@@ -104,6 +107,8 @@ export interface FileSystem {
   remove(p: Path): Promise<'trash' | 'deleted'>;
   /** Chemins dont le nom contient q (sans casse), au plus limit ; seulement sous `from` s'il est donné. */
   search(q: string, limit: number, from?: Path): Promise<Path[]>;
+  /** Documents dont le texte contient tous les mots de q (3 lettres au moins), avec le passage trouvé. */
+  searchText(q: string, limit: number): Promise<TextHit[]>;
   /** Navigateur seulement : revient au contenu de départ. */
   reset?(): Promise<void>;
 }

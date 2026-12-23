@@ -20,6 +20,20 @@ use crate::{bloqueur, coffre, sites};
 
 /// Hauteur par défaut de l'interface (onglets + barre d'adresse) ; la barre donne la vraie avec web_hauteur.
 const HAUT: f64 = 82.0;
+
+/// Taille de l'affichage choisie dans Paramètres, en % : barre, pages et menus du Navigateur la suivent.
+static ECHELLE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
+fn ech() -> f64 { ECHELLE.load(Ordering::Relaxed) as f64 / 100.0 }
+/// Change la taille des fenêtres ouvertes et des prochaines.
+pub fn echelle(app: &AppHandle, pct: u32) {
+    if ECHELLE.swap(pct, Ordering::Relaxed) == pct { return; }
+    let l: Vec<(String, Vec<(u32, f64)>)> = app.state::<WebState>().fen.lock().unwrap().iter().map(|(w, f)| (w.clone(), f.onglets.iter().filter(|o| o.vue).map(|o| (o.id, o.zoom)).collect())).collect();
+    for (w, onglets) in l {
+        if let Some(b) = app.get_webview(&format!("{w}-bar")) { let _ = b.set_zoom(ech()); let _ = b.eval(format!("document.documentElement.style.setProperty('--z', '{}')", ech())); }
+        for (id, z) in onglets { if let Some(v) = app.get_webview(&vue_label(&w, id)) { let _ = v.set_zoom(z * ech()); } }
+        disposer(app, &w);
+    }
+}
 const ZOOMS: [f64; 9] = [0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0];
 static SEQ: AtomicU32 = AtomicU32::new(0);
 static ONGLET: AtomicU32 = AtomicU32::new(0);
@@ -282,23 +296,6 @@ fn publier(app: &AppHandle, win: &str) {
     let _ = app.emit_to("main", "web:fenetre", Fenetre { label: win.into(), title: titre });
 }
 
-/// Taille de l'affichage de Lumen (1 = 100 %), en centièmes : elle s'ajoute au zoom de chaque page.
-static ECHELLE: AtomicU32 = AtomicU32::new(100);
-fn echelle() -> f64 { ECHELLE.load(Ordering::Relaxed) as f64 / 100.0 }
-
-/// Paramètres › Taille de l'affichage : la barre et les pages des fenêtres ouvertes suivent.
-#[cfg(target_os = "linux")]
-pub fn regler_echelle(app: &AppHandle, k: f64) {
-    if ECHELLE.swap((k * 100.0).round() as u32, Ordering::Relaxed) == (k * 100.0).round() as u32 { return; }
-    let fens: Vec<(String, Vec<(u32, f64)>)> = app.state::<WebState>().fen.lock().unwrap().iter()
-        .map(|(l, f)| (l.clone(), f.onglets.iter().filter(|o| o.vue).map(|o| (o.id, o.zoom)).collect())).collect();
-    for (win, zooms) in fens {
-        if let Some(b) = app.get_webview(&format!("{win}-bar")) { let _ = b.set_zoom(echelle()); let _ = b.eval(format!("document.documentElement.style.setProperty('--z',{})", echelle())); }
-        for (id, z) in zooms { if let Some(v) = app.get_webview(&vue_label(&win, id)) { let _ = v.set_zoom(z * echelle()); } }
-        disposer(app, &win);
-    }
-}
-
 /// Place la barre et l'onglet actif ; les autres vues sont cachées. Une page de Lumen occupe toute la fenêtre.
 fn disposer(app: &AppHandle, win: &str) {
     let Some(w) = app.get_window(win) else { return };
@@ -309,7 +306,7 @@ fn disposer(app: &AppHandle, win: &str) {
         let a = f.onglets.iter().find(|o| o.id == f.actif);
         // Liste de suggestions ouverte : la barre passe devant la page (cachée le temps de la liste).
         let actif = a.filter(|o| o.vue && o.interne.is_none() && !f.liste).map(|o| o.id);
-        (f.haut * echelle(), actif, f.onglets.iter().filter(|o| o.vue).map(|o| o.id).collect::<Vec<_>>(), f.appareil)
+        (f.haut * ech(), actif, f.onglets.iter().filter(|o| o.vue).map(|o| o.id).collect::<Vec<_>>(), f.appareil)
     }) else { return };
     if let Some(b) = app.get_webview(&format!("{win}-bar")) {
         // Mode appareil : la barre dessine le fond autour de l'écran simulé.
@@ -319,10 +316,10 @@ fn disposer(app: &AppHandle, win: &str) {
         let Some(v) = app.get_webview(&vue_label(win, id)) else { continue };
         if Some(id) == actif {
             if let Some((l, h)) = appareil {
-                let (pos, taille, z) = ecran_simule(s.width, s.height, haut, l * echelle(), h * echelle());
+                let (pos, taille, z) = ecran_simule(s.width, s.height, haut, l, h);
                 let _ = v.set_position(pos);
                 let _ = v.set_size(taille);
-                let _ = v.set_zoom(z * echelle());
+                let _ = v.set_zoom(z);
             } else {
                 let _ = v.set_position(LogicalPosition::new(0.0, haut));
                 let _ = v.set_size(LogicalSize::new(s.width, (s.height - haut).max(0.0)));
@@ -348,7 +345,7 @@ fn regler_appareil(app: &AppHandle, win: &str, taille: Option<(f64, f64)>) {
     let taille = taille.map(|(l, h)| (l.clamp(200.0, 4000.0).round(), h.clamp(200.0, 4000.0).round()));
     let Some(zooms) = avec_fen(app, win, |f| { f.appareil = taille; f.onglets.iter().filter(|o| o.vue).map(|o| (o.id, o.zoom)).collect::<Vec<_>>() }) else { return };
     if taille.is_none() {
-        for (id, z) in zooms { if let Some(v) = app.get_webview(&vue_label(win, id)) { let _ = v.set_zoom(z * echelle()); } }
+        for (id, z) in zooms { if let Some(v) = app.get_webview(&vue_label(win, id)) { let _ = v.set_zoom(z * ech()); } }
     }
     publier(app, win);
     disposer(app, win);
@@ -458,7 +455,7 @@ fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()>
                 let z = zoom_site(&a1, &url);
                 let mut avant = 1.0;
                 modifier_onglet(&a1, &w1, id, |o| { avant = o.zoom; o.zoom = z; });
-                if (avant - z).abs() > 0.001 { let _ = wv.set_zoom(z * echelle()); }
+                if (avant - z).abs() > 0.001 { let _ = wv.set_zoom(z * ech()); }
                 // Mode appareil : la page garde l'échelle de l'écran simulé.
                 if avec_fen(&a1, &w1, |f| f.appareil.is_some()).unwrap_or(false) { disposer(&a1, &w1); }
             }
@@ -495,8 +492,8 @@ fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()>
         .on_download(move |_, ev| telechargement(&a4, &bar, prive, ev));
     #[cfg(target_os = "macos")]
     let vue = vue.user_agent(UA_MAC);
-    let v = w.add_child(vue, LogicalPosition::new(0.0, HAUT), LogicalSize::new(10.0, 10.0))?;
-    if (z * echelle() - 1.0).abs() > 0.001 { let _ = v.set_zoom(z * echelle()); }
+    let v = w.add_child(vue, LogicalPosition::new(0.0, HAUT * ech()), LogicalSize::new(10.0, 10.0))?;
+    if (z * ech() - 1.0).abs() > 0.001 { let _ = v.set_zoom(z * ech()); }
     bloqueur::appliquer(&v, regles(app), dossier_bloqueur(app));
     bloqueur::utf8_par_defaut(&v);
     #[cfg(target_os = "linux")]
@@ -698,7 +695,7 @@ pub async fn web_menu_mdp(app: AppHandle, webview: Webview, x: f64, y: f64) -> R
     for e in l.iter().take(12) { ligne(&format!("mdp:{}", e.id), if e.user.is_empty() { "Sans identifiant".into() } else { e.user.replace('&', "&&") }, true)?; }
     if ouvert { ligne("mdp:+", "Proposer un mot de passe sûr".into(), true)?; }
     ligne("nav:mots_de_passe", if ouvert { "Gérer les mots de passe…".into() } else { "Ouvrir le coffre…".into() }, true)?;
-    webview.window().popup_menu_at(&m, LogicalPosition::new(x * echelle(), y * echelle())).map_err(err)
+    webview.window().popup_menu_at(&m, LogicalPosition::new(x * ech(), y * ech())).map_err(err)
 }
 
 /// Réponse à « Enregistrer ce mot de passe ? » : oui, non (plus tard) ou jamais (pour ce site).
@@ -759,7 +756,7 @@ fn zoomer(app: &AppHandle, win: &str, sens: i32) {
     let z = avec_fen(app, win, |f| f.onglets.iter().find(|o| o.id == id).map_or(1.0, |o| o.zoom)).unwrap_or(1.0);
     let i = ZOOMS.iter().position(|x| (*x - z).abs() < 0.001).unwrap_or(4) as i32;
     let n = if sens == 0 { 1.0 } else { ZOOMS[(i + sens).clamp(0, ZOOMS.len() as i32 - 1) as usize] };
-    let _ = v.set_zoom(n * echelle());
+    let _ = v.set_zoom(n * ech());
     let mut url = String::new();
     modifier_onglet(app, win, id, |o| { o.zoom = n; url = o.url.clone(); });
     // Le zoom est retenu pour tout le site (sauf en navigation privée).
@@ -919,17 +916,18 @@ fn action(app: &AppHandle, win: &str, a: &str) {
 fn ouvrir(app: &AppHandle, url: Option<Url>, moteur: &str, accent: &str, theme: &str, prive: bool) -> tauri::Result<String> {
     let label = format!("web{}", SEQ.fetch_add(1, Ordering::Relaxed) + 1);
     let titre = if prive { "Navigation privée" } else { "Navigateur" };
-    let win = WindowBuilder::new(app, &label).title(titre).inner_size(1200.0 * echelle(), 800.0 * echelle()).min_inner_size(520.0 * echelle(), 360.0 * echelle()).build()?;
+    let win = WindowBuilder::new(app, &label).title(titre).inner_size(1200.0 * ech(), 800.0 * ech()).min_inner_size(520.0 * ech(), 360.0 * ech()).build()?;
+    crate::roles::donner(&win, &label);
     app.state::<WebState>().fen.lock().unwrap().insert(label.clone(), Fen {
         onglets: vec![], actif: 0, haut: HAUT, fermes: vec![], jeton: jeton(), moteur: moteur.into(), accent: accent.into(), theme: theme.into(), prive, liste: false, attente: None, appareil: None,
     });
     let size = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
-    let reglages = serde_json::json!({ "moteur": moteur, "accent": accent, "theme": theme, "prive": prive, "bloqueur": bloqueur::DISPONIBLE, "zoom": echelle() });
+    let reglages = serde_json::json!({ "moteur": moteur, "accent": accent, "theme": theme, "prive": prive, "bloqueur": bloqueur::DISPONIBLE, "zoom": ech() });
     let barre = WebviewBuilder::new(format!("{label}-bar"), WebviewUrl::App("barre.html".into()))
         .initialization_script(format!("window.__LUMEN_WEB = {reglages};"))
         .devtools(false);
-    let b = win.add_child(barre, LogicalPosition::new(0.0, 0.0), LogicalSize::new(size.width, size.height))?;
-    if echelle() > 1.0 { let _ = b.set_zoom(echelle()); }
+    let barre = win.add_child(barre, LogicalPosition::new(0.0, 0.0), LogicalSize::new(size.width, size.height))?;
+    if ech() != 1.0 { let _ = barre.set_zoom(ech()); }
 
     let (a5, l3) = (app.clone(), label.clone());
     win.on_window_event(move |ev| match ev {
@@ -1151,7 +1149,7 @@ pub async fn web_menu_bouclier(app: AppHandle, webview: Webview, x: f64, y: f64)
     let s1 = PredefinedMenuItem::separator(&app).map_err(err)?;
     let i4 = MenuItem::with_id(&app, "nav:reglages", "Réglages du navigateur…", true, None::<&str>).map_err(err)?;
     let m = Menu::with_items(&app, &[&i1, &i2, &i3, &s1, &i4]).map_err(err)?;
-    webview.window().popup_menu_at(&m, LogicalPosition::new(x * echelle(), y * echelle())).map_err(err)
+    webview.window().popup_menu_at(&m, LogicalPosition::new(x * ech(), y * ech())).map_err(err)
 }
 
 /// Ajoute ou retire un favori (étoile de la barre d'adresse).
@@ -1212,7 +1210,7 @@ pub async fn web_menu(app: AppHandle, webview: Webview, x: f64, y: f64) -> Resul
     ];
     let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = items.iter().map(|b| b.as_ref()).collect();
     let menu = Menu::with_items(&app, &refs).map_err(err)?;
-    webview.window().popup_menu_at(&menu, LogicalPosition::new(x * echelle(), y * echelle())).map_err(err)
+    webview.window().popup_menu_at(&menu, LogicalPosition::new(x * ech(), y * ech())).map_err(err)
 }
 
 /// Outils de développement : panneau de Lumen (dans la page), Inspecteur web du moteur et mode appareil.
@@ -1253,7 +1251,7 @@ pub async fn web_menu_dev(app: AppHandle, webview: Webview, x: f64, y: f64) -> R
     let items = s.items().map_err(err)?;
     let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = items.iter().map(|i| i as &dyn IsMenuItem<tauri::Wry>).collect();
     let menu = Menu::with_items(&app, &refs).map_err(err)?;
-    webview.window().popup_menu_at(&menu, LogicalPosition::new(x * echelle(), y * echelle())).map_err(err)
+    webview.window().popup_menu_at(&menu, LogicalPosition::new(x * ech(), y * ech())).map_err(err)
 }
 
 /// Mode appareil : taille de l'écran simulé (sans taille : quitter le mode appareil).
@@ -1273,7 +1271,7 @@ pub async fn web_menu_onglet(app: AppHandle, webview: Webview, id: u32, x: f64, 
         it("muet", if muet { "Rétablir le son" } else { "Couper le son" }, web).map_err(err)?);
     let (s, i3, i4) = (PredefinedMenuItem::separator(&app).map_err(err)?, it("fermer", "Fermer l’onglet", true).map_err(err)?, it("autres", "Fermer les autres onglets", true).map_err(err)?);
     let m = Menu::with_items(&app, &[&i1, &i2, &i5, &i6, &s, &i3, &i4]).map_err(err)?;
-    webview.window().popup_menu_at(&m, LogicalPosition::new(x * echelle(), y * echelle())).map_err(err)
+    webview.window().popup_menu_at(&m, LogicalPosition::new(x * ech(), y * ech())).map_err(err)
 }
 
 /// Échec dans Lumen OS : la même adresse s'ouvre dans le navigateur habituel de l'ordinateur.

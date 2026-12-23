@@ -101,7 +101,7 @@ pub fn parse_desktop(text: &str) -> Option<(String, Vec<String>)> {
     Some((name_fr.or(name)?, run))
 }
 
-fn linux_dirs() -> Vec<PathBuf> {
+pub(crate) fn linux_dirs() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let mut v = Vec::new();
     match std::env::var_os("XDG_DATA_HOME") {

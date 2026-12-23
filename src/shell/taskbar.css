@@ -22,3 +22,7 @@
 .ico.ext{background:none;box-shadow:none}
 .ico.ext img{width:26px;height:26px;display:block}
 .tbtn.hid .ico{opacity:.75}
+#rec{display:flex;align-items:center;gap:7px;padding:0 10px;height:34px;border-radius:17px;background:#d93f3f;color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+#rec[hidden]{display:none}
+#rec i{width:9px;height:9px;border-radius:2px;background:#fff}
+#rec:hover{background:#c23434}

@@ -6,6 +6,10 @@ export interface Events {
   'sys': [SysInfo];
   /** Le système de fichiers a changé et vient d'être enregistré. */
   'fs:changed': [];
+  /** Vue des tâches fermée. */
+  'taches:fin': [];
+  /** Enregistrement de l'écran commencé ou fini. */
+  'enregistrement': [];
   /** Les fenêtres ont changé (ouverture, focus, réduction, fermeture). */
   'wm:change': [];
   /** Une appli va s'ouvrir : les panneaux du shell se ferment. */
@@ -18,8 +22,12 @@ export interface Events {
   'events': [];
   /** Les fenêtres des autres applis ont changé (session Lumen OS sur Linux). */
   'ext:change': [];
+  /** Une fenêtre d'une autre appli (ou du Navigateur) vient de passer au premier plan. */
+  'ext:active': [number];
   /** Bureaux virtuels : bureau affiché, nombre de bureaux ou fenêtre déplacée. */
   'desk': [];
+  /** Bureau virtuel n supprimé. */
+  'desk:removed': [number];
   /** La session vient de s'ouvrir, fenêtres précédentes comprises. */
   'session': [];
   /** Antivirus : analyse, quarantaine ou protections. */

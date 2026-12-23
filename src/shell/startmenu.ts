@@ -10,6 +10,7 @@ import { installedApps, launchInstalled, letterIco } from '../system/launcher';
 import { toast } from './toast';
 import { inTauri } from '../core/env';
 import { plier } from '../fs/texte';
+import { S } from '../settings/state';
 
 const appRow = (a: string, APPS = getApps()) => `<button class="row1" data-app="${a}">${ico(a, 32)}<span><b>${APPS[a].n}</b><small>Appli Lumen</small></span></button>`;
 const instRow = (i: { id: number; name: string }) => `<button class="row1" data-inst="${i.id}">${letterIco(i.name, 32)}<span><b>${esc(i.name)}</b><small>Appli de l’ordinateur</small></span></button>`;
@@ -52,6 +53,15 @@ export async function renderMenu(): Promise<void> {
   const brut = $<HTMLInputElement>('#q').value.trim();
   const web = `<button class="row1" data-app="web" data-arg="${esc(brut)}">${ico('web', 32)}<span><b>${esc(brut)}</b><small>Rechercher sur le web</small></span></button>`;
   $('#mres').innerHTML = [...apps, ...others, ...files, web].join('');
+  const docs = $('#mdocs');
+  if (!S.contenu || q.length < 3) { docs.innerHTML = ''; return; }
+  // Une frappe rapide ne lance qu'une recherche.
+  await new Promise(r => setTimeout(r, 180));
+  if (t !== token) return;
+  const noms = new Set(found.map(([p]) => p.join('/')));
+  const hits = (await fs().searchText(brut, 10).catch(() => [])).filter(x => !noms.has(x.path.join('/'))).slice(0, 6);
+  if (t !== token) return;
+  docs.innerHTML = hits.length ? '<h4>Dans vos documents</h4>' + hits.map(x => `<button class="row1" data-p="${esc(JSON.stringify(x.path))}">${fileIco({ name: x.path.at(-1)!, dir: false, image: false }, 32)}<span><b>${esc(x.path.at(-1))}</b><small>${esc(x.before)}<mark>${esc(x.hit)}</mark>${esc(x.after)}</small></span></button>`).join('') : '';
 }
 
 export function initStartMenu(): void {

@@ -5,6 +5,7 @@ import type { Win } from '../../wm/wm';
 import { S, saveS } from '../../settings/state';
 import { MOTEURS, adresse } from '../../web/moteurs';
 import { openWeb } from '../../system/webwin';
+import { webAilleurs } from '../../system/defauts';
 
 const RACCOURCIS: [string, string][] = [
   ['Wikipédia', 'https://fr.wikipedia.org/'],
@@ -17,7 +18,9 @@ const RACCOURCIS: [string, string][] = [
 /** Appli de bureau : une vraie fenêtre de navigation (barre d'adresse, recherche, téléchargements). */
 export function launchWeb(arg?: unknown): boolean {
   if (!inTauri()) return false;
-  openWeb(typeof arg === 'string' ? arg : undefined);
+  if (typeof arg !== 'string') openWeb();
+  // Un lien suit le navigateur choisi dans Paramètres ; l'icône Navigateur ouvre toujours celui de Lumen.
+  else void webAilleurs(adresse(arg, S.search)).then(ok => { if (!ok) openWeb(arg); });
   return true;
 }
 

@@ -16,13 +16,19 @@ libpam-systemd
 xserver-xorg
 xinit
 x11-xserver-utils
-xsettingsd
-gsettings-desktop-schemas
 dbus-x11
 lightdm
 lightdm-gtk-greeter
 openbox
 xdg-utils
+# Apparence des autres applis (thème, couleur, taille), choix de fichiers des applis isolées
+xsettingsd
+gsettings-desktop-schemas
+dconf-gsettings-backend
+adwaita-icon-theme
+shared-mime-info
+xdg-desktop-portal
+xdg-desktop-portal-gtk
 xdg-user-dirs
 plymouth
 plymouth-themes
@@ -119,6 +125,25 @@ sane-airscan
 wireguard-tools
 openvpn
 network-manager-openvpn
+
+# Autonomie, mémoire compressée, micrologiciels du matériel
+power-profiles-daemon
+systemd-zram-generator
+fwupd
+# Programme de démarrage signé qui installe les micrologiciels de la carte mère.
+#if ARCHITECTURES amd64
+fwupd-amd64-signed
+#endif
+#if ARCHITECTURES arm64
+fwupd-arm64-signed
+#endif
+
+# Recherche dans les PDF, enregistrement de l'écran
+poppler-utils
+gstreamer1.0-tools
+gstreamer1.0-plugins-base
+gstreamer1.0-pulseaudio
+gstreamer1.0-x
 
 # Luminosité, imprimantes, codecs du Lecteur
 brightnessctl

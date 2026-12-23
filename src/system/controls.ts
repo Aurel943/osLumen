@@ -52,9 +52,11 @@ export async function setZoom(f: number): Promise<void> {
   if (!inTauri()) return;
   const { getCurrentWebview } = await import('@tauri-apps/api/webview');
   await getCurrentWebview().setZoom(f);
-  // WebKit agrandit deux fois les traits des icônes réglés en CSS : les styles les divisent par --z.
+  // WebKitGTK agrandit deux fois les traits écrits en CSS : ils sont divisés par --z.
   document.documentElement.style.setProperty('--z', String(f));
 }
+/** Taille de l'affichage conseillée pour l'écran principal (session Lumen OS) ; null ailleurs. */
+export const zoomConseille = (): Promise<number | null> => (inTauri() ? orNull(call<number | null>('zoom_conseille')) : Promise.resolve(null));
 /** Sorties audio et micros (Linux) ; null ailleurs. */
 export interface AudioDev { id: string; name: string; current: boolean }
 export interface Audio { outputs: AudioDev[]; inputs: AudioDev[]; mic: [number, boolean] | null }

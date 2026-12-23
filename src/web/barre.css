@@ -11,7 +11,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fond); color: var(--txt); font: 13px Figtree, system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; }
 body { display: flex; flex-direction: column; }
 #haut { flex: none; }
-svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: calc(1.9px / var(--z, 1)); stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:calc(1.9px / var(--z, 1)); stroke-linecap: round; stroke-linejoin: round; flex: none; }
 button { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--txt); cursor: pointer; flex: none; font: inherit; }
 button:hover:not(:disabled) { background: var(--survol); }
 button:disabled { opacity: .4; cursor: default; }
@@ -132,7 +132,7 @@ a { color: inherit; text-decoration: none; }
 /* Navigation privée */
 :root.prive { --acc: #a78bfa; --onglets: #17122a; --fond: #221a38; --champ: #150f26; --carte: #2c2346; --ligne: rgba(255,255,255,.1); }
 .accueil.prive { padding-top: 9vh; gap: 20px; }
-.accueil .masque svg { width: 58px; height: 58px; color: var(--acc); stroke-width: calc(1.5px / var(--z, 1)); }
+.accueil .masque svg { width: 58px; height: 58px; color: var(--acc); stroke-width:calc(1.5px / var(--z, 1)); }
 .explication { max-width: 560px; margin: 0; text-align: center; line-height: 1.6; color: var(--mut); }
 
 /* Onglets épinglés et son */
@@ -188,7 +188,7 @@ body.liste { background: color-mix(in srgb, var(--fond) 92%, #000); }
 .touches dd { margin: 0; }
 
 /* Mode développeur et mode appareil */
-#dev svg { stroke-width: calc(1.9px / var(--z, 1)); }
+#dev svg { stroke-width:calc(1.9px / var(--z, 1)); }
 #appareil { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 4px; background: var(--fond); color: var(--txt); }
 #appareil[hidden] { display: none; }
 #appareil > svg { width: 16px; height: 16px; color: var(--acc); }
@@ -209,7 +209,7 @@ body.appareil { background: color-mix(in srgb, var(--fond) 80%, #000); backgroun
 
 /* Site dangereux */
 .danger-page { max-width: 560px; margin: 0 auto; padding: 12vh 24px 40px; }
-.danger-page > svg { width: 64px; height: 64px; color: var(--danger); stroke-width: calc(1.4px / var(--z, 1)); }
+.danger-page > svg { width: 64px; height: 64px; color: var(--danger); stroke-width:calc(1.4px / var(--z, 1)); }
 .danger-page h1 { margin: 14px 0 10px; font-size: 26px; }
 .danger-page p { line-height: 1.6; overflow-wrap: anywhere; }
 .danger-page .boutons { margin: 22px 0; }

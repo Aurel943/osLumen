@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backupDue, batteryDue, energyDue, inRange } from './regles';
+import { backupDue, batteryDue, energyDue, inRange, alerteDisques, ecoDue, horodate, modeVoulu } from './regles';
 
 const M = 60_000, base = { screenOff: 10, sleepAfter: 20, locked: false, playing: false };
 describe('alimentation', () => {
@@ -33,4 +33,29 @@ describe('horaires', () => {
     expect(backupDue(5 * j, 'week', 9 * j)).toBe(false);
     expect(backupDue(8 * j, 'day', 9 * j)).toBe(true);
   });
+});
+
+describe('matériel', () => {
+  it('l’économiseur passe avant le mode Performances', () => {
+    expect(modeVoulu(true, true, ['power-saver', 'balanced', 'performance'])).toBe('power-saver');
+    expect(modeVoulu(false, true, ['power-saver', 'balanced', 'performance'])).toBe('performance');
+    expect(modeVoulu(false, true, ['power-saver', 'balanced'])).toBe('balanced');
+  });
+  it('active l’économiseur à 20 %, et ne coupe que celui qu’il a activé', () => {
+    expect(ecoDue(20, false, false, false, true)).toBe(true);
+    expect(ecoDue(21, false, false, false, true)).toBeNull();
+    expect(ecoDue(10, false, false, false, false)).toBeNull();
+    expect(ecoDue(15, true, true, true, true)).toBe(false);
+    expect(ecoDue(15, true, true, false, true)).toBeNull();
+  });
+  it('signale un disque en danger tous les deux jours, jamais un disque sain', () => {
+    const d = 86_400_000, l = [{ id: 'a', etat: 'danger' as const }, { id: 'b', etat: 'bon' as const }, { id: 'c', etat: 'usure' as const }];
+    expect(alerteDisques(l, {}, 100 * d).map(x => x.id)).toEqual(['a', 'c']);
+    expect(alerteDisques(l, { a: 99 * d, c: 97 * d }, 100 * d)).toEqual([]);
+    expect(alerteDisques(l, { a: 98 * d, c: 97 * d }, 100 * d).map(x => x.id)).toEqual(['a']);
+  });
+});
+
+it('durée d’un enregistrement', () => {
+  expect([horodate(7_900), horodate(750_000), horodate(3_725_000)]).toEqual(['0:07', '12:30', '1:02:05']);
 });

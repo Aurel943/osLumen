@@ -15,6 +15,8 @@ import { errText, isLive } from './controls';
 import { backupDue } from './regles';
 
 export const BACKUP_DIR: Path = ['Sauvegardes'];
+/** Archives de Lumen : .zip, ou .lumensav quand elles sont chiffrées. */
+export const sansExt = (n: string) => n.replace(/\.(zip|lumensav)$/i, '');
 const SETTINGS = 'Réglages Lumen OS.json';
 const p2 = (n: number) => String(n).padStart(2, '0');
 
@@ -43,15 +45,22 @@ export interface Backup { path: Path; /** Nom sans extension. */ name: string; /
 export async function listBackups(): Promise<Backup[]> {
   const dirs: [Path, string][] = [[BACKUP_DIR, ''], ...DRIVES.filter(d => d.seg).map((d): [Path, string] => [[d.seg!, ...BACKUP_DIR], d.name])];
   const all = await Promise.all(dirs.map(async ([dir, on]) => (await fs().stat(dir)) ? (await fs().list(dir).catch(() => []))
-    .filter(e => !e.dir && /^Sauvegarde .*\.zip$/i.test(e.name)).map((e): Backup => ({ path: [...dir, e.name], name: e.name.replace(/\.zip$/i, ''), on })) : []));
+    .filter(e => !e.dir && /^Sauvegarde .*\.(zip|lumensav)$/i.test(e.name)).map((e): Backup => ({ path: [...dir, e.name], name: sansExt(e.name), on })) : []));
   const date = (b: Backup) => b.name.replace(/^Sauvegarde (auto )?/, '');
   return all.flat().sort((a, b) => date(b).localeCompare(date(a)));
 }
 
+/** Appli : les prochaines sauvegardes sont chiffrées. */
+export const isEncrypted = (): Promise<boolean> => (fs().kind === 'tauri' ? invoke<boolean>('backup_chiffree', {}).catch(() => false) : Promise.resolve(false));
+/** Choisit le mot de passe des prochaines sauvegardes ; null : plus de chiffrement. */
+export const setBackupPassword = (mdp: string | null): Promise<void> => invoke('backup_mot_de_passe', { mdp });
+/** La sauvegarde vient d'un autre ordinateur, ou d'un autre mot de passe : il faut le taper. */
+export const needsPassword = (e: unknown): boolean => /mot de passe demandé/.test(errText(e));
+
 /** Remet les réglages d'une sauvegarde. */
-export async function restoreSettings(p: Path): Promise<void> {
+export async function restoreSettings(p: Path, mdp?: string): Promise<void> {
   let t: string;
-  if (fs().kind === 'tauri') t = await invoke<string>('backup_settings', { path: p.join('/') });
+  if (fs().kind === 'tauri') t = await invoke<string>('backup_settings', { path: p.join('/'), mdp: mdp ?? null });
   else {
     const b = await readFromZip(p, SETTINGS);
     if (!b) throw new Error('cette sauvegarde ne contient pas de réglages');
@@ -64,10 +73,10 @@ export async function restoreSettings(p: Path): Promise<void> {
 
 export interface Restored { added: number; same: number; beside: number; failed: number }
 /** Remet les fichiers à leur place ; un fichier qui a changé depuis est remis à côté, avec « (sauvegarde) ». */
-export async function restoreFiles(p: Path): Promise<Restored> {
+export async function restoreFiles(p: Path, mdp?: string): Promise<Restored> {
   const places = await dossiers();
   if (fs().kind === 'tauri') {
-    const r = await invoke<Restored>('backup_restore', { path: p.join('/'), items: places.map(x => ({ path: x.path.join('/'), label: x.label })) });
+    const r = await invoke<Restored>('backup_restore', { path: p.join('/'), items: places.map(x => ({ path: x.path.join('/'), label: x.label })), mdp: mdp ?? null });
     emit('fs:changed');
     return r;
   }
@@ -142,7 +151,7 @@ async function auto(): Promise<void> {
   try {
     const p = await backupNow(S.backupDisk, true);
     store.set('backup', { last: Date.now(), name: p.at(-1) });
-    toast('Sauvegarde automatique terminée', p.at(-1)!.replace(/\.zip$/, ''), null);
+    toast('Sauvegarde automatique terminée', sansExt(p.at(-1)!), null);
   } catch (e) { if (now - (a.warned ?? 0) > day) { store.set('backup', { ...a, warned: now }); urgent('Sauvegarde automatique impossible', errText(e), 'notif', () => openApp('settings', 'donnees')); } }
   finally { busy = false; }
 }

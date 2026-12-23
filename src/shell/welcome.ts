@@ -11,7 +11,7 @@ import { ACC, S, WALLS, saveS, wallURL, type Theme } from '../settings/state';
 import { apply } from '../settings/apply';
 import { lastInfo } from '../system/live';
 import { DRIVES } from '../system/drives';
-import { connectWifi, errText, getRadios, isLive, isSession, scanWifi, type Network } from '../system/controls';
+import { connectWifi, errText, getRadios, isLive, isSession, scanWifi, zoomConseille, type Network } from '../system/controls';
 import { SEC, checks, fixProtection, refreshSecurity } from '../system/security';
 import { lockSecured } from './session';
 
@@ -21,7 +21,10 @@ type Step = (typeof STEPS)[number];
 
 /** À appeler avant le chargement des réglages : un Lumen OS sans aucun réglage vient d'être installé. */
 export function noteFirstRun(): void {
-  if (inTauri() && !Object.keys(store.dump()).length) store.set(KEY, 'a-faire');
+  if (!inTauri() || Object.keys(store.dump()).length) return;
+  store.set(KEY, 'a-faire');
+  // Écran très fin (4K…) : tout est agrandi dès le premier démarrage, sinon rien n'est lisible.
+  void zoomConseille().then(z => { if (z && z !== 100 && S.zoom === 100) { S.zoom = z; saveS(); apply(); } });
 }
 export function initWelcome(): void {
   const off = on('session', async () => {

@@ -1,9 +1,9 @@
+import { syncEnergie } from '../system/materiel';
 import { hwBrightness } from '../system/brightness';
 import { $ } from '../core/dom';
 import { S, Q, wallURL } from './state';
 import { setZoom } from '../system/controls';
 import { inTauri } from '../core/env';
-import { dress, inDress, realZoom } from '../system/habillage';
 import { hwNight, syncNight } from '../system/nuit';
 
 let zoomed = 100, wallSent = -1;
@@ -28,6 +28,7 @@ export function apply(): void {
   $('#dim').style.opacity = hwBrightness() ? '0' : ((100 - S.bright) / 100 * .75).toFixed(2);
   $('#night').classList.toggle('on', S.night && !hwNight());
   void syncNight(apply);
+  void syncEnergie();
   const silent = Q.mute || !S.vol;
   $('#tVol').style.opacity = silent ? '.55' : '1';
   $('#tVol .w1').style.display = !silent ? '' : 'none';
@@ -36,15 +37,23 @@ export function apply(): void {
   document.body.classList.toggle('eco', Q.eco || lightFx() || S.contrast);
   document.body.classList.toggle('contrast', S.contrast);
   // Appli de bureau : vrai zoom de la page (textes, icônes, fenêtres), les coordonnées restent justes.
-  const z = realZoom(S.zoom);
-  // (Dans la session, dress s'en charge, avec l'échelle des autres applis.)
-  if (!inDress() && z !== zoomed) { zoomed = z; setZoom(z / 100).catch(() => { /* zoom refusé */ }); }
-  // En thème automatique, rien au-dessus de Lumen n'impose de mode : clair.
-  dress(S.theme === 'auto' ? false : mode === 'dark', S.accent, z, S.contrast);
+  if (S.zoom !== zoomed) { zoomed = S.zoom; setZoom(S.zoom / 100).catch(() => { /* zoom refusé */ }); }
+  void autresApplis(mode === 'dark');
   $('#tWifi').classList.toggle('off', !navigator.onLine);
   $('#usrN').textContent = S.user; $('#avL').textContent = (S.user.trim()[0] || 'U').toUpperCase();
   $<HTMLInputElement>('#qb').value = String(S.bright); $<HTMLInputElement>('#qv').value = String(S.vol);
   $('#trayL').setAttribute('aria-label', `Paramètres rapides · volume ${Q.mute ? 'coupé' : S.vol + ' %'}`);
+}
+
+let envoye = '';
+/** Session Lumen OS : les autres applis prennent le même thème, la même couleur et la même taille. */
+async function autresApplis(sombre: boolean): Promise<void> {
+  if (!inTauri()) return;
+  const a = { sombre, accent: S.accent, zoom: S.zoom, barre: Math.round(48 * S.zoom / 100), contraste: S.contrast }, s = JSON.stringify(a);
+  if (s === envoye) return;
+  envoye = s;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('apparence_set', { a }).catch(() => { envoye = ''; });
 }
 
 /** Suit le thème du système et celui imposé par la page hôte (attribut data-theme). */
