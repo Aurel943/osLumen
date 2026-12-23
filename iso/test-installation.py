@@ -93,9 +93,11 @@ class Essai:
         self.dire('installation en cours')
         time.sleep(15 * self.lent); self.capture('installation')
         journal = '/home/lumen/.cache/calamares/session.log'
+        # Le dossier où l'installateur monte le nouveau système apparaît une fois le disque préparé (long sur une machine lente)…
+        self.ok(m.attendre('findmnt -rn | grep -q calamares-root', 300 * self.lent), 'disque préparé')
         fin = time.time() + 1500 * self.lent
         while time.time() < fin:
-            # Le dossier où l'installateur monte le nouveau système disparaît à la fin, réussie ou non.
+            # … et disparaît à la fin, réussie ou non.
             if m.sh('findmnt -rn | grep -c calamares-root', 120 * self.lent) == '0': break
             time.sleep(10)
         self.capture('installe')
