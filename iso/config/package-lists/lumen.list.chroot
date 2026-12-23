@@ -53,12 +53,25 @@ curl
 ca-certificates
 
 # Programmes .exe (Wine 32 bits ajouté par un hook)
+#if ARCHITECTURES amd64
 wine
 wine64
+#endif
 
 # Installateur graphique
 calamares
 calamares-settings-debian
+# Outils que l'installateur ne fait que recommander, et sans lesquels il échoue : partition de démarrage (FAT), copie du
+# système, inscription dans l'UEFI, horloge (hwclock) ; et de quoi afficher sa présentation.
+dosfstools
+squashfs-tools
+efibootmgr
+e2fsprogs
+util-linux-extra
+qml6-module-qtquick
+qml6-module-qtquick-window
+# Disque en Btrfs : retour en arrière après une mise à jour ratée
+btrfs-progs
 
 # Machines virtuelles : presse-papiers, taille d'écran automatique
 spice-vdagent
@@ -73,8 +86,10 @@ firmware-atheros
 firmware-brcm80211
 firmware-amd-graphics
 firmware-sof-signed
+#if ARCHITECTURES amd64
 intel-microcode
 amd64-microcode
+#endif
 
 # Boutique d'applis, mot de passe des mises à jour
 flatpak
@@ -88,6 +103,20 @@ apparmor
 bubblewrap
 xdg-dbus-proxy
 ufw
+
+# Partages réseau (NAS, autres ordinateurs), scanners et VPN
+gvfs-daemons
+gvfs-backends
+gvfs-fuse
+libglib2.0-bin
+avahi-daemon
+avahi-utils
+libnss-mdns
+sane-utils
+sane-airscan
+wireguard-tools
+openvpn
+network-manager-openvpn
 
 # Luminosité, imprimantes, codecs du Lecteur
 brightnessctl

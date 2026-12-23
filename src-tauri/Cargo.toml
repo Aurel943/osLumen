@@ -28,6 +28,9 @@ serde_json = "1"
 # Navigateur : suggestions du moteur de recherche (déjà utilisé par les mises à jour).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+# Hasard et chiffrement (déjà utilisé par rustls) : adresses du Lecteur, coffre des mots de passe.
+ring = "0.17"
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 # Sauvegardes : archives .zip écrites et lues au fil de l'eau.
 zip = { version = "4", default-features = false, features = ["deflate-flate2"] }
 flate2 = "1"

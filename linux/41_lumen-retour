@@ -1,0 +1,10 @@
+#!/bin/sh
+# Menu de démarrage de Lumen OS : copies du système à rouvrir (écrites par /usr/libexec/lumen-os/lumen-retour).
+[ "$(findmnt -no FSTYPE / 2>/dev/null)" = btrfs ] || exit 0
+cat <<'MENU'
+if [ -s ${prefix}/lumen-retour.cfg ]; then
+  submenu 'Revenir en arrière (avant une mise à jour)' {
+    source ${prefix}/lumen-retour.cfg
+  }
+fi
+MENU

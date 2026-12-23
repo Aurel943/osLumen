@@ -4,6 +4,7 @@ import { uniqName } from './tree';
 import type { FileSystem, Path } from './types';
 
 export * from './types';
+import { onNet } from './disks';
 export { onDisk, segLabel, showPath } from './disks';
 
 let current: FileSystem | null = null;
@@ -33,6 +34,6 @@ export async function freeName(d: Path, base: string, ext: string): Promise<stri
 /** Libellé de la suppression : corbeille ou définitive. */
 export function removalKind(p: Path): 'trash' | 'deleted' {
   const t = fs().trash;
-  if (fs().kind === 'tauri') return 'trash';
+  if (fs().kind === 'tauri') return onNet(p) ? 'deleted' : 'trash';
   return t && t.every((s, i) => p[i] === s) ? 'deleted' : 'trash';
 }

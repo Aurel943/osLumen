@@ -65,6 +65,11 @@ pub fn parse_accounts(passwd: &str, group: &str, online: &[String], uid: u32) ->
     }).collect()
 }
 
+/// Nom complet du compte ouvert (vide si le système n'en donne pas).
+pub fn my_name() -> String {
+    parse_accounts(&std::fs::read_to_string("/etc/passwd").unwrap_or_default(), "", &[], my_uid()).into_iter().find(|a| a.me).map(|a| a.name).unwrap_or_default()
+}
+
 /// Dernier « autologin-user » non vide des fichiers de LightDM, dans leur ordre de lecture.
 pub fn parse_autologin(files: &[String]) -> Option<String> {
     let mut cur = None;
@@ -132,10 +137,10 @@ pub async fn admin_do(action: String, args: Vec<String>, secret: Option<String>)
 
 /// Change le mot de passe de son propre compte, avec l'ancien et sans droits d'administrateur (commande passwd).
 #[tauri::command]
-pub async fn password_change(old: String, new: String) -> Result<(), String> {
+pub async fn password_change(app: tauri::AppHandle, old: String, new: String) -> Result<(), String> {
     if [&old, &new].iter().any(|s| s.is_empty() || s.len() > 512 || s.chars().any(char::is_control)) { return Err("mot de passe refusé".into()); }
     if new.chars().count() < 8 { return Err("le mot de passe doit avoir au moins 8 caractères".into()); }
-    blocking(move || change_password(&old, &new)).await
+    blocking(move || { change_password(&old, &new)?; crate::coffre::compte_change(&app, &old, &new); Ok(()) }).await
 }
 
 fn change_password(old: &str, new: &str) -> Result<(), String> {

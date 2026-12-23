@@ -25,6 +25,9 @@ pub struct Drive {
     /// Peut être ouvert (système de fichiers reconnu, non chiffré).
     pub usable: bool,
     pub encrypted: bool,
+    /// Dossier partagé du réseau (voir `partages_cmd.rs`) et nom utilisé pour s'y connecter.
+    pub net: bool,
+    pub user: String,
 }
 
 fn user_mount(m: &str) -> bool { m.starts_with("/media/") || m.starts_with("/run/media/") }
@@ -61,7 +64,7 @@ pub fn parse_lsblk(json: &str) -> Vec<Drive> {
             let model = text(disk, "model");
             let name = if !label.is_empty() { label } else if !model.is_empty() { model } else { "Disque externe".into() };
             let seg = mount.as_deref().and_then(|m| Path::new(m).file_name()).map(|n| format!("{PREFIX}{}", n.to_string_lossy()));
-            v.push(Drive { id: text(p, "path"), disk: text(disk, "path"), name, size: num(p, "size"), free: None, mount, seg, usable: !encrypted, encrypted });
+            v.push(Drive { id: text(p, "path"), disk: text(disk, "path"), name, size: num(p, "size"), free: None, mount, seg, usable: !encrypted, encrypted, net: false, user: String::new() });
         }
     }
     v
@@ -90,7 +93,7 @@ fn free_space(p: &str) -> Option<u64> {
 /// Dossier de montage du disque « disque:NOM », seulement s'il est réellement monté.
 pub fn root_of(seg: &str) -> Result<PathBuf, String> {
     list().into_iter().find(|d| d.seg.as_deref() == Some(seg)).and_then(|d| d.mount)
-        .map(PathBuf::from).ok_or_else(|| "disque débranché".to_string())
+        .map(PathBuf::from).or_else(|| crate::partages_cmd::dossier(seg)).ok_or_else(|| "disque débranché".to_string())
 }
 
 /// Disques montés : (premier élément du chemin, dossier de montage).
@@ -99,7 +102,7 @@ pub fn mounted() -> Vec<(String, PathBuf)> {
 }
 
 /// Autorise l'interface à lire et écrire sur les disques montés (fichiers cachés exclus, comme dans le dossier personnel).
-fn allow(app: &tauri::AppHandle, v: &[Drive]) {
+pub fn allow(app: &tauri::AppHandle, v: &[Drive]) {
     use tauri::Manager;
     use tauri_plugin_fs::FsExt;
     for m in v.iter().filter_map(|d| d.mount.as_deref()) {
@@ -111,7 +114,8 @@ fn allow(app: &tauri::AppHandle, v: &[Drive]) {
 
 #[tauri::command]
 pub async fn drives(app: tauri::AppHandle) -> Vec<Drive> {
-    let v = tauri::async_runtime::spawn_blocking(list).await.unwrap_or_default();
+    let a = app.clone();
+    let v = tauri::async_runtime::spawn_blocking(move || list().into_iter().chain(crate::partages_cmd::liste(Some(&a))).collect::<Vec<_>>()).await.unwrap_or_default();
     allow(&app, &v);
     v
 }

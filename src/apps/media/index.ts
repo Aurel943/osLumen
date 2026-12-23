@@ -8,15 +8,15 @@ import type { Win } from '../../wm/wm';
 
 /** Lecteur : vidéos et musiques, avec la liste des autres médias du même dossier. */
 export function initMedia(w: Win, arg?: unknown): void {
-  let list: Path[] = [], idx = -1, url = '';
-  const own = new Set<string>(); // adresses blob: à libérer
+  let list: Path[] = [], idx = -1;
+  let own: (() => void)[] = []; // adresses à libérer
   w.body.innerHTML = `<div class="mp"><div class="stage"><div class="empty">
 <svg viewBox="0 0 24 24">${G.media}</svg><p>Ouvrez une vidéo ou une musique depuis Fichiers${inTauri() ? '' : ', ou choisissez un fichier de cet appareil'}.</p>
 ${inTauri() ? '' : '<label class="pick">Choisir un fichier<input type="file" accept="audio/*,video/*" hidden></label>'}</div></div>
 <aside class="pl" hidden></aside></div>`;
   const stage = $('.stage', w.body), pl = $('.pl', w.body);
 
-  const free = () => { for (const u of own) URL.revokeObjectURL(u); own.clear(); };
+  const free = () => { own.forEach(f => f()); own = []; };
   const show = (src: string, name: string) => {
     const audio = isAudioName(name);
     stage.innerHTML = audio
@@ -34,8 +34,9 @@ ${inTauri() ? '' : '<label class="pick">Choisir un fichier<input type="file" acc
     idx = i; const p = list[i];
     free();
     try {
-      url = await fs().mediaURL(p);
-      if (url.startsWith('blob:')) own.add(url);
+      const url = await fs().mediaURL(p);
+      if (list[idx] !== p || !w.el.isConnected) { fs().mediaClose(url); return; } // autre média choisi, ou fenêtre fermée entre-temps
+      own.push(() => fs().mediaClose(url));
       show(url, p.at(-1)!);
     } catch (e) { stage.innerHTML = `<p class="err">Impossible d’ouvrir « ${esc(p.at(-1))} » : ${esc(errText(e))}.</p>`; }
     renderList();
@@ -49,7 +50,7 @@ ${inTauri() ? '' : '<label class="pick">Choisir un fichier<input type="file" acc
   w.body.addEventListener('change', e => {
     const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return;
     free(); list = []; idx = -1; renderList();
-    const u = URL.createObjectURL(f); own.add(u); show(u, f.name);
+    const u = URL.createObjectURL(f); own.push(() => URL.revokeObjectURL(u)); show(u, f.name);
   });
   w.onkey = e => {
     const m = stage.querySelector<HTMLMediaElement>('audio,video'); if (!m) return;

@@ -11,6 +11,7 @@ import { openApp, type Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
 import { changeVolume } from '../../shell/quick';
+import { openWelcome } from '../../shell/welcome';
 import { clearPin, hasPin, pinSupported, setPin } from '../../shell/pin';
 import { accountLock, lockSecured } from '../../shell/session';
 import { inTauri } from '../../core/env';
@@ -27,6 +28,8 @@ import { devicesSection, displaysSection, hwChange, hwClick, hwLoad } from './ha
 import { MOTEURS } from '../../web/moteurs';
 import { card, group, minutes, select, toggle } from './cartes';
 import { adminChange, adminClick, adminInput, adminLoad, adminSection, adminSubmit } from './admin';
+import { netClick, netLoad, netSection, netSubmit } from './reseau';
+import { rollbackClick, rollbackLoad, rollbackSection } from './retour';
 import { backupSection, energySection, regionSection, soundSection, sysChange, sysClick, sysLoad } from './systeme';
 
 /** Section « Mises à jour » : version installée, nouveautés, bouton d'installation. */
@@ -53,9 +56,9 @@ function updatesCard(app: boolean): string {
   return `<div class="card" id="maj"><span>${ver}<br><small class="mut">${sub}</small></span><span class="btns"><button data-chk ${busy ? 'disabled' : ''}>Rechercher</button>${busy ? '' : btn}</span></div>`;
 }
 
-type Cat = 'apparence' | 'ecran' | 'son' | 'appareils' | 'energie' | 'region' | 'acces' | 'compte' | 'systeme' | 'admin' | 'maj' | 'donnees';
+type Cat = 'apparence' | 'ecran' | 'son' | 'reseau' | 'appareils' | 'energie' | 'region' | 'acces' | 'compte' | 'systeme' | 'admin' | 'maj' | 'donnees';
 const CATS: [Cat, string, string, string][] = [
-  ['apparence', 'Apparence', G.paint, '#e0607e'], ['ecran', 'Écran', G.ecran, '#3d8bfd'], ['son', 'Son', G.music, '#7c5cd6'], ['appareils', 'Appareils', G.bt, '#4aa3df'],
+  ['apparence', 'Apparence', G.paint, '#e0607e'], ['ecran', 'Écran', G.ecran, '#3d8bfd'], ['son', 'Son', G.music, '#7c5cd6'], ['reseau', 'Réseau', G.net, '#3d8f9e'], ['appareils', 'Appareils', G.bt, '#4aa3df'],
   ['energie', 'Alimentation', G.eco, '#5b8c3a'], ['region', 'Clavier et langue', G.kbd, '#6c7a89'], ['acces', 'Accessibilité', G.acces, '#2a9d8f'], ['compte', 'Compte et sécurité', G.lock, '#d9a400'],
   ['systeme', 'Système', G.settings, '#5f6e7d'], ['admin', 'Administration', G.admin, '#3a6ea5'], ['maj', 'Mises à jour', G.update, '#2a9d8f'], ['donnees', 'Sauvegarde', G.save, '#ff7a59']
 ];
@@ -86,6 +89,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       S.nightAuto ? card('Horaires du mode nuit', '', `<label>De <input type="time" data-time="nightFrom" value="${S.nightFrom}" aria-label="Début du mode nuit" required></label><label>à <input type="time" data-time="nightTo" value="${S.nightTo}" aria-label="Fin du mode nuit" required></label>`) : '',
       card('Taille de l’affichage', app ? 'Textes, icônes et fenêtres' : 'Dans un navigateur : Ctrl + + et Ctrl + − agrandissent ou réduisent la page', app ? select('zoom', 'Taille de l’affichage', [100, 110, 125, 150, 175, 200].map(z => [String(z), `${z} %`]), String(S.zoom)) : '', 'zoom grossir échelle')) + displaysSection(),
     son: soundSection,
+    reseau: netSection,
     appareils: () => devicesSection() || group('Appareils', card('Bluetooth et imprimantes', app ? 'Ils se règlent dans les paramètres de l’ordinateur.' : 'Dans Lumen OS installé, ils se règlent ici. Sur le site, ce sont ceux de votre appareil.', '', 'casque souris clavier imprimer')),
     energie: energySection,
     region: regionSection,
@@ -103,6 +107,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     systeme: () => group('Fenêtres et recherche',
       toggle('restore', S.restore, 'Rouvrir les fenêtres de la dernière session', 'Au déverrouillage, les fenêtres reprennent leur place'),
       toggle('clip', S.clipHist, 'Historique du presse-papiers', 'Ctrl + Alt + V : les derniers textes copiés, prêts à être recollés (jamais les mots de passe)', 'copier coller'),
+      card('Accueil de Lumen OS', 'Internet, apparence, sécurité et sauvegarde, pas à pas', '<span class="btns"><button data-accueil>Revoir l’accueil</button></span>', 'assistant premier démarrage bienvenue'),
       card('Moteur de recherche', 'Pour le Navigateur et la recherche sur le web', select('search', 'Moteur de recherche', Object.entries(MOTEURS).map(([k, m]) => [k, m.n]), S.search))) + group(app ? 'Démarrage' : 'Lumen OS sur votre appareil',
       toggle('full', full, 'Plein écran', 'Aussi avec la touche F11'),
       app ? toggle('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : toggle('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session'))
@@ -110,7 +115,7 @@ export function initSettings(w: Win, arg?: unknown): void {
           + (canInstall() ? card('Installer ce site comme une appli', 'Une icône sur cet appareil ; Lumen OS s’ouvre alors aussi sans connexion', '<span class="btns"><button data-pwa>Installer</button></span>') : ''))
       + (exe && !exe.native ? group('Programmes .exe', card('Programmes .exe', exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? ''), exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : '', 'désinstaller')) : ''),
     admin: adminSection,
-    maj: () => group('Mises à jour', updatesCard(app)),
+    maj: () => group('Mises à jour', updatesCard(app)) + rollbackSection(),
     donnees: () => backupSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
   };
 
@@ -155,8 +160,9 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     if (t.dataset.cat) return open(t.dataset.cat as Cat);
-    if (hwClick(w, t) || sysClick(w, t) || adminClick(w, t)) return;
+    if (hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
     const d = t.dataset;
+    if ('accueil' in d) { openWelcome(); return; }
     if ('secu' in d) { openApp('security'); return; }
     if (d.fx) S.fx = d.fx as Fx;
     else if (d.th) S.theme = d.th as Theme;
@@ -202,6 +208,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.addEventListener('submit', async e => {
     const f = e.target as HTMLFormElement;
     if ('admf' in f.dataset) { e.preventDefault(); adminSubmit(w, f); return; }
+    if ('vpnf' in f.dataset) { e.preventDefault(); netSubmit(w, f); return; }
     if (!('pinf' in f.dataset)) return;
     e.preventDefault();
     const a = (f.elements.namedItem('a') as HTMLInputElement).value, b = (f.elements.namedItem('b') as HTMLInputElement).value;
@@ -220,6 +227,8 @@ export function initSettings(w: Win, arg?: unknown): void {
   sync();
   hwLoad(w);
   void sysLoad(w);
+  rollbackLoad();
+  void netLoad(w);
   loadAdmin();
   on('updates', () => { if (w.el.isConnected) w.refresh!(); });
   if (app && !U.info && !U.checking) refreshUpdates();

@@ -1,18 +1,15 @@
 import { BaseDirectory, copyFile, exists, mkdir as fsMkdir, readDir, readFile, rename as fsRename, stat as fsStat, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
 import { audioDir, desktopDir, documentDir, downloadDir, homeDir, pictureDir } from '@tauri-apps/api/path';
-import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 import { decoderTexte, nomRefuse, plier } from './texte';
 import { emit } from '../core/bus';
 import { copyName } from './tree';
-import { onDisk, roots, sameDisk, segLabel } from './disks';
+import { onDisk, onNet, roots, sameDisk, segLabel } from './disks';
 import { FsError, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place, type TrashBin, type TrashItem } from './types';
 
 const Home = { baseDir: BaseDirectory.Home };
 /** Dossiers ignorés par la recherche (lourds ou techniques). */
 const SKIP = new Set(['node_modules', 'Library', 'AppData', 'target']);
-
-/** Au-delà, un son ou une vidéo n'est pas chargé en mémoire. */
-const MEDIA_MAX = 700 * 1024 * 1024;
 
 const rel = (p: Path): string => p.join('/');
 /** Chemin et options pour le plugin : relatif au dossier personnel, ou absolu sur un disque externe branché. */
@@ -133,15 +130,10 @@ export async function createTauriFS(): Promise<FileSystem> {
     writeImage: (p, u) => guard(async () => { check(p); const [f, o] = loc(p); await writeFile(f, dataURLToBytes(u), o); changed(); }),
     readBytes: p => guard(() => { check(p); return readFile(...loc(p)); }),
     writeBytes: (p, data) => guard(async () => { check(p); const [f, o] = loc(p); await writeFile(f, data, o); changed(); }),
-    // Lecture en continu par le protocole « asset » (portée : dossier personnel, fichiers cachés exclus).
-    // Sous Linux, le lecteur audio et vidéo de WebKit ne sait pas lire les adresses « asset: » : le contenu passe par la mémoire.
-    mediaURL: p => guard(async () => {
-      check(p);
-      if ((await fsStat(...loc(p))).size > MEDIA_MAX) throw new FsError('big', '700 Mo au maximum. Dans Fichiers, clic droit puis « Ouvrir avec l’appli de l’ordinateur » (par exemple VLC, dans la Boutique)');
-      const r = await fetch(convertFileSrc(onDisk(p) ? loc(p)[0] : `${home.replace(/[\\/]+$/, '')}/${rel(p)}`));
-      if (!r.ok) throw new FsError('denied');
-      return URL.createObjectURL(await r.blob());
-    }),
+    // Le lecteur audio et vidéo de WebKit ne sait pas lire les adresses « asset: ».
+    // Le contenu est donc servi morceau par morceau par un petit serveur de cet ordinateur (media_srv.rs) : aucune limite de taille.
+    mediaURL: p => guard(async () => { check(p); loc(p); return invoke<string>('media_open', { path: rel(p) }); }),
+    mediaClose: url => { invoke('media_close', { url }).catch(() => { /* Lumen se ferme */ }); },
     mkdir: p => guard(async () => {
       check(p); nouveau(p.at(-1));
       if (await has(p)) throw new FsError('exists', p.at(-1));
@@ -192,6 +184,7 @@ export async function createTauriFS(): Promise<FileSystem> {
     remove: p => guard(async () => {
       check(p);
       if (!p.length || (onDisk(p) && p.length === 1)) throw new FsError('denied');
+      if (onNet(p)) { await invoke('share_remove', { path: rel(p) }); changed(); return 'deleted' as const; }
       await invoke('move_to_trash', { path: rel(p) }); changed();
       return 'trash' as const;
     }),

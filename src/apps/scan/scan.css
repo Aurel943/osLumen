@@ -1,0 +1,17 @@
+.scn{height:100%;display:flex}
+.scn aside{width:230px;flex:none;padding:16px;border-right:1px solid var(--line);background:var(--win2);display:flex;flex-direction:column;gap:12px;overflow:auto}
+.scn label{display:grid;gap:5px;font-size:13px}
+.scn select{padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit;width:100%}
+.scn button{padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit}
+.scn button:hover{background:var(--hov)}
+.scn button.pri{background:var(--ac);color:#fff;border-color:transparent}
+.scn button:disabled{opacity:.6}
+.scn progress{width:100%}
+.scn .mut{color:var(--mut);font-size:13px;margin:0}
+.scn .pages{flex:1;overflow:auto;padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px;align-content:start}
+.scn .pages p{grid-column:1/-1}
+.scn figure{margin:0;display:grid;gap:8px;justify-items:center}
+.scn figure img{max-width:100%;max-height:220px;background:#fff;border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.scn figure figcaption{display:flex;align-items:center;gap:8px;font-size:13px}
+.scn figure button{padding:3px 9px;font-size:12.5px}
+@media(max-width:620px){.scn{flex-direction:column}.scn aside{width:auto;border-right:0;border-bottom:1px solid var(--line)}}

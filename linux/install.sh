@@ -52,9 +52,10 @@ PKGS+=("$(first firefox-esr epiphany-browser)")
 for p in spice-vdagent open-vm-tools-desktop; do have "$p" && PKGS+=("$p"); done
 # Boutique d'applis (Flatpak) et fenêtre de mot de passe des mises à jour.
 for p in flatpak lxpolkit; do have "$p" && PKGS+=("$p"); done
-# Sécurité : antivirus, correctifs automatiques, bacs à sable, pare-feu. Matériel : luminosité, Bluetooth, imprimantes, clés USB ; codecs pour le Lecteur (MP3, H.264…).
+# Sécurité : antivirus, correctifs automatiques, bacs à sable, pare-feu. Matériel : luminosité, Bluetooth, imprimantes, clés USB ; codecs pour le Lecteur (MP3, H.264…). Partages réseau, scanners et VPN.
 for p in clamav clamav-freshclam unattended-upgrades apparmor bubblewrap xdg-dbus-proxy ufw brightnessctl bluez cups system-config-printer udisks2 exfatprogs ntfs-3g \
-         gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav; do have "$p" && PKGS+=("$p"); done
+         gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
+         gvfs-daemons gvfs-backends gvfs-fuse libglib2.0-bin avahi-daemon avahi-utils libnss-mdns sane-utils sane-airscan wireguard-tools openvpn network-manager-openvpn; do have "$p" && PKGS+=("$p"); done
 
 say "Installation du bureau de base (Xorg, son, réseau, navigateur)"
 apt-get install -y -q --no-install-recommends "${PKGS[@]}"
@@ -63,6 +64,9 @@ auto=/etc/apt/apt.conf.d/90lumen-maj-auto
 if command -v unattended-upgrade >/dev/null && [ ! -e "$auto" ]; then
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > "$auto"
 fi
+
+# Signatures de l'antivirus : le service permanent suffit ; le second, lancé en même temps, échoue à chaque démarrage.
+systemctl disable clamav-freshclam-once.timer clamav-freshclam-once.service >/dev/null 2>&1 || true
 
 # Programmes .exe : couche de compatibilité Wine, 64 et 32 bits (beaucoup d'installateurs sont en 32 bits).
 # Seulement sur processeur Intel/AMD ; LUMEN_EXE=0 pour s'en passer.

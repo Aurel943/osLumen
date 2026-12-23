@@ -1,0 +1,20 @@
+.netw{height:100%;overflow:auto;padding:18px 22px 24px}
+.netw .mut{color:var(--mut)}
+.netw h3{margin:20px 0 8px;font-size:15px}
+.netw form{display:grid;gap:11px;padding:14px;border-radius:8px;background:var(--win2);border:1px solid var(--line)}
+.netw label{display:grid;gap:5px}
+.netw label.ck{display:flex;align-items:center;gap:8px;justify-content:start}
+.netw .ck input{width:auto;flex:none;margin:0}
+.netw input:not([type=checkbox]){padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit}
+.netw p{margin:0}
+.netw .ko{color:#d93f3f}
+.netw button{padding:6px 14px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit}
+.netw button:hover{background:var(--hov)}
+.netw button.pri{background:var(--ac);color:#fff;border-color:transparent;justify-self:end}
+.netw button:disabled{opacity:.6}
+.netw ul{list-style:none;margin:0;padding:0;background:var(--win2);border:1px solid var(--line);border-radius:8px}
+.netw li{display:flex;align-items:center;gap:10px;padding:9px 14px}
+.netw li+li{border-top:1px solid var(--line)}
+.netw li>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.netw li small{display:block}
+.netw .chips{display:flex;flex-wrap:wrap;gap:8px}

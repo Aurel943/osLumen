@@ -23,7 +23,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: asset: http://asset.localhost https:; media-src 'self' blob: asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost https://api.open-meteo.com https://geocoding-api.open-meteo.com",
+      "csp": "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: asset: http://asset.localhost https:; media-src 'self' blob: asset: http://asset.localhost http://127.0.0.1:*; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost https://api.open-meteo.com https://geocoding-api.open-meteo.com",
       "assetProtocol": {
         "enable": true,
         "scope": {
@@ -73,6 +73,16 @@
           "bluez",
           "cups",
           "system-config-printer",
+          "gvfs-backends",
+          "gvfs-fuse",
+          "libglib2.0-bin",
+          "avahi-daemon",
+          "avahi-utils",
+          "libnss-mdns",
+          "sane-utils",
+          "sane-airscan",
+          "wireguard-tools",
+          "network-manager-openvpn",
           "gstreamer1.0-plugins-good",
           "gstreamer1.0-plugins-bad",
           "gstreamer1.0-libav"
@@ -88,6 +98,10 @@
           "/usr/share/polkit-1/actions/org.lumenos.regler.policy": "../linux/org.lumenos.regler.policy",
           "/usr/libexec/lumen-os/lumen-admin": "../linux/lumen-admin",
           "/usr/share/polkit-1/actions/org.lumenos.admin.policy": "../linux/org.lumenos.admin.policy",
+          "/usr/libexec/lumen-os/lumen-retour": "../linux/lumen-retour",
+          "/usr/share/polkit-1/actions/org.lumenos.retour.policy": "../linux/org.lumenos.retour.policy",
+          "/etc/grub.d/41_lumen-retour": "../linux/41_lumen-retour",
+          "/etc/apt/apt.conf.d/80lumen-retour": "../linux/80lumen-retour",
           "/usr/lib/sysctl.d/60-lumen-os.conf": "../linux/sysctl-lumen-os.conf",
           "/usr/lib/systemd/system/clamav-freshclam.service.d/lumen-os.conf": "../linux/hors-mode-essai.conf",
           "/usr/lib/systemd/system/apt-daily-upgrade.service.d/lumen-os.conf": "../linux/hors-mode-essai.conf"

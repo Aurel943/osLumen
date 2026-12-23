@@ -16,7 +16,7 @@ use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBui
 use tauri::window::WindowBuilder;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewUrl, WindowEvent};
 
-use crate::bloqueur;
+use crate::{bloqueur, coffre, sites};
 
 /// Hauteur par défaut de l'interface (onglets + barre d'adresse) ; la barre donne la vraie avec web_hauteur.
 const HAUT: f64 = 82.0;
@@ -36,9 +36,9 @@ pub struct Fichier { pub nom: String, pub url: String, pub t: u64, pub ok: bool,
 /// Réglages du Navigateur (page « Réglages »).
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Reglages { pub bloqueur: bool, pub exceptions: Vec<String>, pub suggestions: bool, pub moteur: Option<String>, /** Mode développeur : bouton </> et console capturée dès le chargement. */ pub dev: bool }
+pub struct Reglages { pub bloqueur: bool, pub exceptions: Vec<String>, pub suggestions: bool, pub moteur: Option<String>, /** Mode développeur : bouton </> et console capturée dès le chargement. */ pub dev: bool, /** Sites dangereux connus bloqués. */ pub dangers: bool }
 impl Default for Reglages {
-    fn default() -> Self { Reglages { bloqueur: true, exceptions: vec![], suggestions: true, moteur: None, dev: false } }
+    fn default() -> Self { Reglages { bloqueur: true, exceptions: vec![], suggestions: true, moteur: None, dev: false, dangers: true } }
 }
 
 /// Onglet de la dernière fenêtre, pour « Restaurer la session ».
@@ -104,6 +104,8 @@ pub struct WebState {
     donnees: Mutex<Option<Donnees>>,
 }
 
+/// Réglage « sites dangereux bloqués » du Navigateur, pour l'appli Sécurité.
+pub fn dangers_bloques(app: &AppHandle) -> bool { avec_donnees(app, |d| d.reglages.dangers, true) }
 fn avec_donnees<T>(app: &AppHandle, f: impl FnOnce(&mut Donnees) -> T, enregistrer: bool) -> T {
     let st = app.state::<WebState>();
     let mut g = st.donnees.lock().unwrap();
@@ -135,11 +137,12 @@ struct Onglet {
     id: u32, titre: String, url: String,
     /** Page de Lumen (accueil, historique, favoris, telechargements, reglages) ; None : page web. */ interne: Option<String>,
     chargement: bool, vue: bool, zoom: f64, epingle: bool, /** La page joue du son. */ son: bool, muet: bool,
+    /** La page demande un identifiant ou un mot de passe. */ mdp: bool, /** Adresse dangereuse arrêtée (page interne « danger »). */ bloque: String,
 }
 
 impl Onglet {
     fn nouveau(id: u32, interne: Option<String>) -> Self {
-        Onglet { id, titre: interne.as_deref().map(titre_interne).unwrap_or_default().into(), url: String::new(), interne, chargement: false, vue: false, zoom: 1.0, epingle: false, son: false, muet: false }
+        Onglet { id, titre: interne.as_deref().map(titre_interne).unwrap_or_default().into(), url: String::new(), interne, chargement: false, vue: false, zoom: 1.0, epingle: false, son: false, muet: false, mdp: false, bloque: String::new() }
     }
 }
 
@@ -148,10 +151,15 @@ struct Fen {
     /** Navigation privée : ni historique, ni session, ni cookies gardés. */ prive: bool,
     /** Liste de suggestions ouverte : la barre occupe toute la fenêtre. */ liste: bool,
     /** Mode appareil : largeur et hauteur d'écran simulées (en pixels CSS). */ appareil: Option<(f64, f64)>,
+    /** Mot de passe tapé dans une page, en attente de « Enregistrer ? ». */ attente: Option<coffre::Entree>,
 }
 
 #[derive(Clone, Serialize)]
-struct OngletVu { id: u32, titre: String, url: String, interne: Option<String>, chargement: bool, zoom: f64, epingle: bool, son: bool, muet: bool }
+struct OngletVu { id: u32, titre: String, url: String, interne: Option<String>, chargement: bool, zoom: f64, epingle: bool, son: bool, muet: bool,
+    /** Bouton « Mots de passe » : None, caché ; sinon, nombre de comptes connus pour ce site. */ cle: Option<usize>, bloque: String }
+/// Proposition d'enregistrer un mot de passe (sans le mot de passe lui-même).
+#[derive(Clone, Serialize)]
+struct Proposition { site: String, user: String, maj: bool }
 #[derive(Clone, Serialize)]
 struct EtatFen { onglets: Vec<OngletVu>, actif: u32, prive: bool, appareil: Option<[f64; 2]> }
 
@@ -243,9 +251,13 @@ fn jeton() -> String {
 fn vue_label(win: &str, id: u32) -> String { format!("{win}-t{id}") }
 fn win_de(wv: &Webview) -> String { wv.window().label().to_string() }
 
-fn etat(f: &Fen) -> EtatFen {
+/// Connexion chiffrée, ou page de cet ordinateur : les mots de passe ne sont proposés que là.
+fn sure(u: &str) -> bool { Url::parse(u).is_ok_and(|u| u.scheme() == "https" || matches!(u.host_str(), Some("localhost" | "127.0.0.1"))) }
+
+fn etat(app: &AppHandle, f: &Fen) -> EtatFen {
     EtatFen {
-        onglets: f.onglets.iter().map(|o| OngletVu { id: o.id, titre: o.titre.clone(), url: o.url.clone(), interne: o.interne.clone(), chargement: o.chargement, zoom: o.zoom, epingle: o.epingle, son: o.son, muet: o.muet }).collect(),
+        onglets: f.onglets.iter().map(|o| OngletVu { id: o.id, titre: o.titre.clone(), url: o.url.clone(), interne: o.interne.clone(), chargement: o.chargement, zoom: o.zoom, epingle: o.epingle, son: o.son, muet: o.muet,
+            cle: (o.mdp && o.interne.is_none() && sure(&o.url)).then(|| coffre::avec(app, |c, _| Ok(c.pour(&o.url).len())).unwrap_or(0)), bloque: o.bloque.clone() }).collect(),
         actif: f.actif,
         prive: f.prive,
         appareil: f.appareil.map(|(l, h)| [l, h]),
@@ -253,7 +265,7 @@ fn etat(f: &Fen) -> EtatFen {
 }
 
 fn titre_interne(p: &str) -> &'static str {
-    match p { "historique" => "Historique", "favoris" => "Favoris", "telechargements" => "Téléchargements", "reglages" => "Réglages du navigateur", _ => "Nouvel onglet" }
+    match p { "historique" => "Historique", "favoris" => "Favoris", "telechargements" => "Téléchargements", "reglages" => "Réglages du navigateur", "danger" => "Site dangereux bloqué", _ => "Nouvel onglet" }
 }
 
 /// Envoie l'état des onglets à la barre, met à jour le titre de la fenêtre et la barre des tâches de Lumen.
@@ -261,7 +273,7 @@ fn publier(app: &AppHandle, win: &str) {
     let st = app.state::<WebState>();
     let Some((e, titre)) = st.fen.lock().unwrap().get(win).map(|f| {
         let t = f.onglets.iter().find(|o| o.id == f.actif).map(|o| if o.titre.is_empty() { o.url.clone() } else { o.titre.clone() }).unwrap_or_default();
-        (etat(f), t)
+        (etat(app, f), t)
     }) else { return };
     let _ = app.emit_to(format!("{win}-bar").as_str(), "web:onglets", &e);
     let titre = if titre.is_empty() { "Navigateur".to_string() } else { titre };
@@ -408,6 +420,14 @@ fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()>
                 }
                 return false;
             }
+            // Site dangereux connu : arrêté avant tout échange, y compris au milieu d'une redirection.
+            if let Some(h) = u.host_str().filter(|_| matches!(u.scheme(), "http" | "https")) {
+                if sites::dangereux(h) && avec_donnees(&a5, |d| d.reglages.dangers, false) {
+                    let (app, win, u) = (a5.clone(), w5.clone(), u.to_string());
+                    tauri::async_runtime::spawn(async move { bloquer(&app, &win, id, u) });
+                    return false;
+                }
+            }
             matches!(u.scheme(), "http" | "https" | "about" | "blob" | "data")
         })
         .on_page_load(move |wv, p| {
@@ -415,7 +435,7 @@ fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()>
             let url = p.url().to_string();
             let prive = avec_fen(&a1, &w1, |f| f.prive).unwrap_or(true);
             let mut muet = false;
-            modifier_onglet(&a1, &w1, id, |o| { o.chargement = !fini; o.url = url.clone(); if !fini { o.son = false; } muet = o.muet; });
+            modifier_onglet(&a1, &w1, id, |o| { o.chargement = !fini; o.url = url.clone(); if !fini { o.son = false; o.mdp = false; } muet = o.muet; });
             if !fini && !prive {
                 // Zoom choisi pour ce site.
                 let z = zoom_site(&a1, &url);
@@ -462,6 +482,8 @@ fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()>
     if (z - 1.0).abs() > 0.001 { let _ = v.set_zoom(z); }
     bloqueur::appliquer(&v, regles(app), dossier_bloqueur(app));
     bloqueur::utf8_par_defaut(&v);
+    #[cfg(target_os = "linux")]
+    mots_de_passe(app, win, id, &v);
     // WebKitGTK ignore une page qu'il ne sait pas afficher (.dmg, .exe, .zip…) au lieu de la télécharger, contrairement à macOS et Windows.
     #[cfg(target_os = "linux")]
     let _ = v.with_webview(|pw| {
@@ -530,6 +552,148 @@ fn nouvel_onglet(app: &AppHandle, win: &str, url: Option<Url>, activer: bool) ->
     publier(app, win);
     disposer(app, win);
     Ok(id)
+}
+
+/// Affiche l'avertissement à la place de la page, qui n'est pas chargée.
+fn bloquer(app: &AppHandle, win: &str, id: u32, url: String) {
+    modifier_onglet(app, win, id, |o| { o.interne = Some("danger".into()); o.titre = titre_interne("danger").into(); o.bloque = url; o.chargement = false; });
+    publier(app, win);
+    disposer(app, win);
+    focus_actif(app, win);
+}
+
+/// Avertissement « site dangereux » : revenir en lieu sûr, ou continuer malgré tout (jusqu'à la fermeture de Lumen).
+fn apres_danger(app: &AppHandle, win: &str, continuer: bool) {
+    let Some((id, url)) = avec_fen(app, win, |f| f.onglets.iter().find(|o| o.id == f.actif && o.interne.as_deref() == Some("danger")).map(|o| (o.id, o.bloque.clone()))).flatten() else { return };
+    let Some(v) = app.get_webview(&vue_label(win, id)) else { return };
+    // La page d'avant est toujours là, sauf si l'onglet s'est ouvert directement sur le site dangereux.
+    let avant = v.url().map(|u| u.to_string()).ok().filter(|u| web_url(u).is_some() && *u != url);
+    if continuer {
+        let Some(h) = Url::parse(&url).ok().and_then(|u| u.host_str().map(str::to_string)) else { return };
+        sites::permettre(&h);
+        modifier_onglet(app, win, id, |o| { o.interne = None; o.titre.clear(); o.bloque.clear(); });
+        // Le site bloqué pouvait n'être qu'un cadre de la page : on recharge alors la page entière.
+        let j = serde_json::to_string(&url).unwrap_or_default();
+        let r = match (&avant, web_url(&url)) {
+            (Some(_), _) => v.eval(format!("[...document.querySelectorAll('iframe,frame,embed,object')].some(f=>(f.src||f.data)==={j})?location.reload():location.assign({j})")),
+            (None, Some(u)) => v.navigate(u),
+            _ => Ok(()),
+        };
+        if r.is_err() { return; }
+    } else if let Some(u) = avant {
+        modifier_onglet(app, win, id, |o| { o.interne = None; o.titre.clear(); o.bloque.clear(); o.url = u; });
+    } else {
+        let _ = nouvel_onglet(app, win, None, true);
+        fermer_onglet(app, win, id);
+        return;
+    }
+    publier(app, win);
+    disposer(app, win);
+    focus_actif(app, win);
+}
+
+// ---------- Mots de passe ----------
+
+/// Nom du monde où vit `mdp.js`, invisible pour les pages.
+#[cfg(target_os = "linux")]
+const MONDE: &str = "lumen";
+
+/// Branche `mdp.js` à une vue : la page demande un mot de passe, ou vient d'en envoyer un.
+#[cfg(target_os = "linux")]
+fn mots_de_passe(app: &AppHandle, win: &str, id: u32, v: &Webview) {
+    let (app, win) = (app.clone(), win.to_string());
+    let _ = v.with_webview(move |pw| {
+        use webkit2gtk::{UserContentInjectedFrames, UserContentManagerExt, UserScript, UserScriptInjectionTime, WebViewExt};
+        let wv = pw.inner();
+        let Some(m) = wv.user_content_manager() else { return };
+        // Page principale seulement : un cadre d'un autre site ne reçoit jamais de mot de passe.
+        m.add_script(&UserScript::for_world(include_str!("mdp.js"), UserContentInjectedFrames::TopFrame, UserScriptInjectionTime::Start, MONDE, &[], &[]));
+        let vue = webkit2gtk::glib::object::ObjectExt::downgrade(&wv);
+        m.connect_script_message_received(Some(MONDE), move |_, r| {
+            // Le site vient du moteur web, jamais de la page.
+            let Some(url) = vue.upgrade().and_then(|w| w.uri()).map(|u| u.to_string()) else { return };
+            let Some(msg) = r.js_value().and_then(|x| serde_json::from_str::<serde_json::Value>(&x.to_string()).ok()) else { return };
+            let (app, win) = (app.clone(), win.clone());
+            tauri::async_runtime::spawn(async move { message_mdp(&app, &win, id, &url, &msg) });
+        });
+        m.register_script_message_handler_in_world(MONDE, MONDE);
+    });
+}
+
+#[cfg(target_os = "linux")]
+fn message_mdp(app: &AppHandle, win: &str, id: u32, url: &str, m: &serde_json::Value) {
+    match m["k"].as_str() {
+        Some("champ") => { modifier_onglet(app, win, id, |o| o.mdp = m["oui"] == true); publier(app, win); }
+        Some("envoi") if sure(url) && avec_fen(app, win, |f| !f.prive) == Some(true) => {
+            let (u, p) = (m["u"].as_str().unwrap_or_default(), m["p"].as_str().unwrap_or_default());
+            let (Some(site), Ok(Some(maj))) = (coffre::site(url), coffre::avec(app, |c, _| Ok(c.proposer(url, u, p)))) else { return };
+            avec_fen(app, win, |f| f.attente = Some(coffre::Entree { site: site.clone(), user: u.into(), password: p.into(), ..Default::default() }));
+            let _ = app.emit_to(format!("{win}-bar").as_str(), "web:mdp", Proposition { site, user: u.into(), maj });
+        }
+        _ => {}
+    }
+}
+
+/// Le coffre s'est ouvert, fermé ou a changé : boutons à jour dans toutes les fenêtres.
+pub fn coffre_change(app: &AppHandle) {
+    let Some(st) = app.try_state::<WebState>() else { return };
+    let l: Vec<String> = st.fen.lock().unwrap().keys().cloned().collect();
+    for w in l { publier(app, &w); }
+}
+
+/// Remplit la page active avec un compte du coffre (« ID ») ou un mot de passe tout neuf (« + »).
+fn remplir(app: &AppHandle, win: &str, id: &str) {
+    let Some((_, v)) = vue_active(app, win) else { return };
+    // Site relu dans le moteur au dernier moment : la page a pu changer depuis l'ouverture du menu.
+    let Some(url) = v.url().ok().map(|u| u.to_string()).filter(|u| sure(u)) else { return };
+    let (u, p, neuf) = if id == "+" {
+        let Ok(p) = coffre::inventer() else { return };
+        (String::new(), p, true)
+    } else {
+        let Ok(Some(e)) = coffre::avec(app, |c, _| Ok(c.pour(&url).into_iter().find(|e| e.id == id))) else { return };
+        (e.user, e.password, false)
+    };
+    #[cfg(target_os = "linux")]
+    {
+        let (Ok(u), Ok(p)) = (serde_json::to_string(&u), serde_json::to_string(&p)) else { return };
+        let _ = v.with_webview(move |pw| {
+            use webkit2gtk::WebViewExt;
+            let w = pw.inner();
+            if w.uri().and_then(|x| coffre::site(&x)) != coffre::site(&url) { return; }
+            w.evaluate_javascript(&format!("lumenRemplir({u},{p},{neuf})"), Some(MONDE), None, webkit2gtk::gio::Cancellable::NONE, |_| {});
+        });
+        let _ = v.set_focus();
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (u, p, neuf, v);
+}
+
+/// Bouton « Mots de passe » de la barre d'adresse.
+#[tauri::command]
+pub async fn web_menu_mdp(app: AppHandle, webview: Webview, x: f64, y: f64) -> Result<(), String> {
+    let win = win_de(&webview);
+    let (url, _) = page_active(&app, &win).ok_or("Aucune page")?;
+    let (ouvert, l) = coffre::avec(&app, |c, _| Ok((c.est_ouvert(), c.pour(&url))))?;
+    let m = Menu::new(&app).map_err(err)?;
+    let ligne = |id: &str, t: String, actif: bool| MenuItem::with_id(&app, id, t, actif, None::<&str>).and_then(|i| m.append(&i)).map_err(err);
+    if !ouvert { ligne("nav:rien", "Coffre des mots de passe fermé".into(), false)?; }
+    else if l.is_empty() { ligne("nav:rien", format!("Aucun mot de passe pour {}", coffre::site(&url).unwrap_or_default()), false)?; }
+    for e in l.iter().take(12) { ligne(&format!("mdp:{}", e.id), if e.user.is_empty() { "Sans identifiant".into() } else { e.user.replace('&', "&&") }, true)?; }
+    if ouvert { ligne("mdp:+", "Proposer un mot de passe sûr".into(), true)?; }
+    ligne("nav:mots_de_passe", if ouvert { "Gérer les mots de passe…".into() } else { "Ouvrir le coffre…".into() }, true)?;
+    webview.window().popup_menu_at(&m, LogicalPosition::new(x, y)).map_err(err)
+}
+
+/// Réponse à « Enregistrer ce mot de passe ? » : oui, non (plus tard) ou jamais (pour ce site).
+#[tauri::command]
+pub async fn web_mdp(app: AppHandle, webview: Webview, choix: String) -> Result<(), String> {
+    let Some(e) = avec_fen(&app, &win_de(&webview), |f| f.attente.take()).flatten() else { return Ok(()) };
+    match choix.as_str() {
+        "oui" => { coffre::avec(&app, |c, p| c.garder(p, e))?; coffre_change(&app); let _ = app.emit_to("main", "coffre", ()); }
+        "jamais" => coffre::avec(&app, |c, p| c.jamais(p, &e.site))?,
+        _ => {}
+    }
+    Ok(())
 }
 
 fn page_interne(app: &AppHandle, win: &str, page: &str) {
@@ -703,6 +867,11 @@ fn action(app: &AppHandle, win: &str, a: &str) {
         "zoom+" => zoomer(app, win, 1),
         "zoom-" => zoomer(app, win, -1),
         "zoom0" => zoomer(app, win, 0),
+        "danger_retour" | "danger_continuer" => apres_danger(app, win, a == "danger_continuer"),
+        "mots_de_passe" => {
+            let _ = app.emit_to("main", "web:appli", "passwords");
+            if let Some(w) = app.get_window("main") { let _ = w.set_focus(); }
+        }
         "accueil" => page_interne(app, win, "accueil"),
         "historique" | "favoris" | "telechargements" | "reglages" => page_interne(app, win, a),
         "mode_dev" => {
@@ -735,7 +904,7 @@ fn ouvrir(app: &AppHandle, url: Option<Url>, moteur: &str, accent: &str, theme: 
     let titre = if prive { "Navigation privée" } else { "Navigateur" };
     let win = WindowBuilder::new(app, &label).title(titre).inner_size(1200.0, 800.0).min_inner_size(520.0, 360.0).build()?;
     app.state::<WebState>().fen.lock().unwrap().insert(label.clone(), Fen {
-        onglets: vec![], actif: 0, haut: HAUT, fermes: vec![], jeton: jeton(), moteur: moteur.into(), accent: accent.into(), theme: theme.into(), prive, liste: false, appareil: None,
+        onglets: vec![], actif: 0, haut: HAUT, fermes: vec![], jeton: jeton(), moteur: moteur.into(), accent: accent.into(), theme: theme.into(), prive, liste: false, attente: None, appareil: None,
     });
     let size = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
     let reglages = serde_json::json!({ "moteur": moteur, "accent": accent, "theme": theme, "prive": prive, "bloqueur": bloqueur::DISPONIBLE });
@@ -766,6 +935,7 @@ fn ouvrir(app: &AppHandle, url: Option<Url>, moteur: &str, accent: &str, theme: 
 
 fn menu_choisi(app: &AppHandle, win: &str, id: &str) {
     if let Some(a) = id.strip_prefix("nav:") { action(app, win, a); return; }
+    if let Some(e) = id.strip_prefix("mdp:") { remplir(app, win, e); return; }
     let Some((a, n)) = id.strip_prefix("tab:").and_then(|r| r.split_once(':')) else { return };
     let Ok(n) = n.parse::<u32>() else { return };
     match a {
@@ -812,7 +982,7 @@ pub async fn web_go(app: AppHandle, webview: Webview, url: String) -> Result<(),
     let (id, vue) = avec_fen(&app, &win, |f| f.onglets.iter().find(|o| o.id == f.actif).map(|o| (o.id, o.vue))).flatten().ok_or("Fenêtre fermée")?;
     match app.get_webview(&vue_label(&win, id)).filter(|_| vue) {
         Some(v) => {
-            modifier_onglet(&app, &win, id, |o| { o.interne = None; o.url = url.to_string(); });
+            modifier_onglet(&app, &win, id, |o| { o.interne = None; o.bloque.clear(); o.url = url.to_string(); });
             v.navigate(url).map_err(err)?;
         }
         None => creer_vue(&app, &win, id, url).map_err(err)?,
@@ -877,7 +1047,7 @@ pub async fn web_hauteur(app: AppHandle, webview: Webview, haut: f64) -> Result<
 /// État de la fenêtre et données, pour la barre qui s'ouvre.
 #[tauri::command]
 pub async fn web_etat(app: AppHandle, webview: Webview) -> Result<serde_json::Value, String> {
-    let e = app.state::<WebState>().fen.lock().unwrap().get(&win_de(&webview)).map(etat).ok_or("Fenêtre fermée")?;
+    let e = app.state::<WebState>().fen.lock().unwrap().get(&win_de(&webview)).map(|f| etat(&app, f)).ok_or("Fenêtre fermée")?;
     let d = avec_donnees(&app, |d| d.clone(), false);
     Ok(serde_json::json!({ "fenetre": e, "donnees": d }))
 }
@@ -937,6 +1107,7 @@ pub async fn web_reglage(app: AppHandle, cle: String, valeur: serde_json::Value)
         match cle.as_str() {
             "moteur" => r.moteur = valeur.as_str().filter(|m| !m.is_empty()).map(str::to_string),
             "suggestions" => r.suggestions = valeur.as_bool().unwrap_or(true),
+            "dangers" => r.dangers = valeur.as_bool().unwrap_or(true),
             "dev" => r.dev = valeur.as_bool().unwrap_or(false),
             "bloqueur" => { r.bloqueur = valeur.as_bool().unwrap_or(true); bloq = true; }
             "exception" => { if let Some(s) = valeur.as_str() { d.basculer_exception(s); bloq = true; } }

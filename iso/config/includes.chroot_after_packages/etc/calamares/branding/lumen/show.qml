@@ -19,7 +19,8 @@ Presentation {
         model: [
             ["Bienvenue dans Lumen OS", "Un bureau clair et rapide, entièrement en français."],
             ["Vos programmes .exe", "Double-cliquez sur un fichier .exe dans Fichiers pour l’installer : il apparaît ensuite dans le menu Démarrer."],
-            ["Des milliers d’applis", "Navigateur, bureautique, musique, jeux : tout s’installe depuis le Terminal ou en programme .exe."],
+            ["Des milliers d’applis", "Bureautique, musique, jeux : tout s’installe en un clic depuis la Boutique."],
+            ["Un retour en arrière toujours possible", "Le système est copié avant chaque mise à jour. Si elle se passe mal, vous revenez à la copie ; vos fichiers ne bougent pas."],
             ["Presque fini", "Lumen OS s’installe. L’ordinateur redémarrera ensuite directement sur votre bureau."]
         ]
         Slide {

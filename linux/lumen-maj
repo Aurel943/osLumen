@@ -8,6 +8,9 @@ PATH=/usr/sbin:/usr/bin:/sbin:/bin
 case "${1:-}" in
   installer)
     apt-get update -q
+    # Copie du système, pour revenir en arrière si la mise à jour se passe mal (sans effet hors Btrfs).
+    r=/usr/libexec/lumen-os/lumen-retour
+    if [ -x "$r" ] && "$r" possible 2>/dev/null; then "$r" creer "Avant une mise à jour" || true; fi
     apt-get -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade
     if [ -n "${2:-}" ]; then
       case "$2" in /*.deb) ;; *) echo "chemin de paquet invalide" >&2; exit 2 ;; esac

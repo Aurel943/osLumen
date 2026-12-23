@@ -18,6 +18,8 @@ pub struct Protections {
     pub secure_boot: Option<bool>,
     /// Disque du système chiffré (None : inconnu, ou mode essai).
     pub encrypted: Option<bool>,
+    /// Sites dangereux connus du Navigateur (0 : liste pas encore téléchargée) ; null : protection coupée.
+    pub sites: Option<usize>,
 }
 
 /// « apt-config dump » : les correctifs s'installent-ils seuls ? La dernière ligne compte.
@@ -29,9 +31,10 @@ pub fn parse_periodic(s: &str) -> bool {
 pub fn parse_secure_boot(b: &[u8]) -> bool { b.len() == 5 && b[4] == 1 }
 
 #[tauri::command]
-pub async fn protections() -> Option<Protections> {
+pub async fn protections(app: tauri::AppHandle) -> Option<Protections> {
     if std::env::var("LUMEN_SESSION").map_or(true, |v| v != "1") { return None; }
-    tauri::async_runtime::spawn_blocking(|| {
+    let sites = crate::web_cmd::dangers_bloques(&app).then(|| crate::sites::infos().count);
+    tauri::async_runtime::spawn_blocking(move || {
         let efi = std::path::Path::new("/sys/firmware/efi/efivars").is_dir();
         let root = ok_for("findmnt", &["-no", "SOURCE", "/"], 5).unwrap_or_default().trim().split('[').next().unwrap_or_default().to_string();
         Protections {
@@ -40,6 +43,7 @@ pub async fn protections() -> Option<Protections> {
             apparmor: std::fs::read_to_string("/sys/module/apparmor/parameters/enabled").is_ok_and(|s| s.trim() == "Y"),
             isolation: std::env::var("WEBKIT_FORCE_SANDBOX").is_ok_and(|v| v == "1"),
             secure_boot: efi.then(|| std::fs::read("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c").is_ok_and(|b| parse_secure_boot(&b))),
+            sites,
             encrypted: root.starts_with("/dev/").then(|| ok_for("lsblk", &["-sno", "TYPE", &root], 5).ok()).flatten().map(|s| s.lines().any(|l| l.contains("crypt"))),
         }
     }).await.ok()

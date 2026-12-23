@@ -11,11 +11,11 @@ import { adresse, afficherUrl, completer, frequents, jour, lisible, moteur, MOTE
 import { classer, type Sugg } from './suggestions';
 import { plier } from '../fs/texte';
 
-interface Onglet { id: number; titre: string; url: string; interne: string | null; chargement: boolean; zoom: number; epingle: boolean; son: boolean; muet: boolean }
+interface Onglet { id: number; titre: string; url: string; interne: string | null; chargement: boolean; zoom: number; epingle: boolean; son: boolean; muet: boolean; cle: number | null; bloque: string }
 interface Lien { url: string; titre: string }
 interface Visite extends Lien { t: number }
 interface Fichier { nom: string; url: string; t: number; ok: boolean; fichier: string | null; dossier: string | null }
-interface Reglages { bloqueur: boolean; exceptions: string[]; suggestions: boolean; moteur: string | null; dev?: boolean }
+interface Reglages { bloqueur: boolean; exceptions: string[]; suggestions: boolean; moteur: string | null; dev?: boolean; dangers?: boolean }
 interface Donnees { favoris: Lien[]; historique: Visite[]; telechargements: Fichier[]; barre_favoris: boolean; reglages: Reglages; session: Lien[] }
 interface Dl { etat: 'en_cours' | 'fini' | 'echec'; nom: string; url: string; fichier: string | null; dossier: string | null }
 
@@ -156,6 +156,10 @@ function rendreBarre(): void {
   const protege = D.reglages.bloqueur && !D.reglages.exceptions.includes(s);
   bq.classList.toggle('off', !protege);
   bq.title = protege ? `Publicités et traqueurs bloqués sur ${s}` : D.reglages.bloqueur ? `Bloqueur désactivé sur ${s}` : 'Bloqueur désactivé';
+  const cle = $('cle'), n = web ? o!.cle : null;
+  cle.hidden = n === null;
+  cle.classList.toggle('on', !!n);
+  cle.title = n ? `${n} compte${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''} pour ${s}` : 'Mots de passe';
   $('dev').hidden = !D.reglages.dev;
   const z = $('zoom');
   z.hidden = !web || Math.abs((o?.zoom ?? 1) - 1) < 0.01;
@@ -184,6 +188,11 @@ $('bouclier').onclick = e => {
   e.preventDefault(); e.stopPropagation();
   const r = $('bouclier').getBoundingClientRect();
   invoke('web_menu_bouclier', { x: r.left, y: r.bottom + 4 }).catch(() => {});
+};
+$('cle').onclick = e => {
+  e.preventDefault(); e.stopPropagation();
+  const r = $('cle').getBoundingClientRect();
+  invoke('web_menu_mdp', { x: r.left, y: r.bottom + 4 }).catch(() => {});
 };
 $('dev').onclick = () => {
   const r = $('dev').getBoundingClientRect();
@@ -335,6 +344,21 @@ $('tPrec').onclick = () => chercher(true);
 $('tSuiv').onclick = () => chercher(false);
 $('tX').onclick = fermerRecherche;
 
+// ---------- Enregistrer un mot de passe ? ----------
+
+const mdp = $('mdp');
+listen<{ site: string; user: string; maj: boolean }>('web:mdp', e => {
+  const { site: s, user, maj } = e.payload;
+  $('mdpT').innerHTML = `${maj ? 'Mettre à jour' : 'Enregistrer'} le mot de passe de <b>${esc(user || s)}</b>${user ? ` pour ${esc(s)}` : ''} ?`;
+  mdp.querySelector('.oui')!.textContent = maj ? 'Mettre à jour' : 'Enregistrer';
+  mdp.hidden = false; hauteur();
+}, { target: moi });
+mdp.onclick = e => {
+  const choix = (e.target as Element).closest<HTMLElement>('[data-mdp]')?.dataset.mdp; if (!choix) return;
+  mdp.hidden = true; hauteur();
+  invoke('web_mdp', { choix }).catch(x => alert(`Mot de passe non enregistré : ${x}.`));
+};
+
 // ---------- Téléchargement en cours (dans la barre) ----------
 
 const dl = $('dl'), dlNom = $('dlNom'), dlBtns = $('dlBtns');
@@ -394,6 +418,8 @@ function pageReglages(): string {
   <label class="opt"><span>Suggestions de recherche<small>Le texte tapé dans la barre d’adresse est envoyé au moteur pour proposer des recherches. Jamais en navigation privée.</small></span><input type="checkbox" data-reg="suggestions" ${g.suggestions ? 'checked' : ''}></label>
   <h2>Confidentialité</h2>
   <label class="opt"><span>Bloquer les publicités et les traqueurs<small>${R.bloqueur ? 'Les régies publicitaires et outils de suivi connus ne se chargent plus, ce qui rend aussi les pages plus rapides.' : 'Pas encore disponible sur Windows.'}</small></span><input type="checkbox" data-reg="bloqueur" ${g.bloqueur ? 'checked' : ''} ${R.bloqueur ? '' : 'disabled'}></label>
+  <label class="opt"><span>Bloquer les sites dangereux<small>Hameçonnage, fausses boutiques, logiciels malveillants : listes publiques téléchargées chaque jour et consultées sur cet ordinateur. Aucune adresse visitée n’est envoyée.</small></span><input type="checkbox" data-reg="dangers" ${g.dangers === false ? '' : 'checked'}></label>
+  <div class="boutons"><button type="button" data-a2="mots_de_passe">Gérer les mots de passe</button></div>
   <h3>Sites où le bloqueur est désactivé</h3>${exc}
   <div class="boutons"><button type="button" data-a2="prive">${SVG.masque}Nouvelle fenêtre de navigation privée</button><button type="button" class="danger" data-effacer="historique" ${D.historique.length ? '' : 'disabled'}>Effacer l’historique</button><button type="button" data-effacer="telechargements" ${D.telechargements.length ? '' : 'disabled'}>Effacer la liste des téléchargements</button></div>
   <h2>Développement</h2>
@@ -403,6 +429,15 @@ function pageReglages(): string {
   <h2>Raccourcis clavier</h2>
   <dl class="touches">${[['T', 'Nouvel onglet'], ['Maj + T', 'Rouvrir l’onglet fermé'], ['W', 'Fermer l’onglet'], ['N', 'Nouvelle fenêtre'], ['Maj + N', 'Navigation privée'], ['L', 'Barre d’adresse'], ['F', 'Rechercher dans la page'], ['D', 'Ajouter aux favoris'], ['H', 'Historique'], ['J', 'Téléchargements'], ['+ / − / 0', 'Zoom'], ['Tab', 'Onglet suivant'], ['1 … 9', 'Aller à l’onglet']].map(([k, t]) => `<dt>${MAC ? '⌘' : 'Ctrl'} + ${k}</dt><dd>${t}</dd>`).join('')}<dt>F9</dt><dd>Mode lecture</dd><dt>F12</dt><dd>Outils de développement</dd>${[['Maj + I', 'Inspecteur web avancé'], ['Maj + C', 'Sélectionner un élément'], ['Maj + J', 'Console JavaScript'], ['Maj + M', 'Mode appareil'], ['U', 'Code source']].map(([k, t]) => `<dt>${MAC ? '⌘' : 'Ctrl'} + ${k}</dt><dd>${t}</dd>`).join('')}</dl>
   <p class="mut">Les favoris, l’historique et les réglages restent sur cet ordinateur.</p></div>`;
+}
+
+/** Avertissement à la place d'un site signalé comme dangereux. */
+function pageDanger(): string {
+  const u = courant()?.bloque ?? '';
+  return `<div class="danger-page"><svg viewBox="0 0 24 24"><path d="M12 3.6 21.4 20H2.6z"/><path d="M12 10v4.5M12 17.2v.1"/></svg><h1>Site dangereux bloqué</h1>
+  <p><b>${esc(site(u) || u)}</b> est signalé comme dangereux : il peut chercher à voler vos mots de passe ou votre argent, ou à installer un programme malveillant. La page n’a pas été ouverte.</p>
+  <div class="boutons"><button type="button" class="sur" data-a2="danger_retour">Revenir en lieu sûr</button><button type="button" data-a2="danger_continuer">Continuer malgré tout</button></div>
+  <p class="mut">Vous pensez que c’est une erreur ? Tapez vous-même l’adresse du site officiel dans la barre d’adresse, sans passer par un lien reçu. La vérification se fait sur cet ordinateur : l’adresse n’est envoyée à personne.</p></div>`;
 }
 
 function pageHistorique(): string {
@@ -443,7 +478,7 @@ function rendreInterne(force = false): void {
   if (p === 'accueil' && interne.dataset.page === p && (garde || ($<HTMLInputElement>('q')?.value ?? ''))) return;
   const y = interne.scrollTop, meme = interne.dataset.page === p;
   interne.dataset.page = p;
-  interne.innerHTML = p === 'historique' ? pageHistorique() : p === 'favoris' ? pageFavoris() : p === 'telechargements' ? pageTelechargements() : p === 'reglages' ? pageReglages() : pageAccueil();
+  interne.innerHTML = p === 'historique' ? pageHistorique() : p === 'favoris' ? pageFavoris() : p === 'telechargements' ? pageTelechargements() : p === 'danger' ? pageDanger() : p === 'reglages' ? pageReglages() : pageAccueil();
   if (meme) interne.scrollTop = y;
   if (p === 'accueil' && !meme) setTimeout(() => $('q')?.focus(), 0);
 }

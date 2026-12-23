@@ -9,13 +9,15 @@ import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
 import { errText } from '../../system/controls';
 import { bytes } from '../../system/info';
-import { DRIVES, ejectDrive, openDrive } from '../../system/drives';
+import { inTauri } from '../../core/env';
+import { DRIVES, connectShare, disconnectShare, ejectDrive, openDrive, shareAddress } from '../../system/drives';
 import { openFile, openWithSystem, unzipAsk } from '../openFile';
 import { menu, type MenuItem } from '../../shell/contextmenu';
 import { fileIco } from '../fileIcon';
 import { confirmRemove, fsFail } from '../remove';
 import { undo, undoCreate, undoLabel, undoMove, undoRename } from '../undo';
 import { memeNom, nomRefuse } from '../../fs/texte';
+import { thumbKey, thumbOf, watchThumbs } from './vignettes';
 import { kindOf, sortItems, type Item, type SortKey } from './sort';
 
 /** Nom refusé (/, :, ?…) : l'explique et renvoie true. Les accents et emojis sont acceptés. */
@@ -77,17 +79,27 @@ export function initFiles(w: Win, start?: unknown): void {
     for (const k of [...sel]) if (!items.some(i => i.key === k)) sel.delete(k);
     // Dossier usuel le plus précis qui contient le dossier courant.
     const here = places.filter(p => sameOrInside(cur, p.path) && (onDisk(cur) === !!p.disk)).sort((a, b) => b.path.length - a.path.length)[0];
-    const row = (p: Place, i: number, label = p.label) => `<button data-k="${i}" class="${p === here ? 'on' : ''}">${p.disk ? tile('#4f8f6b', G.usb, 20) : tile('#f2b33d', G.dir, 20)}<span>${esc(label)}</span></button>`;
-    side.innerHTML = places.map((p, i) => (p.disk ? '' : row(p, i))).join('') + (DRIVES.length ? '<h4>Disques externes</h4>' + DRIVES.map((d, i) => {
-      const k = places.findIndex(p => p.path[0] === d.seg);
-      const tip = d.encrypted ? 'Disque chiffré : il ne peut pas être ouvert ici' : `${bytes(d.size)}${d.free === null ? '' : ` · ${bytes(d.free)} libres`}`;
-      return `<div class="drv" title="${esc(tip)}">${d.seg && k >= 0 ? row(places[k], k, d.name) : `<button data-m="${i}"${d.usable ? '' : ' disabled'}>${tile('#8796a8', G.usb, 20)}<span>${esc(d.name)}</span></button>`}${d.mount ? `<button class="ej" data-e="${i}" title="Éjecter" aria-label="Éjecter ${esc(d.name)}"><svg viewBox="0 0 24 24"><path d="M12 5l7 9H5zM5 18.5h14"/></svg></button>` : ''}</div>`;
-    }).join('') : '');
+    const row = (p: Place, i: number, label = p.label, net = false) => `<button data-k="${i}" class="${p === here ? 'on' : ''}">${p.disk ? tile(net ? '#3d8f9e' : '#4f8f6b', net ? G.net : G.usb, 20) : tile('#f2b33d', G.dir, 20)}<span>${esc(label)}</span></button>`;
+    /** Disque ou partage : son dossier s'il est ouvert, sinon de quoi l'ouvrir ; et un bouton pour l'éjecter ou le fermer. */
+    const drive = (d: (typeof DRIVES)[number], i: number) => {
+      const k = places.findIndex(p => p.path[0] === d.seg), out = d.net ? 'Fermer' : 'Éjecter';
+      const tip = d.net ? (d.mount ? 'Dossier partagé du réseau' : 'Fermé : cliquez pour vous connecter') : d.encrypted ? 'Disque chiffré : il ne peut pas être ouvert ici' : `${bytes(d.size)}${d.free === null ? '' : ` · ${bytes(d.free)} libres`}`;
+      return `<div class="drv" title="${esc(tip)}">${d.seg && k >= 0 ? row(places[k], k, d.name, d.net) : `<button data-m="${i}"${d.usable ? '' : ' disabled'}>${tile('#8796a8', d.net ? G.net : G.usb, 20)}<span>${esc(d.name)}</span></button>`}${d.mount ? `<button class="ej" data-e="${i}" title="${out}" aria-label="${out} ${esc(d.name)}"><svg viewBox="0 0 24 24"><path d="M12 5l7 9H5zM5 18.5h14"/></svg></button>` : ''}</div>`;
+    };
+    const disks = DRIVES.map((d, i) => (d.net ? '' : drive(d, i))).join(''), nets = DRIVES.map((d, i) => (d.net ? drive(d, i) : '')).join('');
+    side.innerHTML = places.map((p, i) => (p.disk ? '' : row(p, i))).join('') + (disks && `<h4>Disques externes</h4>${disks}`)
+      + (inTauri() ? `<h4>Réseau</h4>${nets}<button data-net>${tile('#3d8f9e', G.net, 20)}<span>Partages réseau…</span></button>` : '');
     crumb.innerHTML = cur.map((p, i) => `<button data-i="${i}">${esc(segLabel(p))}</button>`).join('<span>›</span>');
     paint();
     btn('up').disabled = cur.length <= 1 && !(fs().kind === 'tauri' && cur.length === 1);
     w.title((cur.length ? segLabel(cur.at(-1)!) : here?.label ?? 'Fichiers') + ' – Fichiers');
   };
+  /** Aperçus : l'icône d'une image devient l'image elle-même. */
+  const key = (i: Item) => thumbKey(path(i.key), i.mtime, i.size);
+  const thumb = (url: string) => `<img class="fth" src="${url}" alt="" draggable="false">`;
+  const pic = (i: Item, s: number) => { const u = i.e.image ? thumbOf(key(i)) : ''; return u ? thumb(u) : fileIco(i.e, s); };
+  const thumbs = watchThumbs(grid, el => { const i = items.find(x => x.key === el.dataset.n); return i ? { path: path(i.key), key: key(i), size: i.size } : null; },
+    (el, url) => { const ico = (el.querySelector('.nm') ?? el).firstElementChild; if (ico) ico.outerHTML = thumb(url); });
   /** Grille ou liste. */
   const paint = () => {
     // Des résultats de recherche ont besoin de leur dossier : toujours en liste.
@@ -97,12 +109,13 @@ export function initFiles(w: Win, start?: unknown): void {
     grid.classList.toggle('found', !!query);
     grid.innerHTML = (list && items.length ? `<div class="fhead">${SORTS.map(([k, n]) => `<button data-s="${k}"${V().sort === k ? ` aria-pressed="true"` : ''}>${n}${V().sort === k ? (V().desc ? ' ↓' : ' ↑') : ''}</button>`).join('')}</div>` : '')
       + (items.map(i => {
-        const c = `fi${sel.has(i.key) ? ' on' : ''}${cutKeys?.has(path(i.key).join('/')) ? ' cut' : ''}`, at = `class="${c}" data-n="${esc(i.key)}" data-dir="${i.e.dir ? 1 : ''}" aria-pressed="${sel.has(i.key)}" draggable="true"`;
+        const c = `fi${sel.has(i.key) ? ' on' : ''}${cutKeys?.has(path(i.key).join('/')) ? ' cut' : ''}`, at = `class="${c}" data-n="${esc(i.key)}" data-dir="${i.e.dir ? 1 : ''}"${i.e.image ? ' data-img' : ''} aria-pressed="${sel.has(i.key)}" draggable="true"`;
         return list
-          ? `<button ${at}><span class="nm">${fileIco(i.e, 22)}<span>${esc(i.e.name)}${i.where ? `<small>${esc(i.where)}</small>` : ''}</span></span><span>${when(i.mtime)}</span><span>${kindOf(i.e)}</span><span class="sz">${i.e.dir ? '' : bytes(i.size)}</span></button>`
-          : `<button ${at}>${fileIco(i.e, 48)}<span>${esc(i.e.name)}</span></button>`;
+          ? `<button ${at}><span class="nm">${pic(i, 22)}<span>${esc(i.e.name)}${i.where ? `<small>${esc(i.where)}</small>` : ''}</span></span><span>${when(i.mtime)}</span><span>${kindOf(i.e)}</span><span class="sz">${i.e.dir ? '' : bytes(i.size)}</span></button>`
+          : `<button ${at}>${pic(i, 48)}<span>${esc(i.e.name)}</span></button>`;
       }).join('') || `<p class="empty">${query ? 'Aucun résultat dans ce dossier.' : 'Ce dossier est vide.'}</p>`);
     grid.scrollTop = top;
+    thumbs.scan();
     const v = btn('view');
     v.title = V().list ? 'Afficher en icônes' : 'Afficher en liste'; v.setAttribute('aria-label', v.title);
     v.innerHTML = V().list ? '<svg viewBox="0 0 24 24"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
@@ -140,12 +153,22 @@ export function initFiles(w: Win, start?: unknown): void {
   side.onclick = e => {
     const b = (e.target as Element).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.k) go([...places[+b.dataset.k].path]);
+    else if ('net' in b.dataset) openApp('network');
+    else if (b.dataset.m && DRIVES[+b.dataset.m].net) {
+      const d = DRIVES[+b.dataset.m];
+      (b as HTMLButtonElement).disabled = true;
+      // Mot de passe inconnu ou refusé : la fenêtre des partages le demande.
+      connectShare(shareAddress(d), d.user).then(o => { if (o.drive?.seg) go([o.drive.seg]); }, x => {
+        (b as HTMLButtonElement).disabled = false;
+        if (/besoin|refus/.test(errText(x))) openApp('network', d.id); else toast('Partage indisponible', errText(x), 'error');
+      });
+    }
     else if (b.dataset.m) openDrive(DRIVES[+b.dataset.m]).then(s => go([s]), x => toast('Ouverture impossible', errText(x), 'error'));
     else if (b.dataset.e) {
       const d = DRIVES[+b.dataset.e];
       // Le dossier affiché ne doit pas retenir le disque.
       if (cur[0] === d.seg) go([...fs().special.documents]);
-      void ejectDrive(d);
+      if (d.net) disconnectShare(d, false).catch(x => toast('Fermeture impossible', errText(x), 'error')); else void ejectDrive(d);
     }
   };
   crumb.onclick = e => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b) go(cur.slice(0, +b.dataset.i! + 1)); };
@@ -316,5 +339,6 @@ export function initFiles(w: Win, start?: unknown): void {
     if (a === 'ren') rename();
     if (a === 'del') del();
   });
+  w.onclose = thumbs.stop;
   r();
 }

@@ -2,7 +2,7 @@
 import type { AvStatus, Item, Protections, Scan } from './security';
 
 const none = (): Scan => ({ running: false, kind: '', total: 0, done: 0, current: '', found: [], skipped: 0, errors: 0, cancelled: false, error: null, ended: 0 });
-const prot: Protections = { firewall: true, autoUpdates: false, apparmor: true, isolation: true, secureBoot: true, encrypted: false };
+const prot: Protections = { firewall: true, autoUpdates: false, apparmor: true, isolation: true, secureBoot: true, encrypted: false, sites: 210_000 };
 const av: AvStatus = { installed: true, signatures: { version: 1, count: 3_600_000, date: Date.now() - 3_600_000 }, updating: true, watching: true, quarantine: [], scan: none() };
 let timer = 0, seen = false;
 

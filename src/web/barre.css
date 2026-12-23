@@ -145,7 +145,9 @@ a { color: inherit; text-decoration: none; }
 
 /* Mode lecture et bouclier dans la barre d'adresse */
 #lire svg, #bouclier svg { width: 16px; height: 16px; }
-#bouclier { color: var(--acc); }
+#cle { color: var(--mut); }
+#bouclier, #cle.on { color: var(--acc); }
+#cle svg { width: 16px; height: 16px; }
 #bouclier .non, #bouclier.off .ok { display: none; }
 #bouclier.off { color: var(--mut); }
 #bouclier.off .non { display: block; }
@@ -196,3 +198,19 @@ body.liste { background: color-mix(in srgb, var(--fond) 92%, #000); }
 #appareil .vide { flex: 1; }
 #apEchelle { color: var(--mut); }
 body.appareil { background: color-mix(in srgb, var(--fond) 80%, #000); background-image: radial-gradient(color-mix(in srgb, var(--txt) 9%, transparent) 1px, transparent 1px); background-size: 18px 18px; }
+
+/* Mots de passe : proposition d'enregistrement */
+#mdp { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 6px; background: var(--fond); color: var(--txt); }
+#mdp[hidden] { display: none; }
+#mdp > svg { width: 17px; height: 17px; color: var(--acc); flex: none; }
+#mdpT { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mdp button { width: auto; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--ligne); background: var(--carte); flex: none; }
+#mdp button.oui { background: var(--acc); border-color: transparent; color: #fff; }
+
+/* Site dangereux */
+.danger-page { max-width: 560px; margin: 0 auto; padding: 12vh 24px 40px; }
+.danger-page > svg { width: 64px; height: 64px; color: var(--danger); stroke-width: 1.4; }
+.danger-page h1 { margin: 14px 0 10px; font-size: 26px; }
+.danger-page p { line-height: 1.6; overflow-wrap: anywhere; }
+.danger-page .boutons { margin: 22px 0; }
+.danger-page button.sur { background: var(--acc); border-color: transparent; color: #fff; }

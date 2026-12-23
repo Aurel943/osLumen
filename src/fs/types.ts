@@ -91,6 +91,8 @@ export interface FileSystem {
   writeBytes(p: Path, data: Uint8Array): Promise<void>;
   /** Adresse lisible par une balise <video> ou <audio> (lecture en continu dans l'appli de bureau). */
   mediaURL(p: Path): Promise<string>;
+  /** Libère une adresse donnée par mediaURL. */
+  mediaClose(url: string): void;
   mkdir(p: Path): Promise<void>;
   /** Renomme dans le même dossier ; FsError('exists') si le nom est pris. */
   rename(p: Path, name: string): Promise<void>;

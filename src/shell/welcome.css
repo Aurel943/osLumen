@@ -1,0 +1,42 @@
+#welcome{position:fixed;inset:0;z-index:9450;display:grid;place-items:center;padding:20px;background:rgba(10,20,28,.38);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);animation:wfade .35s}
+@keyframes wfade{from{opacity:0}}
+#welcome .wc{display:flex;flex-direction:column;width:min(680px,100%);height:min(560px,100%);border-radius:18px;background:var(--win);color:var(--ink);box-shadow:0 30px 80px rgba(0,0,0,.4);overflow:hidden}
+#welcome .wb{flex:1;overflow:auto;padding:38px 44px 20px}
+#welcome h1:focus{outline:none}
+#welcome h1{margin:0 0 8px;font-size:30px;line-height:1.15;text-wrap:balance}
+#welcome .lead{margin:0 0 24px;max-width:52ch;color:var(--mut);font-size:15px;line-height:1.55}
+#welcome .lg{width:64px;height:64px;border-radius:18px;display:grid;place-items:center;background:var(--ac);color:#fff;margin:34px 0 26px}
+#welcome .lg svg{width:38px;height:38px}
+#welcome footer{display:flex;align-items:center;gap:10px;padding:16px 24px;border-top:1px solid var(--line);background:var(--win2)}
+#welcome footer ol{display:flex;gap:7px;list-style:none;margin:0 auto 0 0;padding:0}
+#welcome footer li{width:8px;height:8px;border-radius:50%;background:var(--line)}
+#welcome footer li.on{background:var(--ac);width:22px;border-radius:4px}
+#welcome button.b,#welcome select,#welcome input{padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit}
+#welcome button.b:hover{background:var(--hov)}
+#welcome button.pri{background:var(--ac);border-color:transparent;color:#fff}
+#welcome button.b.pri:hover{background:color-mix(in srgb,var(--ac) 86%,#000)}
+#welcome button:disabled{opacity:.6}
+#welcome ul{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--win2)}
+#welcome ul li{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px}
+#welcome ul li+li{border-top:1px solid var(--line)}
+#welcome ul li>span{flex:1;min-width:0}
+#welcome ul small{display:block;color:var(--mut);margin-top:2px}
+#welcome ul form{display:flex;gap:8px;width:100%}
+#welcome ul form input{flex:1;min-width:0}
+#welcome .okk{color:#2a9d8f;font-weight:600}
+#welcome h2{margin:22px 0 10px;font-size:15px}
+#welcome .themes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#welcome .themes button{padding:14px;border-radius:10px;border:2px solid var(--line);background:var(--win2);color:var(--ink);font:inherit}
+#welcome .themes .on,#welcome .ww .on{border-color:var(--ac)}
+#welcome .wa{display:flex;gap:10px}
+#welcome .wa button{width:32px;height:32px;border-radius:50%;border:0}
+#welcome .wa .on{outline:3px solid var(--ink);outline-offset:3px}
+#welcome .ww{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+#welcome .ww button{height:66px;border-radius:10px;border:3px solid transparent;background-size:cover;background-position:center}
+#welcome .tips{display:grid;gap:14px;margin:0}
+#welcome .tips div{display:grid;grid-template-columns:150px 1fr;gap:14px}
+#welcome .tips dt{font-weight:600}
+#welcome .tips dd{margin:0;color:var(--mut)}
+@media (max-width:620px){#welcome .wb{padding:24px 20px}#welcome .tips div{grid-template-columns:1fr;gap:2px}#welcome footer{padding:12px}}
+@media (prefers-reduced-motion:reduce){#welcome{animation:none}}
+body.contrast #welcome{background:#000;-webkit-backdrop-filter:none;backdrop-filter:none}
