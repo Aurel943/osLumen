@@ -130,7 +130,13 @@ network-manager-openvpn
 power-profiles-daemon
 systemd-zram-generator
 fwupd
-fwupd-signed
+# Programme de démarrage signé qui installe les micrologiciels de la carte mère.
+#if ARCHITECTURES amd64
+fwupd-amd64-signed
+#endif
+#if ARCHITECTURES arm64
+fwupd-arm64-signed
+#endif
 
 # Recherche dans les PDF, enregistrement de l'écran
 poppler-utils
