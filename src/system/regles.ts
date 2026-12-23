@@ -24,6 +24,12 @@ export type BackupEvery = 'off' | 'day' | 'week';
 /** Une sauvegarde automatique est-elle due ? */
 export const backupDue = (last: number, every: BackupEvery, now: number): boolean => every !== 'off' && now - last >= (every === 'day' ? 1 : 7) * 86_400_000 - 3_600_000;
 
+/** Durée en « 0:07 », « 12:30 » ou « 1:02:05 ». */
+export function horodate(ms: number): string {
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, p = (n: number) => String(n).padStart(2, '0');
+  return h ? `${h}:${p(m)}:${p(s % 60)}` : `${m}:${p(s % 60)}`;
+}
+
 // ---------------------------------------------------------------- Matériel
 
 export type ModeEnergie = 'power-saver' | 'balanced' | 'performance';

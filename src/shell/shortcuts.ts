@@ -9,6 +9,7 @@ import { toggleClipboard } from './clipboard';
 import { togglePanel } from './panels';
 import { lock } from './session';
 import { toggleFullscreen, onSummon } from '../system/window';
+import { basculer } from '../system/enregistrement';
 import { screenshot } from '../system/screenshot';
 import { openFile } from '../apps/openFile';
 
@@ -45,6 +46,7 @@ export const SHORTCUTS: [string, string, string, Action][] = [
   ['pagedown', 'Ctrl + Alt + Page suiv.', 'Bureau virtuel suivant', () => switchDesk(curDesk() + 1)],
   ['g', 'Ctrl + Alt + G', 'Widgets (météo, agenda, note rapide)', () => togglePanel('wdg')],
   ['v', 'Ctrl + Alt + V', 'Historique du presse-papiers', () => toggleClipboard()],
+  ['r', 'Ctrl + Alt + R', 'Enregistrer l’écran en vidéo, ou arrêter l’enregistrement', basculer],
   ['l', 'Ctrl + Alt + L', 'Verrouiller', lock]
 ];
 

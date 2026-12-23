@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backupDue, batteryDue, energyDue, inRange, alerteDisques, ecoDue, modeVoulu } from './regles';
+import { backupDue, batteryDue, energyDue, inRange, alerteDisques, ecoDue, horodate, modeVoulu } from './regles';
 
 const M = 60_000, base = { screenOff: 10, sleepAfter: 20, locked: false, playing: false };
 describe('alimentation', () => {
@@ -54,4 +54,8 @@ describe('matériel', () => {
     expect(alerteDisques(l, { a: 99 * d, c: 97 * d }, 100 * d)).toEqual([]);
     expect(alerteDisques(l, { a: 98 * d, c: 97 * d }, 100 * d).map(x => x.id)).toEqual(['a']);
   });
+});
+
+it('durée d’un enregistrement', () => {
+  expect([horodate(7_900), horodate(750_000), horodate(3_725_000)]).toEqual(['0:07', '12:30', '1:02:05']);
 });

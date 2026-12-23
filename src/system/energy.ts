@@ -8,6 +8,7 @@ import { S, Q } from '../settings/state';
 import { apply } from '../settings/apply';
 import { toast, urgent } from '../shell/toast';
 import { isLocked, lock, lockSecured } from '../shell/session';
+import { depuis } from './enregistrement';
 import { idleMs, isLive, isSession, power } from './controls';
 import { lastInfo } from './live';
 import { batteryDue, energyDue } from './regles';
@@ -32,7 +33,7 @@ async function tick(live: boolean): Promise<void> {
   if (idle < prev) offDone = warned = false;
   prev = idle;
   const media = [...document.querySelectorAll<HTMLMediaElement>('video,audio')].filter(m => !m.paused);
-  if (media.some(m => m.tagName === 'VIDEO')) { awake = heard = now; return; }
+  if (depuis || media.some(m => m.tagName === 'VIDEO')) { awake = heard = now; return; }
   if (media.length) heard = now;
   const state = { screenOff: S.screenOff, sleepAfter: live ? 0 : batt ? S.sleepBatt : S.sleepAc, locked: isLocked(), playing: media.length > 0 };
   const d = { ...energyDue(Math.min(idle, now - heard), state), off: energyDue(idle, state).off };

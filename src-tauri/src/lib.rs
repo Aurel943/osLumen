@@ -10,6 +10,7 @@ mod contenu;
 mod ctl_cmd;
 mod drives_cmd;
 mod ecrans;
+mod enregistrement;
 mod exe_cmd;
 mod files_cmd;
 mod hw_cmd;
@@ -143,7 +144,7 @@ pub fn run() {
             files_cmd::dir_details,
             files_cmd::fs_transfer,
             backup_cmd::backup_create,
-            contenu::contenu_indexer, contenu::contenu_chercher, materiel_cmd::energie_get, materiel_cmd::energie_set, materiel_cmd::disques_sante, materiel_cmd::micrologiciels, materiel_cmd::micrologiciel_maj, backup_cmd::backup_chiffree, backup_cmd::backup_mot_de_passe, backup_cmd::backup_settings,
+            enregistrement::enregistrer_debut, enregistrement::enregistrer_fin, contenu::contenu_indexer, contenu::contenu_chercher, materiel_cmd::energie_get, materiel_cmd::energie_set, materiel_cmd::disques_sante, materiel_cmd::micrologiciels, materiel_cmd::micrologiciel_maj, backup_cmd::backup_chiffree, backup_cmd::backup_mot_de_passe, backup_cmd::backup_settings,
             backup_cmd::backup_restore,
             audio_cmd::audio_devices,
             audio_cmd::audio_busy,

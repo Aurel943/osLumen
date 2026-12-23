@@ -33,7 +33,7 @@ pub fn nom_touche(sym: u32) -> Option<String> {
 }
 
 /// Lettres des raccourcis Ctrl + Alt et Super (voir src/shell/shortcuts.ts).
-const LETTRES: &str = "temdwzgl";
+const LETTRES: &str = "temdwzglr";
 const FLECHES: [u32; 7] = [0xff51, 0xff52, 0xff53, 0xff54, 0xff55, 0xff56, 0xff09];
 const MULTIMEDIA: [u32; 5] = [0x1008ff14, 0x1008ff31, 0x1008ff15, 0x1008ff16, 0x1008ff17];
 
@@ -299,5 +299,15 @@ mod tests {
         assert_eq!(nom_touche(0xffeb).as_deref(), Some("super"));
         assert_eq!(nom_touche(0x1008ff14).as_deref(), Some("mediaplay"));
         assert_eq!(nom_touche(0xffe1), None);
+    }
+
+    /// Toute lettre des raccourcis de l'interface doit être réservée, sinon l'appli active l'avale.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn lettres_des_raccourcis() {
+        let ts = include_str!("../../src/shell/shortcuts.ts");
+        let l: Vec<char> = ts.lines().filter_map(|l| l.strip_prefix("  ['")).filter(|l| l.as_bytes().get(1) == Some(&b'\'')).filter_map(|l| l.chars().next()).filter(|c| c.is_ascii_lowercase()).collect();
+        assert!(l.len() >= 9, "{l:?}");
+        for c in l { assert!(LETTRES.contains(c), "Ctrl + Alt + {c} non réservé"); }
     }
 }

@@ -36,7 +36,7 @@ static WAIT: Mutex<Option<Instant>> = Mutex::new(None);
 pub const MAX_FAILS: u32 = 5;
 pub const PAUSE: Duration = Duration::from_secs(30);
 
-fn in_session() -> bool { std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1") }
+pub(crate) fn in_session() -> bool { std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1") }
 
 /// Mot de passe du compte exigé : session Lumen OS, hors mode essai (le compte de l'image ISO n'a pas de
 /// mot de passe connu), et PAM utilisable.
@@ -81,6 +81,7 @@ pub fn engage(app: &tauri::AppHandle) {
     if !in_session() { return; }
     if LOCKED.swap(true, Ordering::SeqCst) { return; }
     crate::coffre::fermer(app);
+    crate::enregistrement::arreter(app);
     #[cfg(target_os = "linux")]
     guard::start(app.clone());
     #[cfg(not(target_os = "linux"))]
