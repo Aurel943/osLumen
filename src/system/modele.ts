@@ -3,9 +3,9 @@ import { emit } from '../core/bus';
 import { inTauri } from '../core/env';
 import { S, saveS } from '../settings/state';
 
-export interface Modele { id: string; nom: string; avis: string; taille: number; ram: number; present: boolean; recu: number }
+export interface Modele { id: string; nom: string; avis: string; taille: number; ram: number; ancien: boolean; present: boolean; recu: number }
 export interface EtatModeles { possible: boolean; raison: string | null; modeles: Modele[]; memoire: number; libre: number; telecharge: boolean }
-export interface Message { role: 'system' | 'user' | 'assistant'; content: string }
+export interface Message { role: 'system' | 'user' | 'assistant'; content: string; /** Tout ce qui précède, lui compris, reviendra tel quel : le moteur s'en souvient. */ fixe?: true }
 
 export let MODELES: EtatModeles | null = null;
 /** Avancement du téléchargement en cours. */
@@ -20,6 +20,10 @@ export async function lireModeles(): Promise<EtatModeles | null> {
   emit('assistant');
   return MODELES;
 }
+/** Mémoire de l'ordinateur, en Go ronds. */
+export const memoireGo = (e: EtatModeles): number => Math.round(e.memoire / 2 ** 30);
+/** Le modèle à prendre ici, si la mémoire suffit : le premier, car le plus gros n'a pas mieux réussi nos essais. */
+export const conseille = (e: EtatModeles): Modele | null => e.modeles.find(m => !m.ancien && m.ram <= memoireGo(e)) ?? null;
 /** Modèle prêt à répondre, ou null. */
 export const modelePret = (): Modele | null => (MODELES?.possible && MODELES.modeles.find(m => m.present && m.id === S.modele)) || null;
 

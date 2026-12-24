@@ -9,7 +9,7 @@ import type { MenuItem } from './contextmenu';
 import type { Case } from './grille';
 
 /** Barre des tâches au premier démarrage. */
-export const PINNED = ['files', 'web', 'store', 'notes', 'calc', 'paint', 'term', 'settings'];
+export const PINNED = ['files', 'web', 'assistant', 'store', 'notes', 'calc', 'paint', 'term', 'settings'];
 /** Bureau au premier démarrage, avant les fichiers du dossier Bureau. */
 export const DESK = ['files', 'trash', 'notes', 'paint', 'term', 'ttt', 'about'];
 

@@ -1,10 +1,8 @@
 import { $, $$, esc, h } from '../core/dom';
 import { G, tile } from '../core/glyphs';
-import { defaire } from '../core/historique';
 import { comprendre } from '../assistant/comprendre';
 import { preparer, type Action } from '../assistant/agir';
 import { trouver } from '../assistant/fichiers';
-import { errText } from '../system/controls';
 import { modelePret } from '../system/modele';
 import { calculer } from '../core/calcul';
 import { fs, showPath, type Entry, type Path } from '../fs';
@@ -22,6 +20,7 @@ import { auDemarrage, setDemarrage } from './demarrage';
 import { on } from '../core/bus';
 import { toast } from './toast';
 import { menu, type MenuItem } from './contextmenu';
+import { agir } from './demande';
 import { pinItems } from './epingles';
 import { inTauri } from '../core/env';
 import { plier } from '../fs/texte';
@@ -48,13 +47,6 @@ const ACTIONS: [string, string, () => void][] = [
 
 /** Phrase tapée et comprise par l'assistant (« mode nuit à 21 h »). */
 let phrase: Action | null = null;
-async function agir(a: Action, texte: string): Promise<void> {
-  if (a.lire) { openApp('assistant', texte); return; }
-  try {
-    const r = await a.faire(), g = r.geste;
-    toast(r.texte, g === undefined ? undefined : 'Cliquez pour annuler', r.erreur ? 'error' : null, g === undefined ? undefined : () => void defaire(g).catch(e => toast('Annulation impossible', errText(e), 'error')));
-  } catch (e) { toast('Action impossible', errText(e), 'error'); }
-}
 
 let token = 0;
 /** Fichiers trouvés à la frappe précédente : ils restent affichés tant que les nouveaux ne sont pas là. */

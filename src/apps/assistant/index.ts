@@ -13,7 +13,7 @@ import { fs, showPath, type Path } from '../../fs';
 import { errText } from '../../system/controls';
 import { bytes } from '../../system/info';
 import { DOWNLOAD_URL } from '../../system/download';
-import { avance, chaufferModele, demanderModele, lireModeles, MODELES, modelePret, suspendreModele, supprimerModele, taireModele, telechargerModele, type Message } from '../../system/modele';
+import { avance, chaufferModele, conseille, demanderModele, lireModeles, memoireGo, MODELES, modelePret, suspendreModele, supprimerModele, taireModele, telechargerModele, type Message } from '../../system/modele';
 import { S, saveS } from '../../settings/state';
 import { toast } from '../../shell/toast';
 import { ask } from '../../wm/dialog';
@@ -58,12 +58,12 @@ ${b.geste !== undefined ? `<button class="asst-x" data-defait="${i}" ${b.defait 
   const panneau = () => {
     if (M.hidden) return;
     const e = MODELES;
-    if (!inTauri()) { M.innerHTML = `<h3>Modèle de langue</h3><p>Dans <a href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Lumen OS installé</a>, l’assistant peut aussi répondre à des questions, écrire un texte ou résumer un document, avec un petit modèle téléchargé une fois puis utilisé sans Internet. Sur le site, il comprend les phrases courantes.</p>`; return; }
+    if (!inTauri()) { M.innerHTML = `<h3>Modèle de langue</h3><p>Dans <a href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Lumen OS installé</a>, l’assistant peut aussi répondre à des questions, écrire un texte ou résumer un document, avec un modèle Qwen téléchargé une fois puis utilisé sans Internet. Sur le site, il comprend les phrases courantes.</p>`; return; }
     if (!e) { M.innerHTML = '<p>Lecture…</p>'; return; }
-    const go = Math.round(e.memoire / 2 ** 30);
+    const go = memoireGo(e), mieux = conseille(e)?.id;
     M.innerHTML = `<h3>Modèle de langue</h3><p>Facultatif. Il répond à des questions, écrit de petits textes et résume un document. Il tourne sur cet ordinateur, enfermé sans accès à Internet ni à vos fichiers, et se trompe parfois : ce qu’il propose de faire demande toujours votre accord.</p>${e.raison ? `<p class="asst-n">${esc(e.raison)}</p>` : e.modeles.map(m => {
       const a = avance?.id === m.id ? avance : null, peu = go < m.ram;
-      return `<div class="asst-g"><span><b>${esc(m.nom)}</b><small>${esc(m.avis)}</small><small>${bytes(m.taille)} à télécharger une fois · ${m.ram} Go de mémoire conseillés, ${go} Go ici${peu ? ' : trop juste, il risque de tout ralentir' : ''}</small>${a ? `<progress max="${a.total}" value="${a.recu}" aria-label="Téléchargement"></progress><small>${Math.floor(a.recu / a.total * 100)} % · ${bytes(a.recu)}</small>` : ''}</span>
+      return `<div class="asst-g"><span><b>${esc(m.nom)}${m.id === mieux ? ' <em>Conseillé ici</em>' : ''}</b><small>${esc(m.avis)}</small><small>${bytes(m.taille)} à télécharger une fois · ${m.ram} Go de mémoire conseillés, ${go} Go ici${peu ? ' : trop juste, il risque de tout ralentir' : ''}</small>${a ? `<progress max="${a.total}" value="${a.recu}" aria-label="Téléchargement"></progress><small>${Math.floor(a.recu / a.total * 100)} % · ${bytes(a.recu)}</small>` : ''}</span>
 ${a ? '<button data-pause>Suspendre</button>' : m.present ? `<label><input type="checkbox" data-actif="${m.id}" ${S.modele === m.id ? 'checked' : ''}> Utiliser</label><button data-suppr="${m.id}">Supprimer…</button>` : `<button class="pri" data-tele="${m.id}">${m.recu ? `Reprendre (${Math.floor(m.recu / m.taille * 100)} %)` : 'Télécharger'}</button>`}</div>`;
     }).join('')}`;
   };

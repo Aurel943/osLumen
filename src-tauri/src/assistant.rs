@@ -11,11 +11,13 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
-struct Modele { id: &'static str, nom: &'static str, avis: &'static str, adresse: &'static str, sha256: &'static str, taille: u64, /** Mémoire conseillée, en Go. */ ram: u64 }
+struct Modele { id: &'static str, nom: &'static str, avis: &'static str, adresse: &'static str, sha256: &'static str, taille: u64, /** Mémoire conseillée, en Go. */ ram: u64, /** Remplacé par un plus récent : montré seulement s'il est déjà là. */ ancien: bool }
 /** Une version précise de chaque fichier, vérifiée par son empreinte. Licence Apache 2.0. */
 const MODELES: &[Modele] = &[
-    Modele { id: "qwen3-4b", nom: "Qwen3 4B", avis: "Le plus juste, mais plus lent", adresse: "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf", sha256: "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a", taille: 2_497_281_312, ram: 8 },
-    Modele { id: "qwen3-1.7b", nom: "Qwen3 1.7B", avis: "Plus léger et plus rapide, mais se trompe plus souvent", adresse: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf", sha256: "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897", taille: 1_107_409_472, ram: 4 },
+    Modele { id: "qwen3.5-4b", nom: "Qwen3.5 4B", avis: "Rapide, pour la plupart des ordinateurs", adresse: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf", sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", taille: 2_740_937_888, ram: 8, ancien: false },
+    Modele { id: "qwen3.5-9b", nom: "Qwen3.5 9B", avis: "Textes un peu plus complets, réponses deux fois plus lentes", adresse: "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf", sha256: "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8", taille: 5_680_522_464, ram: 12, ancien: false },
+    Modele { id: "qwen3-4b", nom: "Qwen3 4B", avis: "Ancienne version", adresse: "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf", sha256: "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a", taille: 2_497_281_312, ram: 8, ancien: true },
+    Modele { id: "qwen3-1.7b", nom: "Qwen3 1.7B", avis: "Ancienne version, se trompe souvent", adresse: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf", sha256: "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897", taille: 1_107_409_472, ram: 4, ancien: true },
 ];
 const DOSSIER: &str = "/usr/lib/lumen-os/moteur";
 const REPOS: Duration = Duration::from_secs(300);
@@ -54,7 +56,7 @@ fn enferme(d: &Path, modele: &Path, fils: usize) -> Vec<String> {
 fn fils(coeurs: usize) -> usize { if coeurs > 4 { (coeurs - 1).min(8) } else { coeurs.max(1) } }
 
 #[derive(Serialize)]
-pub struct EtatModele { id: &'static str, nom: &'static str, avis: &'static str, taille: u64, ram: u64, present: bool, recu: u64 }
+pub struct EtatModele { id: &'static str, nom: &'static str, avis: &'static str, taille: u64, ram: u64, ancien: bool, present: bool, recu: u64 }
 #[derive(Serialize)]
 pub struct Etat { /** Moteur livré et bac à sable utilisable. */ possible: bool, raison: Option<&'static str>, modeles: Vec<EtatModele>, memoire: u64, libre: u64, telecharge: bool }
 
@@ -67,7 +69,7 @@ pub async fn assistant_etat(app: AppHandle) -> Result<Etat, String> {
     let mut s = sysinfo::System::new().map_err(err)?; s.refresh_memory();
     Ok(Etat {
         possible: raison.is_none(), raison, memoire: s.total_memory(), libre: libre(&d), telecharge: TELECHARGE.load(Ordering::Relaxed),
-        modeles: MODELES.iter().map(|m| EtatModele { id: m.id, nom: m.nom, avis: m.avis, taille: m.taille, ram: m.ram, present: fichier(&d, m).is_file(), recu: poids(&partiel(&d, m)) }).collect(),
+        modeles: MODELES.iter().map(|m| EtatModele { id: m.id, nom: m.nom, avis: m.avis, taille: m.taille, ram: m.ram, ancien: m.ancien, present: fichier(&d, m).is_file(), recu: poids(&partiel(&d, m)) }).filter(|e| e.present || e.recu > 0 || !e.ancien).collect(),
     })
 }
 fn libre(d: &Path) -> u64 { d.ancestors().find(|x| x.exists()).and_then(crate::versions::libre).map_or(0, |l| l.0) }
@@ -231,5 +233,7 @@ mod tests {
             assert!(m.adresse.starts_with("https://huggingface.co/") && !m.adresse.contains("/main/"), "{} : version non fixée", m.id);
             assert!(m.sha256.len() == 64 && m.taille > 100_000_000);
         }
+        // Les anciens restent utilisables par qui les a, et ne passent jamais devant.
+        assert!(!MODELES[0].ancien && MODELES.iter().skip_while(|m| !m.ancien).all(|m| m.ancien));
     }
 }
