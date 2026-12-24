@@ -1,0 +1,5 @@
+# Depuis Rust 1.101, cargo range autrement ses fichiers de compilation : llama-cpp-sys-2 0.1.161 n'y retrouve plus ses
+# bibliothèques. À retirer en passant à une version de la crate qui connaît ce rangement.
+[toolchain]
+channel = "1.97.0"
+profile = "minimal"

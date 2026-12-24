@@ -55,9 +55,10 @@ jobs:
         id: cache
         with:
           path: moteur/sortie
-          key: moteur-${{ matrix.name }}-${{ hashFiles('moteur/Cargo.*', 'moteur/build.rs', 'moteur/assembler.sh', 'moteur/src/**') }}
+          key: moteur-${{ matrix.name }}-${{ hashFiles('moteur/Cargo.*', 'moteur/build.rs', 'moteur/rust-toolchain.toml', 'moteur/assembler.sh', 'moteur/src/**') }}
+      # La version est fixée dans moteur/rust-toolchain.toml.
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: dtolnay/rust-toolchain@stable
+        run: rustup toolchain install 1.97.0 --profile minimal
       - if: steps.cache.outputs.cache-hit != 'true'
         env:
           CC: gcc-14
