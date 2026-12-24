@@ -113,7 +113,9 @@ class Machine:
         fin, tampon = time.time() + delai, b''
         envoye = False
         while time.time() < fin:
-            if not self.vivante(): raise RuntimeError('la machine virtuelle s’est arrêtée')
+            if not self.vivante():
+                c = self.qemu.returncode  # Négatif : QEMU lui-même a planté (signal), le système essayé n'y est pour rien.
+                raise RuntimeError('la machine virtuelle s’est arrêtée' + (f' : QEMU a planté (signal {-c})' if c < 0 else ''))
             try:
                 if not self.s:
                     self.s = socket.socket(socket.AF_UNIX); self.s.connect(self.port); self.s.settimeout(2)

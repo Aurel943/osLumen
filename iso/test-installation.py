@@ -93,9 +93,11 @@ class Essai:
         self.dire('installation en cours')
         time.sleep(15 * self.lent); self.capture('installation')
         journal = '/home/lumen/.cache/calamares/session.log'
+        # Le dossier où l'installateur monte le nouveau système apparaît une fois le disque préparé (long sur une machine lente)…
+        self.ok(m.attendre('findmnt -rn | grep -q calamares-root', 300 * self.lent), 'disque préparé')
         fin = time.time() + 1500 * self.lent
         while time.time() < fin:
-            # Le dossier où l'installateur monte le nouveau système disparaît à la fin, réussie ou non.
+            # … et disparaît à la fin, réussie ou non.
             if m.sh('findmnt -rn | grep -c calamares-root', 120 * self.lent) == '0': break
             time.sleep(10)
         self.capture('installe')
@@ -158,10 +160,14 @@ FIN""")
         self.ok('zram0' in m.sh('swapon --noheadings --show=NAME,PRIO'), 'mémoire compressée active')
 
         # Ce que Lumen OS demande au système : modes d'alimentation, disques, micrologiciels, applis par défaut, vidéo de l'écran.
-        appel = lambda svc, chemin, iface: self.session(f"busctl --system introspect {svc} {chemin} {iface} --no-pager | head -200; echo code ${{PIPESTATUS[0]}}")
-        self.ok('ActiveProfile' in appel('net.hadess.PowerProfiles', '/net/hadess/PowerProfiles', 'net.hadess.PowerProfiles'), 'modes d’alimentation disponibles')
-        self.ok('DaemonVersion' in appel('org.freedesktop.fwupd', '/', 'org.freedesktop.fwupd'), 'micrologiciels : service disponible')
-        self.ok(self.session('xdg-mime query default application/pdf') == 'lumen-os-ouvrir.desktop', 'les PDF s’ouvrent dans Lumen OS')
+        def propriete(service: str, chemin: str, nom: str) -> str:
+            return self.session(f'busctl --system get-property {service} {chemin} {service} {nom}')
+        r = propriete('net.hadess.PowerProfiles', '/net/hadess/PowerProfiles', 'ActiveProfile')
+        self.ok(r.startswith('s "'), f'modes d’alimentation disponibles ({r})')
+        r = propriete('org.freedesktop.fwupd', '/', 'DaemonVersion')
+        self.ok(r.startswith('s "'), f'micrologiciels : service disponible ({r})')
+        r = self.session('xdg-mime query default application/pdf')
+        self.ok(r == 'lumen-os-ouvrir.desktop', f'les PDF s’ouvrent dans Lumen OS ({r})')
         manque = [e for e in ('ximagesrc', 'vp8enc', 'webmmux', 'opusenc', 'pulsesrc', 'audiomixer', 'videoscale') if not m.sh(f'gst-inspect-1.0 --exists {e} && echo oui').endswith('oui')]
         self.ok(not manque, f'enregistrement de l’écran possible {manque or ""}'.rstrip())
         self.ok(m.sh('command -v pdftotext') != '', 'recherche dans les PDF possible')
@@ -174,7 +180,10 @@ FIN""")
         self.ok('openvpn' in m.sh('ls /usr/lib/NetworkManager/VPN/'), 'OpenVPN pris en charge')
 
         # Antivirus : signatures, puis le fichier d'essai standard, inoffensif, dans Téléchargements.
-        if m.attendre('ls /var/lib/clamav/daily.c?d /var/lib/clamav/main.c?d', 600 * self.lent, 15):
+        # Pendant l'attente, la souris bouge : sans personne devant lui, l'ordinateur se verrouillerait. ESSAI_SIGNATURES raccourcit l'attente
+        # (en secondes) là où les signatures ne peuvent pas être téléchargées.
+        bouger = "su ada -c 'DISPLAY=:0 xdotool mousemove_relative 1 0 mousemove_relative -- -1 0'"
+        if m.attendre(f'{bouger}; ls /var/lib/clamav/daily.c?d /var/lib/clamav/main.c?d', int(os.environ.get('ESSAI_SIGNATURES', 600 * self.lent)), 15):
             m.sh(f"printf %s {shlex.quote(EICAR)} > /tmp/f; chmod 644 /tmp/f; su ada -c 'cp /tmp/f ~/Téléchargements/facture.exe'; rm /tmp/f")
             self.ok(m.attendre('test ! -e /home/ada/Téléchargements/facture.exe && ls /home/ada/.local/share/app.lumenos.desktop/quarantaine/*.q', 120 * self.lent), 'menace mise en quarantaine')
             self.capture('antivirus')
