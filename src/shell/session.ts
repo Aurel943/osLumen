@@ -1,4 +1,5 @@
 import { $ } from '../core/dom';
+import { emit } from '../core/bus';
 import { inTauri } from '../core/env';
 import { DEFAULTS, S, saveS } from '../settings/state';
 import { W, close, focusInside, getActive } from '../wm/wm';
@@ -34,7 +35,7 @@ export const lockSecured = (): boolean => !!accountLock() || hasPin();
 
 /** Pendant le verrouillage, rien derrière l'écran ne reçoit le clavier (Tab) ni la souris. */
 function setInert(on: boolean): void {
-  for (const el of document.body.children) if (!['lock', 'boot', 'sleep', 'off', 'ring'].includes(el.id)) (el as HTMLElement).inert = on;
+  for (const el of document.body.children) if (!['lock', 'boot', 'sleep', 'off', 'ring', 'kbdx'].includes(el.id)) (el as HTMLElement).inert = on;
 }
 
 /** Lève le verrouillage côté système, puis ouvre le bureau ; false si le mot de passe est refusé. */
@@ -80,6 +81,7 @@ export function lock(): Promise<void> {
   const l = $('#lock'); l.classList.remove('up', 'ask');
   $<HTMLInputElement>('#lkP').value = '';
   setInert(true);
+  emit('lock');
   return lockEngage();
 }
 /** Écran de connexion, pour un autre compte : cette session reste ouverte et verrouillée. */

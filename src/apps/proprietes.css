@@ -4,3 +4,6 @@
 .prop dl{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;margin:0;font-size:13px}
 .prop dt{color:var(--mut)}.prop dd{margin:0;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .prop dd i{color:var(--mut);font-style:normal}
+.prop input,.prop select{width:100%;padding:7px 10px;border-radius:7px;border:1px solid var(--line);background:var(--win)}
+.prop .mut{font-size:13px;color:var(--mut);margin:0 0 14px}
+.prop .fmt-e{color:#d93f3f;font-size:13px;margin:10px 0 0;min-height:18px}

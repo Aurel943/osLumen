@@ -1,0 +1,18 @@
+.dic{display:flex;flex-direction:column;height:100%}
+.dic-h{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 16px 10px;border-bottom:1px solid var(--line);background:var(--win2)}
+.dic-h canvas{width:100%;height:74px}
+.dic-h b{font-size:26px;font-weight:500;font-variant-numeric:tabular-nums}
+.dic-h p{margin:0;font-size:13px;color:var(--mut);text-align:center}
+.dic-r{width:62px;height:62px;border-radius:50%;background:#e53935;display:grid;place-items:center;transition:border-radius .15s}
+.dic-r.on{border-radius:18px;animation:dic-b 1.6s infinite}
+@keyframes dic-b{50%{box-shadow:0 0 0 9px #e5393533}}
+.eco .dic-r.on{animation:none}
+.dic-r svg{width:28px;fill:none;stroke:#fff;stroke-width:calc(1.8px / var(--z, 1));stroke-linecap:round}
+.dic-l{flex:1;overflow:auto;padding:8px}
+.dic-e{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px;border-radius:8px}.dic-e:hover{background:var(--hov)}
+.dic-e span{flex:1;min-width:150px}.dic-e span b{display:block;font-weight:500;font-size:13.5px;overflow-wrap:anywhere}.dic-e small{color:var(--mut)}
+.dic-e button{padding:6px 9px;border-radius:6px;font-size:12.5px}.dic-e button:hover{background:var(--hov)}
+.dic-e [data-j]{width:34px;height:34px;padding:0;border-radius:50%;background:color-mix(in srgb,var(--ac) 22%,transparent);display:grid;place-items:center}
+.dic-e [data-j] svg{width:20px;fill:var(--ink)}
+.dic-e audio{flex:1 1 100%;height:36px}
+.dic .empty{text-align:center;padding:24px;color:var(--mut)}

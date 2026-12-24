@@ -12,6 +12,7 @@ import { toggleFullscreen, onSummon } from '../system/window';
 import { basculer } from '../system/enregistrement';
 import { screenshot, type Quoi } from '../system/screenshot';
 import { toggleEmojis } from './emojis';
+import { toggleClavier } from './clavier';
 import { openFile } from '../apps/openFile';
 
 type Action = () => void;
@@ -51,6 +52,7 @@ export const SHORTCUTS: [string, string, string, Action][] = [
   ['g', 'Ctrl + Alt + G', 'Widgets (météo, agenda, note rapide)', () => togglePanel('wdg')],
   ['s', 'Ctrl + Alt + S', 'Capturer une zone ou une fenêtre (ou Maj + Impr. écran ; Alt + Impr. écran : la fenêtre active)', () => capturer('choix')],
   ['j', 'Ctrl + Alt + J', 'Émojis', () => toggleEmojis(ext && !ext.label ? ext.id : 0)],
+  ['k', 'Ctrl + Alt + K', 'Clavier à l’écran', () => toggleClavier()],
   ['v', 'Ctrl + Alt + V', 'Historique du presse-papiers', () => toggleClipboard()],
   ['r', 'Ctrl + Alt + R', 'Enregistrer l’écran en vidéo, ou arrêter l’enregistrement', basculer],
   ['l', 'Ctrl + Alt + L', 'Verrouiller', lock]

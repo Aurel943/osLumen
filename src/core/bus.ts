@@ -17,6 +17,8 @@ export interface Events {
   'ecrans': [];
   /** Vue des tâches fermée. */
   'taches:fin': [];
+  /** L'écran vient d'être verrouillé. */
+  'lock': [];
   /** Enregistrement de l'écran commencé ou fini. */
   'enregistrement': [];
   /** Les fenêtres ont changé (ouverture, focus, réduction, fermeture). */

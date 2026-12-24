@@ -10,6 +10,7 @@ mod contenu;
 mod ctl_cmd;
 mod drives_cmd;
 mod ecrans;
+mod capteurs;
 mod enregistrement;
 mod exe_cmd;
 mod files_cmd;
@@ -144,7 +145,8 @@ pub fn run() {
             trash_cmd::trash_empty,
             drives_cmd::drives,
             drives_cmd::drive_mount,
-            drives_cmd::drive_eject,
+            drives_cmd::drive_eject, drives_cmd::drive_format, partages_cmd::tel_ouvrir, partages_cmd::tel_fermer,
+            capteurs::cameras, capteurs::camera_debut, capteurs::camera_image, capteurs::camera_fin, capteurs::dictee_debut, capteurs::dictee_niveau, capteurs::dictee_fin,
             files_cmd::dir_details,
             files_cmd::fs_transfer, files_cmd::fs_mesure,
             niveaux::niveau_touche, frappe::clavier_zone, frappe::clavier_texte, frappe::clavier_touche, frappe::coller_dans,
@@ -255,7 +257,7 @@ pub fn run() {
             defaut_cmd::rapatrier,
             apparence::apparence_set,
             apparence::zoom_conseille,
-            xwin_cmd::screen_capture,
+            xwin_cmd::screen_capture, xwin_cmd::loupe_image,
             xwin_cmd::idle_ms,
             lock_cmd::lock_info,
             lock_cmd::lock_engage,

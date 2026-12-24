@@ -11,7 +11,7 @@ import { openApp } from '../wm/wm';
 import { errText, isSession } from './controls';
 import { scanDrive } from './security';
 
-export interface Drive { id: string; disk: string; name: string; size: number; free: number | null; mount: string | null; seg: string | null; usable: boolean; encrypted: boolean; /** Dossier partagé du réseau, et nom utilisé pour s'y connecter. */ net?: boolean; user?: string }
+export interface Drive { id: string; disk: string; name: string; size: number; free: number | null; mount: string | null; seg: string | null; usable: boolean; encrypted: boolean; /** Dossier partagé du réseau, et nom utilisé pour s'y connecter. */ net?: boolean; user?: string; /** Téléphone ou appareil photo branché en USB. */ tel?: boolean }
 
 /** Disques externes branchés. */
 export let DRIVES: Drive[] = [];
@@ -42,9 +42,14 @@ async function poll(): Promise<void> {
   for (const id of [...seen]) if (!v.some(d => d.id === id)) seen.delete(id);
   // Écran verrouillé : rien ne s'ouvre avant le déverrouillage.
   if (isLocked()) return;
-  const fresh = v.filter(d => !d.net && !seen.has(d.id));
+  const fresh = v.filter(d => (!d.net || d.tel) && !seen.has(d.id));
   fresh.forEach(d => seen.add(d.id));
   for (const d of fresh) {
+    if (d.tel) {
+      if (!first) annonce('Clés USB et disques', 'Téléphone branché', `« ${d.name} » : déverrouillez-le, puis cliquez ici pour voir ses photos et ses fichiers.`, () => { openTel(d).then(s => openApp('files', [s]), e => toast('Téléphone fermé', errText(e), 'error')); });
+      continue;
+    }
+    if (!d.usable && !d.encrypted) { if (!first) annonce('Clés USB et disques', 'Disque non formaté', `« ${d.name} » est vide : cliquez pour le préparer.`, () => { void import('../apps/formater').then(m => m.formater(document.body, d)); }); continue; }
     if (d.encrypted) { if (!first) annonce('Clés USB et disques', 'Disque chiffré', `« ${d.name} » ne peut pas être ouvert ici.`); continue; }
     // Hors de la session Lumen OS, le bureau de l'ordinateur ouvre lui-même les disques.
     const seg = d.seg ?? (session ? await openDrive(d).catch(() => null) : null);
@@ -59,6 +64,28 @@ export async function openDrive(d: Drive): Promise<string> {
   const o = await invoke<Drive>('drive_mount', { id: d.id });
   setDrives(DRIVES.map(x => (x.id === o.id ? { ...x, ...o } : x)));
   return o.seg!;
+}
+
+/** Ouvre un téléphone branché en USB ; renvoie le premier élément de ses chemins. */
+export async function openTel(d: Drive): Promise<string> {
+  const o = await invoke<Drive>('tel_ouvrir', { id: d.id });
+  setDrives(DRIVES.map(x => (x.id === o.id ? o : x)));
+  return o.seg!;
+}
+export async function closeTel(d: Drive): Promise<void> {
+  busy = true;
+  try { await invoke('tel_fermer', { id: d.id }); setDrives(DRIVES.map(x => (x.id === d.id ? { ...x, mount: null, seg: null } : x))); toast('Téléphone fermé', `Vous pouvez débrancher « ${d.name} ».`); }
+  catch (e) { toast('Fermeture impossible', errText(e), 'error'); } finally { busy = false; }
+}
+/** Efface tout le disque et le prépare ; renvoie le disque neuf, ouvert. */
+export async function formatDrive(d: Drive, nom: string, genre: string): Promise<Drive> {
+  busy = true;
+  try {
+    const n = await invoke<Drive>('drive_format', { id: d.id, nom, genre });
+    seen.add(n.id);
+    setDrives([...DRIVES.filter(x => x.disk !== d.disk), n]);
+    return n;
+  } finally { busy = false; }
 }
 
 /** Ouvre un partage du réseau (« nas/photos »), ou liste ceux d'un serveur (« nas »). Erreurs « besoin » et « refus » : voir `partages_cmd.rs`. */
@@ -84,7 +111,7 @@ let reopened = false;
 async function reopen(): Promise<void> {
   if (reopened) return;
   reopened = true;
-  for (const d of DRIVES.filter(x => x.net && !x.mount)) await connectShare(shareAddress(d), d.user).catch(() => { /* serveur éteint : un clic dans Fichiers réessaiera */ });
+  for (const d of DRIVES.filter(x => x.net && !x.tel && !x.mount)) await connectShare(shareAddress(d), d.user).catch(() => { /* serveur éteint : un clic dans Fichiers réessaiera */ });
 }
 
 /** Éjecte le disque entier : il peut ensuite être débranché. */

@@ -81,15 +81,106 @@ pub fn liste(app: Option<&tauri::AppHandle>) -> Vec<Drive> {
     o.retain(|(p, _)| noms.iter().any(|n| est_dossier_de(n, p)));
     let disque = |p: &Partage, m: Option<&PathBuf>| Drive {
         id: p.uri(), disk: p.uri(), name: p.nom(), size: 0, free: None, mount: m.map(|m| m.to_string_lossy().into_owned()),
-        seg: m.map(|_| p.seg()), usable: true, encrypted: false, net: true, user: p.user.clone(),
+        seg: m.map(|_| p.seg()), usable: true, encrypted: false, net: true, user: p.user.clone(), tel: false,
     };
     let mut v: Vec<Drive> = o.iter().map(|(p, m)| disque(p, Some(m))).collect();
     for p in app.map(retenus).unwrap_or_default() { if !v.iter().any(|d| d.id == p.uri()) { v.push(disque(&p, None)); } }
+    v.extend(telephones::liste(&noms));
     v.sort_by(|a, b| a.name.cmp(&b.name));
     v
 }
 #[cfg(not(target_os = "linux"))]
 pub fn liste(_: Option<&tauri::AppHandle>) -> Vec<Drive> { vec![] }
+
+/// Téléphones et appareils photo branchés en USB (MTP et PTP), ouverts par GVFS comme les partages.
+#[cfg(target_os = "linux")]
+mod telephones {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    pub fn de(uri: &str) -> bool { uri.starts_with("mtp://") || uri.starts_with("gphoto2://") }
+    /// « gio mount -li » : (nom, adresse) des téléphones.
+    pub fn lire(t: &str) -> Vec<(String, String)> {
+        let (mut nom, mut v) = (String::new(), Vec::<(String, String)>::new());
+        for l in t.lines().map(str::trim) {
+            if let Some(n) = l.strip_prefix("Volume(").and_then(|l| l.split_once("): ")) { nom = n.1.split(" -> ").next().unwrap_or(n.1).trim().replace('/', "-"); }
+            else if let Some(u) = l.strip_prefix("activation_root=").filter(|u| de(u)) {
+                if v.iter().any(|x| x.1 == u) { continue; }
+                let base = if nom.is_empty() { "Téléphone".to_string() } else { nom.clone() };
+                let mut n = base.clone();
+                for i in 2.. { if v.iter().any(|x| x.0 == n) { n = format!("{base} {i}"); } else { break; } }
+                v.push((n, u.to_string()));
+            }
+        }
+        v
+    }
+    /// Appareils USB qui parlent MTP ou PTP, lus dans /sys : sans eux, rien d'autre n'est lancé.
+    fn branches() -> String {
+        let lu = |p: &std::path::Path, f: &str| std::fs::read_to_string(p.join(f)).unwrap_or_default();
+        let mut v: Vec<String> = std::fs::read_dir("/sys/bus/usb/devices").into_iter().flatten().flatten().map(|e| e.path())
+            .filter(|p| lu(p, "bInterfaceClass").trim() == "06" || lu(p, "interface").to_uppercase().contains("MTP"))
+            .map(|p| p.to_string_lossy().into_owned()).collect();
+        v.sort(); v.join(" ")
+    }
+    type Vus = (String, Option<Instant>, Vec<(String, String)>);
+    static VUS: Mutex<Vus> = Mutex::new((String::new(), None, Vec::new()));
+    fn connus() -> Vec<(String, String)> {
+        let b = branches();
+        let mut g = VUS.lock().unwrap_or_else(|e| e.into_inner());
+        if b.is_empty() { *g = (b, None, vec![]); return vec![]; }
+        if g.0 != b || g.1.is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
+            let l = crate::ctl_cmd::ok_for("gio", &["mount", "-li"], 8).map(|s| lire(&s)).unwrap_or_default();
+            *g = (b, Some(Instant::now()), l);
+        }
+        g.2.clone()
+    }
+    /// Dossier GVFS d'un téléphone (« mtp:host=Google_Pixel_7 ») : le même appareil que l'adresse « mtp://Google_Pixel_7/ ».
+    pub fn est_dossier_de(dossier: &str, uri: &str) -> bool {
+        let Some((s, h)) = uri.split_once("://") else { return false };
+        dossier.strip_prefix(s).and_then(|d| d.strip_prefix(":host=")).is_some_and(|d| decoder(d) == decoder(h.trim_end_matches('/')))
+    }
+    pub fn liste(noms: &[String]) -> Vec<Drive> {
+        let racine = dossier_gvfs();
+        connus().into_iter().map(|(nom, uri)| {
+            let m = noms.iter().find(|n| est_dossier_de(n, &uri)).and_then(|n| racine.as_ref().map(|r| r.join(n)));
+            // « (USB) » : une clé peut porter le même nom qu'un téléphone.
+            Drive { id: uri.clone(), disk: uri, seg: m.as_ref().map(|_| format!("{PREFIX}{nom} (USB)")), name: nom, size: 0, free: None, mount: m.map(|m| m.to_string_lossy().into_owned()),
+                usable: true, encrypted: false, net: true, user: String::new(), tel: true }
+        }).collect()
+    }
+}
+
+/// Ouvre un téléphone branché : il doit être déverrouillé et accepter le transfert de fichiers.
+#[tauri::command]
+pub async fn tel_ouvrir(app: tauri::AppHandle, id: String) -> Result<Drive, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let d = tauri::async_runtime::spawn_blocking(move || {
+            let l = || liste(None).into_iter().find(|d| d.tel && d.id == id);
+            let d = l().ok_or("téléphone débranché")?;
+            if d.mount.is_none() {
+                let u = d.id.clone();
+                gvfs::attendre(40, || gvfs::monter(u, String::new(), None)).map_err(|_| "déverrouillez le téléphone, puis choisissez « Transfert de fichiers » (Android) ou « Se fier à cet ordinateur » (iPhone), et réessayez")?;
+            }
+            l().filter(|d| d.mount.is_some()).ok_or_else(|| "le téléphone est ouvert, mais son dossier est indisponible (paquet gvfs-fuse manquant)".to_string())
+        }).await.map_err(|e| e.to_string())??;
+        crate::drives_cmd::allow(&app, std::slice::from_ref(&d));
+        Ok(d)
+    }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = (app, id); Err("indisponible sur ce système".into()) }
+}
+/// Ferme un téléphone : il peut être débranché.
+#[tauri::command]
+pub async fn tel_fermer(id: String) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        if !telephones::de(&id) { return Err("ce n’est pas un téléphone".into()); }
+        tauri::async_runtime::spawn_blocking(move || gvfs::demonter(&id)).await.map_err(|e| e.to_string())?
+    }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = id; Err("indisponible sur ce système".into()) }
+}
 
 #[cfg(target_os = "linux")]
 mod gvfs {
@@ -272,6 +363,15 @@ mod tests {
         assert_eq!(p.seg(), "disque:Photos été sur nas");
         assert!(est_dossier_de("smb-share:server=nas,share=photos%20%C3%A9t%C3%A9,user=ada", &p));
         for x in ["smb-share:server=nas2,share=photos%20%C3%A9t%C3%A9", "sftp:host=nas", "smb-share:server=nas,share=photos"] { assert!(!est_dossier_de(x, &p), "{x}"); }
+    }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn telephones_branches() {
+        let t = "Drive(0): Disque\n  Type: GProxyDrive (GProxyVolumeMonitorUDisks2)\n  Volume(0): CLE\n    ids:\n     uuid: '1'\n    can_mount=1\nVolume(0): Pixel 7\n  Type: GProxyVolume (GProxyVolumeMonitorMTP)\n  ids:\n   unix-device: '/dev/bus/usb/001/005'\n  activation_root=mtp://Google_Pixel_7_1A2B/\n  themed icons:  [phone]\nVolume(1): Pixel 7\n  activation_root=mtp://Google_Pixel_7_9Z/\nVolume(2): iPhone\n  activation_root=gphoto2://Apple_Inc._iPhone_00/\nVolume(3): x\n  activation_root=afc://1/\n";
+        let l = telephones::lire(t);
+        assert_eq!(l.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["Pixel 7", "Pixel 7 2", "iPhone"]);
+        assert!(telephones::est_dossier_de("mtp:host=Google_Pixel_7_1A2B", &l[0].1) && !telephones::est_dossier_de("mtp:host=Google_Pixel_7_1A2B", &l[1].1));
+        assert!(telephones::est_dossier_de("gphoto2:host=Apple_Inc._iPhone_00", &l[2].1) && !telephones::est_dossier_de("smb-share:server=x", &l[2].1));
     }
     #[test]
     fn annonces_du_reseau() {

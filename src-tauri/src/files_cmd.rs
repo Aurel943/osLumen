@@ -89,6 +89,23 @@ fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
     b.sync_all()
 }
 
+/// Copie vers un téléphone : il n'accepte ni nom provisoire ni écriture morceau par morceau, GIO lui envoie chaque
+/// fichier d'un bloc. Un fichier incomplet est retiré.
+#[cfg(target_os = "linux")]
+fn vers_telephone(from: &Path, to: &Path) -> Result<(), String> {
+    if from.symlink_metadata().map_err(|e| io_text(&e))?.is_dir() {
+        std::fs::create_dir(to).map_err(|e| io_text(&e))?;
+        for e in std::fs::read_dir(from).map_err(|e| io_text(&e))?.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')) {
+            vers_telephone(&e.path(), &to.join(e.file_name()))?;
+        }
+        return Ok(());
+    }
+    let (a, b) = (from.to_str().ok_or("nom refusé")?, to.to_str().ok_or("nom refusé")?);
+    crate::ctl_cmd::ok_for("gio", &["copy", "--", a, b], 3600).map(|_| ()).map_err(|e| { let _ = std::fs::remove_file(to); e.lines().last().unwrap_or("échec").trim().to_string() })
+}
+#[cfg(target_os = "linux")]
+fn sur_telephone(p: &Path) -> bool { let s = p.to_string_lossy(); s.starts_with("/run/user/") && (s.contains("/gvfs/mtp:host=") || s.contains("/gvfs/gphoto2:host=")) }
+
 /// Copie récursive. `hidden` : emporte aussi les fichiers cachés (déplacement : rien ne doit être perdu).
 fn copy_tree(from: &Path, to: &Path, hidden: bool) -> std::io::Result<()> {
     let m = from.symlink_metadata()?;
@@ -110,6 +127,14 @@ fn copy_tree(from: &Path, to: &Path, hidden: bool) -> std::io::Result<()> {
         copy_tree(&e.path(), &to.join(e.file_name()), hidden)?;
     }
     Ok(())
+}
+
+/// Retire ce qui vient d'être copié, sans les fichiers cachés laissés de côté.
+#[cfg(target_os = "linux")]
+fn retirer_copie(p: &Path) -> std::io::Result<()> {
+    if !p.symlink_metadata()?.is_dir() { return std::fs::remove_file(p); }
+    for e in std::fs::read_dir(p)?.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')) { retirer_copie(&e.path())?; }
+    std::fs::remove_dir(p)
 }
 
 fn wipe(p: &Path) -> std::io::Result<()> {
@@ -134,6 +159,13 @@ pub fn transfer(from: &Path, to: &Path, cut: bool) -> Result<(), String> {
     if to.symlink_metadata().is_ok() { return Err("existe déjà".into()); }
     if to.starts_with(from) { return Err("un dossier ne peut pas aller dans lui-même".into()); }
     if cut && std::fs::rename(from, to).is_ok() { return Ok(()); }
+    #[cfg(target_os = "linux")]
+    if sur_telephone(to) {
+        vers_telephone(from, to)?;
+        // L'original part seulement si tout est arrivé ; ses fichiers cachés, non copiés, le retiennent.
+        if cut { retirer_copie(from).map_err(|e| format!("copié, mais l’original n’a pas pu être retiré ({})", io_text(&e)))?; }
+        return Ok(());
+    }
     let name = to.file_name().ok_or("chemin refusé")?.to_string_lossy();
     let tmp = to.with_file_name(format!(".lumen-{}-{}", std::process::id(), name.chars().take(60).collect::<String>()));
     let _ = wipe(&tmp);

@@ -11,6 +11,8 @@ import { plier } from '../../fs/texte';
 import { resetRecent } from '../../fs/recent';
 import { openApp, type Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
+import { FORCES, setLoupe } from '../../shell/loupe';
+import { setClavier } from '../../shell/clavier';
 import { toast } from '../../shell/toast';
 import { changeVolume } from '../../shell/quick';
 import { openWelcome } from '../../shell/welcome';
@@ -115,7 +117,9 @@ export function initSettings(w: Win, arg?: unknown): void {
     region: regionSection,
     acces: () => group('Voir',
       toggle('contrast', S.contrast, 'Contraste élevé', 'Textes et bordures plus marqués, sans transparence ni animation ; contour épais autour de l’élément choisi au clavier'),
-      card('Textes plus grands', 'Dans Écran › Taille de l’affichage', '<span class="btns"><button data-cat="ecran">Ouvrir</button></span>', 'zoom grossir')) + group('Entendre et naviguer',
+      card('Textes plus grands', 'Dans Écran › Taille de l’affichage', '<span class="btns"><button data-cat="ecran">Ouvrir</button></span>', 'zoom grossir'),
+      session ? card('Loupe', 'Un cadre montre en grand ce qui entoure la souris, dans toutes les applis', select('loupe', 'Loupe', [['0', 'Fermée'], ...FORCES.map((f): [string, string] => [String(f), `× ${f}`])], String(S.loupe)), 'agrandir zoom')
+        : card('Loupe', 'Dans Lumen OS installé, un cadre montre en grand ce qui entoure la souris. Ici, Ctrl et + agrandissent toute la page.', '', 'agrandir zoom')) + group('Écrire', toggle('clavierEcran', S.clavierEcran, 'Clavier à l’écran', 'À la souris ou au doigt, dans toutes les applis et sur l’écran de verrouillage (Ctrl + Alt + K)', 'tactile virtuel touches')) + group('Entendre et naviguer',
       reader === null ? '' : toggle('reader', reader, 'Lecteur d’écran (Orca)', 'Lit à voix haute l’interface et les applis ; Orca + Q pour l’arrêter'),
       card('Au clavier', 'Tab et Maj + Tab passent d’un élément à l’autre, Entrée ou Espace l’activent. Alt + Q change de fenêtre, Ctrl + Alt + Tab ouvre la vue des tâches ; tous les raccourcis sont dans À propos.', '', 'raccourcis')),
     compte: () => group('Protection', card('Sécurité de l’ordinateur', 'Antivirus, quarantaine, pare-feu, correctifs automatiques', '<span class="btns"><button data-secu>Ouvrir Sécurité</button></span>', 'virus antivirus malware protection')) + group('Compte', card('Photo', 'Dans le menu Démarrer et sur l’écran de verrouillage', `${S.avatar ? `<img class="avp" src="${S.avatar}" alt="">` : ''}<span class="btns">${S.avatar ? '<button data-avx>Retirer</button>' : ''}<button data-avp>Choisir…</button></span>`, 'image profil avatar portrait'), card('Nom affiché', '', `<input type="text" value="${esc(S.user)}" data-name maxlength="30" aria-label="Nom affiché">`, 'utilisateur')) + group('Verrouillage',
@@ -210,6 +214,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     else if (d.tg === 'shell') { S.shell = !S.shell; setShellMode(S.shell).catch(() => {}).finally(() => setTimeout(sync, 150)); }
     else if (d.tg === 'auto') { setAutostart(!auto).then(() => toast(auto ? 'Lumen OS ne démarrera plus avec la session' : 'Lumen OS démarrera avec la session'), err => toast('Réglage impossible', String(err))).finally(sync); return; }
     else if (d.tg === 'restore') S.restore = !S.restore;
+    else if (d.tg === 'clavierEcran') { setClavier(!S.clavierEcran); return; }
     else if (d.tg === 'contrast') S.contrast = !S.contrast;
     else if (d.tg === 'clip') { S.clipHist = !S.clipHist; if (!S.clipHist) clearClipboard(); }
     else if (d.tg === 'contenu') { S.contenu = !S.contenu; saveS(); void majContenu(); }
@@ -267,6 +272,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       return;
     }
     if ('search' in t.dataset) { S.search = t.value; saveS(); return; }
+    if ((e.target as HTMLElement).dataset.loupe !== undefined) { setLoupe(+(e.target as HTMLSelectElement).value); return; }
     if (!sesChange(w, t) && !hwChange(w, t) && !sysChange(w, t)) adminChange(w, t);
   });
   r();

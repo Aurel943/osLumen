@@ -344,6 +344,25 @@ pub(crate) mod x {
             Ok(super::bgrx_to_rgba(w as u32, h as u32, &img.data))
         }).unwrap_or_else(sans_x)
     }
+    /// Loupe : `l` × `h` pixels autour de la souris (l'image s'arrête au bord de l'écran, sans se décaler).
+    /// En-tête : largeur, hauteur, souris dans l'image (x, y), souris dans l'écran (x, y) ; puis les pixels RGBA.
+    pub fn loupe(l: u16, h: u16) -> Result<Vec<u8>, String> {
+        use x11rb::protocol::xproto::ImageFormat;
+        with(|x| {
+            let s = |e: &dyn std::fmt::Display| e.to_string();
+            let g = x.c.get_geometry(x.root).map_err(|e| s(&e))?.reply().map_err(|e| s(&e))?;
+            let p = x.c.query_pointer(x.root).map_err(|e| s(&e))?.reply().map_err(|e| s(&e))?;
+            let (l, h) = (l.min(g.width), h.min(g.height));
+            let (gx, gy) = ((p.root_x as i32 - l as i32 / 2).clamp(0, (g.width - l) as i32), (p.root_y as i32 - h as i32 / 2).clamp(0, (g.height - h) as i32));
+            let img = x.c.get_image(ImageFormat::Z_PIXMAP, x.root, gx as i16, gy as i16, l, h, !0).map_err(|e| s(&e))?.reply().map_err(|e| s(&e))?;
+            if img.data.len() != l as usize * h as usize * 4 { return Err("format d'écran non pris en charge".into()); }
+            let rgba = super::bgrx_to_rgba(l as u32, h as u32, &img.data);
+            let mut v = rgba[..8].to_vec();
+            for n in [p.root_x as i32 - gx, p.root_y as i32 - gy, p.root_x as i32, p.root_y as i32] { v.extend(n.to_le_bytes()); }
+            v.extend(&rgba[8..]);
+            Ok(v)
+        }).unwrap_or_else(sans_x)
+    }
     /// Temps écoulé depuis la dernière action au clavier ou à la souris, dans n'importe quelle appli.
     pub fn idle_ms() -> Option<u64> {
         use x11rb::protocol::screensaver::ConnectionExt as _;
@@ -486,6 +505,18 @@ pub async fn screen_capture() -> Result<tauri::ipc::Response, String> {
     { tauri::async_runtime::spawn_blocking(x::capture).await.map_err(|e| e.to_string())?.map(tauri::ipc::Response::new) }
     #[cfg(not(target_os = "linux"))]
     { Err("non pris en charge sur ce système".into()) }
+}
+
+/// Ce qui entoure la souris, pour la loupe (session Lumen OS).
+#[tauri::command]
+pub async fn loupe_image(l: u16, h: u16) -> Result<tauri::ipc::Response, String> {
+    #[cfg(target_os = "linux")]
+    if crate::lock_cmd::in_session() {
+        let (l, h) = (l.clamp(16, 2000), h.clamp(16, 1200));
+        return tauri::async_runtime::spawn_blocking(move || x::loupe(l, h)).await.map_err(|e| e.to_string())?.map(tauri::ipc::Response::new);
+    }
+    let _ = (l, h);
+    Err("disponible dans la session Lumen OS".into())
 }
 
 /// Inactivité de l'utilisateur (ms), pour le verrouillage automatique ; 0 si une appli l'empêche (vidéo en cours).
