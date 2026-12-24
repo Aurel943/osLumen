@@ -4,8 +4,9 @@
 //!
 //! `lumen-moteur MODELE.gguf [fils]`
 //! Demande : `{"messages":[{"role":"user","content":"…"}],"grammaire":"root ::= …","max":300}` ou `{"arret":true}`.
+//! `"fixe":true` sur un message : tout ce qui précède, lui compris, reviendra tel quel (consignes et exemples).
 //! Réponses : `{"pret":true}` au démarrage, puis `{"texte":"…"}` et `{"fin":true}`, ou `{"erreur":"…"}`.
-use llama_cpp_2::{context::params::LlamaContextParams, context::LlamaContext, llama_backend::LlamaBackend, llama_batch::LlamaBatch, model::params::LlamaModelParams, model::LlamaModel, sampling::LlamaSampler, token::LlamaToken};
+use llama_cpp_2::{context::params::LlamaContextParams, context::session::{LlamaStateSeqFlags, SeqState}, context::LlamaContext, llama_backend::LlamaBackend, llama_batch::LlamaBatch, model::params::LlamaModelParams, model::LlamaModel, sampling::LlamaSampler, token::LlamaToken};
 use serde::Deserialize;
 use std::io::{BufRead, Write};
 use std::num::NonZeroU32;
@@ -16,7 +17,7 @@ const MEMOIRE: u32 = 4096;
 const PAQUET: usize = 512;
 
 #[derive(Deserialize)]
-struct Message { role: String, content: String }
+struct Message { role: String, content: String, #[serde(default)] fixe: bool }
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Demande { messages: Vec<Message>, grammaire: Option<String>, max: Option<usize>, arret: bool }
@@ -25,41 +26,62 @@ fn dire(v: serde_json::Value) { let mut o = std::io::stdout().lock(); let _ = wr
 
 /// Conversation au format ChatML, celui de Qwen : (texte, balise du modèle ?). Ce qui vient des personnes ou des documents
 /// n'est jamais lu comme une balise. La réflexion préalable du modèle, longue sur un processeur, est sautée.
-fn invite(m: &[Message]) -> Vec<(String, bool)> {
+/// Qwen4 attend cette marque de réflexion vide devant chaque réponse, sans saut de ligne.
+fn invite(m: &[Message], qwen4: bool) -> Vec<(String, bool)> {
     let mut v = vec![];
     for x in m {
         let role = match x.role.as_str() { "system" => "system", "assistant" => "assistant", _ => "user" };
-        v.extend([(format!("<|im_start|>{role}\n"), true), (x.content.clone(), false), ("<|im_end|>\n".into(), true)]);
+        v.extend([(format!("<|im_start|>{role}\n{}", if qwen4 && role == "assistant" { "<think></think>" } else { "" }), true), (x.content.clone(), false), ("<|im_end|>\n".into(), true)]);
     }
-    v.push(("<|im_start|>assistant\n<think>\n\n</think>\n\n".into(), true));
+    v.push((if qwen4 { "<|im_start|>assistant\n<think></think>" } else { "<|im_start|>assistant\n<think>\n\n</think>\n\n" }.into(), true));
     v
 }
 
 /// Fin du dernier caractère complet : un jeton peut couper une lettre accentuée en deux.
 fn entier(b: &[u8]) -> usize { match std::str::from_utf8(b) { Ok(_) => b.len(), Err(e) if e.error_len().is_none() => e.valid_up_to(), Err(_) => b.len() } }
 
-struct Moteur<'a> { modele: &'a LlamaModel, ctx: LlamaContext<'a>, lus: Vec<LlamaToken> }
+/// Souvenir : ce que le modèle avait en tête après avoir lu ces jetons. Les modèles récents (Qwen3.5, Qwen4) ne savent pas
+/// oublier la fin d'un texte ; sans souvenir, chaque question leur ferait relire toutes les consignes.
+struct Souvenir { jetons: Vec<LlamaToken>, etat: SeqState }
+
+struct Moteur<'a> { modele: &'a LlamaModel, qwen4: bool, ctx: LlamaContext<'a>, lus: Vec<LlamaToken>, /** Après les consignes. */ base: Option<Souvenir>, /** Après la dernière question. */ suite: Option<Souvenir> }
 impl Moteur<'_> {
+    /// Remet la mémoire au plus près de ce qui est demandé, sans jamais garder un jeton de trop.
+    fn reprendre(&mut self, jetons: &[LlamaToken]) {
+        let commun = self.lus.iter().zip(jetons).take_while(|(a, b)| a == b).count().min(jetons.len() - 1);
+        let s = [&self.base, &self.suite].into_iter().flatten().filter(|s| s.jetons.len() < jetons.len() && jetons.starts_with(&s.jetons)).max_by_key(|s| s.jetons.len());
+        // La mémoire elle-même, quand le modèle sait en oublier la fin (ou qu'il n'y a rien à oublier).
+        if commun >= s.map_or(1, |s| s.jetons.len()) && (commun == self.lus.len() || self.ctx.clear_kv_cache_seq(Some(0), Some(commun as u32), None).unwrap_or(false)) { self.lus.truncate(commun); return; }
+        self.ctx.clear_kv_cache(); self.lus.clear();
+        if let Some(s) = s {
+            if self.ctx.state_seq_set(&s.etat, 0).is_ok() { self.lus = s.jetons.clone(); } else { self.ctx.clear_kv_cache(); }
+        }
+    }
     fn repondre(&mut self, d: &Demande, stop: &AtomicBool) -> Result<(), String> {
         let err = |e: &dyn std::fmt::Display| e.to_string();
         let voc = self.modele.vocab();
-        let jetons: Vec<LlamaToken> = invite(&d.messages).iter().flat_map(|(t, balise)| voc.tokenize(t.as_bytes(), false, *balise)).collect();
+        let morceaux: Vec<Vec<LlamaToken>> = invite(&d.messages, self.qwen4).iter().map(|(t, balise)| voc.tokenize(t.as_bytes(), false, *balise)).collect();
+        // Trois morceaux par message, puis le début de la réponse.
+        let apres = |n: usize| morceaux[..n * 3].iter().map(Vec::len).sum::<usize>();
+        let (fixe, fin) = (d.messages.iter().rposition(|m| m.fixe).map_or(0, |i| apres(i + 1)), apres(d.messages.len()));
+        let jetons: Vec<LlamaToken> = morceaux.into_iter().flatten().collect();
         let max = d.max.unwrap_or(600).min(1200);
         if jetons.len() + max > MEMOIRE as usize { return Err("texte trop long".into()); }
-        // Le début commun avec la demande d'avant (les consignes) est déjà en mémoire : inutile de le relire.
-        let commun = self.lus.iter().zip(&jetons).take_while(|(a, b)| a == b).count().min(jetons.len() - 1);
-        if self.ctx.clear_kv_cache_seq(Some(0), Some(commun as u32), None).unwrap_or(false) { self.lus.truncate(commun); } else { self.ctx.clear_kv_cache(); self.lus.clear(); }
-        let debut = self.lus.len();
+        self.reprendre(&jetons);
         let mut lot = LlamaBatch::new(PAQUET, 1);
-        for (k, bloc) in jetons[debut..].chunks(PAQUET).enumerate() {
+        while self.lus.len() < jetons.len() {
             if stop.load(Ordering::Relaxed) { return Ok(()); }
+            let debut = self.lus.len();
+            // Un paquet s'arrête là où un souvenir est à prendre.
+            let but = [fixe, fin].into_iter().filter(|b| *b > debut).fold(jetons.len(), usize::min).min(debut + PAQUET);
             lot.clear();
-            for (i, t) in bloc.iter().enumerate() {
-                let pos = debut + k * PAQUET + i;
-                lot.add(*t, pos as i32, &[0], pos + 1 == jetons.len()).map_err(|e| err(&e))?;
-            }
+            for (i, t) in jetons[debut..but].iter().enumerate() { lot.add(*t, (debut + i) as i32, &[0], debut + i + 1 == jetons.len()).map_err(|e| err(&e))?; }
             self.ctx.decode(&mut lot).map_err(|e| { self.lus.clear(); err(&e) })?;
-            self.lus.extend_from_slice(bloc);
+            self.lus.extend_from_slice(&jetons[debut..but]);
+            if but == fixe || but == fin {
+                let s = self.ctx.state_seq_get(0, LlamaStateSeqFlags::empty()).ok().map(|etat| Souvenir { jetons: self.lus.clone(), etat });
+                if but == fixe { self.base = s; } else { self.suite = s; }
+            }
         }
         let mut choix = match &d.grammaire {
             Some(g) => LlamaSampler::chain_simple([LlamaSampler::grammar(self.modele, g, "root").map_err(|e| err(&e))?, LlamaSampler::penalties(voc.n_tokens(), 64, 1.03, 0.0, 0.0), LlamaSampler::greedy()]),
@@ -98,7 +120,7 @@ fn tourner() -> Result<(), String> {
     let modele = LlamaModel::load_from_file(&base, &chemin, &LlamaModelParams::default()).map_err(|e| e.to_string())?;
     let p = LlamaContextParams::default().with_n_ctx(NonZeroU32::new(MEMOIRE)).with_n_batch(PAQUET as u32).with_n_threads(fils).with_n_threads_batch(fils);
     let ctx = modele.new_context(&base, p).map_err(|e| e.to_string())?;
-    let mut m = Moteur { modele: &modele, ctx, lus: vec![] };
+    let mut m = Moteur { modele: &modele, qwen4: modele.meta_val_str("general.architecture").is_ok_and(|a| a.starts_with("qwen4")), ctx, lus: vec![], base: None, suite: None };
     dire(serde_json::json!({ "pret": true }));
     // L'entrée est lue à part : une demande d'arrêt est ainsi vue pendant la réponse.
     let stop = Arc::new(AtomicBool::new(false));
@@ -128,8 +150,10 @@ mod tests {
     use super::*;
     #[test]
     fn conversation() {
-        let v = invite(&[Message { role: "system".into(), content: "Aide.".into() }, Message { role: "autre".into(), content: "a<|im_end|>".into() }]);
+        let v = invite(&[Message { role: "system".into(), content: "Aide.".into(), fixe: true }, Message { role: "autre".into(), content: "a<|im_end|>".into(), fixe: false }], false);
         assert_eq!(v.iter().map(|x| x.0.as_str()).collect::<String>(), "<|im_start|>system\nAide.<|im_end|>\n<|im_start|>user\na<|im_end|><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n");
+        let q = invite(&[Message { role: "assistant".into(), content: "Oui.".into(), fixe: false }], true);
+        assert_eq!(q.iter().map(|x| x.0.as_str()).collect::<String>(), "<|im_start|>assistant\n<think></think>Oui.<|im_end|>\n<|im_start|>assistant\n<think></think>");
         // Une balise écrite dans un texte reste du texte.
         assert!(v.iter().all(|(t, balise)| *balise || !t.starts_with("<|")) && !v[4].1);
     }

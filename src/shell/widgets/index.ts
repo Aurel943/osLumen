@@ -1,5 +1,5 @@
 /**
- * Widgets (bouton à gauche de la barre des tâches, Ctrl + Alt + G) : météo de la ville choisie, agenda du jour
+ * Widgets (bouton à gauche de la barre des tâches, Ctrl + Alt + G) : assistant, météo de la ville choisie, agenda du jour
  * et du lendemain (appli Calendrier), note rapide et état de l'ordinateur.
  */
 import './widgets.css';
@@ -7,7 +7,10 @@ import { $, esc } from '../../core/dom';
 import { on } from '../../core/bus';
 import { noter } from '../../core/historique';
 import { store } from '../../core/store';
-import { openApp } from '../../wm/wm';
+import { ico as icoAppli, openApp } from '../../wm/wm';
+import { EXEMPLES } from '../../assistant/agir';
+import { demander } from '../demande';
+import { closePanels } from '../panelBase';
 import { loadEvents } from '../../apps/calendar/store';
 import { dayKey, eventsOn } from '../../apps/calendar/events';
 import { lastInfo } from '../../system/live';
@@ -45,6 +48,10 @@ function meteoHTML(m: Meteo | null): string {
     <p class="wg-mut ${vieux ? 'vieux' : ''}">Mis à jour ${ilYa(m.t)} · <button class="wg-lien" data-maj>Actualiser</button> · <button class="wg-lien" data-change>Changer de ville</button></p>`;
 }
 
+const iaHTML = (): string => `<h4>Assistant IA</h4><form class="wg-ia" data-ia>${icoAppli('assistant', 30)}<input name="q" maxlength="1500" autocomplete="off" placeholder="Demandez-moi…" aria-label="Demander à l’assistant"><button class="pri">Demander</button></form>
+    <div class="wg-ex">${EXEMPLES.slice(0, 3).map(x => `<button data-ex>${esc(x)}</button>`).join('')}</div>
+    <button class="wg-lien" data-asst>Ouvrir l’assistant</button>`;
+
 function agendaHTML(): string {
   const evs = loadEvents(), auj = new Date(), dem = new Date(Date.now() + 86_400_000);
   const ligne = (e: { time: string; title: string }) => `<li><span>${e.time || 'Journée'}</span>${esc(e.title)}</li>`;
@@ -73,13 +80,23 @@ function render(m: Meteo | null = derniere()): void {
   const note = p.querySelector<HTMLTextAreaElement>('[data-note]');
   // La note en cours de frappe n'est pas redessinée (curseur et sélection gardés).
   const tape = note && document.activeElement === note;
+  // De même pour la demande : la météo peut arriver pendant qu'on l'écrit.
+  const ia = p.querySelector<HTMLInputElement>('[data-ia] input'), dit = ia?.value ?? '', parle = ia && document.activeElement === ia, ou = ia?.selectionStart ?? 0;
   p.innerHTML = `<header><b>Widgets</b><small>${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</small></header>
+    <section class="wg" data-w="ia">${iaHTML()}</section>
     <section class="wg" data-w="meteo">${meteoHTML(m)}</section>
     <section class="wg" data-w="agenda">${agendaHTML()}</section>
     <section class="wg" data-w="note"><h4>Note rapide</h4><textarea data-note placeholder="Une idée, une liste de courses…" aria-label="Note rapide">${esc(store.get<string>(NOTE, ''))}</textarea></section>
     <section class="wg" data-w="sys">${sysHTML()}</section>`;
   if (tape) { const n = p.querySelector<HTMLTextAreaElement>('[data-note]')!; n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+  const q = p.querySelector<HTMLInputElement>('[data-ia] input')!; q.value = dit;
+  if (parle) { q.focus(); q.setSelectionRange(ou, ou); }
   bouton(m);
+}
+function demande(t: string): void {
+  if (!t.trim()) return;
+  panel().querySelector<HTMLInputElement>('[data-ia] input')!.value = '';
+  closePanels(); void demander(t.trim());
 }
 
 /** Bouton de la barre des tâches : température du moment, ou pictogramme des widgets. */
@@ -109,7 +126,9 @@ export function initWidgets(): void {
   const p = panel();
   bouton();
   p.addEventListener('submit', async e => {
-    const f = e.target as HTMLFormElement; if (!('ville' in f.dataset)) return;
+    const f = e.target as HTMLFormElement;
+    if ('ia' in f.dataset) { e.preventDefault(); demande((f.elements.namedItem('q') as HTMLInputElement).value); return; }
+    if (!('ville' in f.dataset)) return;
     e.preventDefault();
     cherche = (f.elements.namedItem('q') as HTMLInputElement).value;
     erreurVille = '';
@@ -126,6 +145,8 @@ export function initWidgets(): void {
     else if ('annule' in d) { choix = false; villes = []; render(); }
     else if ('maj' in d) void actualiser(true);
     else if ('cal' in d) openApp('calendar');
+    else if ('ex' in d) demande(b.textContent!);
+    else if ('asst' in d) openApp('assistant');
   });
   let t: ReturnType<typeof setTimeout> | undefined;
   p.addEventListener('input', e => {

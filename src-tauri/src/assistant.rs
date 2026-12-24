@@ -11,11 +11,22 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
-struct Modele { id: &'static str, nom: &'static str, avis: &'static str, adresse: &'static str, sha256: &'static str, taille: u64, /** Mémoire conseillée, en Go. */ ram: u64 }
+struct Part { adresse: &'static str, sha256: &'static str, taille: u64 }
+struct Modele { id: &'static str, nom: &'static str, avis: &'static str, /** Un gros modèle vient en plusieurs fichiers. */ parts: &'static [Part], /** Ce qui doit tenir en mémoire ; le reste se lit sur le disque au besoin. */ charge: u64, /** Mémoire conseillée, en Go. */ ram: u64, /** Remplacé par un plus récent : montré seulement s'il est déjà là. */ ancien: bool }
+impl Modele { fn taille(&self) -> u64 { self.parts.iter().map(|p| p.taille).sum() } }
 /** Une version précise de chaque fichier, vérifiée par son empreinte. Licence Apache 2.0. */
 const MODELES: &[Modele] = &[
-    Modele { id: "qwen3-4b", nom: "Qwen3 4B", avis: "Le plus juste, mais plus lent", adresse: "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf", sha256: "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a", taille: 2_497_281_312, ram: 8 },
-    Modele { id: "qwen3-1.7b", nom: "Qwen3 1.7B", avis: "Plus léger et plus rapide, mais se trompe plus souvent", adresse: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf", sha256: "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897", taille: 1_107_409_472, ram: 4 },
+    Modele { id: "qwen3.5-4b", nom: "Qwen3.5 4B", avis: "Le plus rapide, pour la plupart des ordinateurs", charge: 2_740_937_888, ram: 8, ancien: false, parts: &[
+        Part { adresse: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf", sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4", taille: 2_740_937_888 }] },
+    Modele { id: "qwen3.5-9b", nom: "Qwen3.5 9B", avis: "Comprend un peu mieux, répond plus lentement", charge: 5_680_522_464, ram: 12, ancien: false, parts: &[
+        Part { adresse: "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf", sha256: "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8", taille: 5_680_522_464 }] },
+    Modele { id: "qwen4-35b", nom: "Qwen4 35B", avis: "La dernière génération, pour un ordinateur puissant", charge: 11_876_524_128, ram: 16, ancien: false, parts: &[
+        Part { adresse: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf", sha256: "a3279790ac5ed52479275f9d7877f473f98261620541184d51a46d4414e2cc3b", taille: 11_876_524_128 },
+        Part { adresse: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf", sha256: "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4", taille: 11_520_258_240 }] },
+    Modele { id: "qwen3-4b", nom: "Qwen3 4B", avis: "Ancienne version", charge: 2_497_281_312, ram: 8, ancien: true, parts: &[
+        Part { adresse: "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf", sha256: "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a", taille: 2_497_281_312 }] },
+    Modele { id: "qwen3-1.7b", nom: "Qwen3 1.7B", avis: "Ancienne version, se trompe souvent", charge: 1_107_409_472, ram: 4, ancien: true, parts: &[
+        Part { adresse: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf", sha256: "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897", taille: 1_107_409_472 }] },
 ];
 const DOSSIER: &str = "/usr/lib/lumen-os/moteur";
 const REPOS: Duration = Duration::from_secs(300);
@@ -30,8 +41,13 @@ static TELECHARGE: AtomicBool = AtomicBool::new(false);
 fn err(e: impl std::fmt::Display) -> String { e.to_string() }
 fn dossier(a: &AppHandle) -> Result<PathBuf, String> { Ok(a.path().app_local_data_dir().map_err(err)?.join("modele")) }
 fn trouve(id: &str) -> Result<&'static Modele, String> { MODELES.iter().find(|m| m.id == id).ok_or_else(|| "Modèle inconnu.".into()) }
-fn fichier(d: &Path, m: &Modele) -> PathBuf { d.join(format!("{}.gguf", m.id)) }
-fn partiel(d: &Path, m: &Modele) -> PathBuf { d.join(format!("{}.partiel", m.id)) }
+/** Nom du fichier n (à partir de 0) ; llama.cpp retrouve les suivants d'après celui du premier. */
+fn nom_part(m: &Modele, n: usize) -> String { if m.parts.len() == 1 { String::new() } else { format!("-{:05}-of-{:05}", n + 1, m.parts.len()) } }
+fn fichier(d: &Path, m: &Modele, n: usize) -> PathBuf { d.join(format!("{}{}.gguf", m.id, nom_part(m, n))) }
+fn partiel(d: &Path, m: &Modele, n: usize) -> PathBuf { d.join(format!("{}{}.partiel", m.id, nom_part(m, n))) }
+fn present(d: &Path, m: &Modele) -> bool { (0..m.parts.len()).all(|n| fichier(d, m, n).is_file()) }
+/** Octets déjà là, fichiers finis ou non. */
+fn deja(d: &Path, m: &Modele) -> u64 { (0..m.parts.len()).map(|n| if fichier(d, m, n).is_file() { m.parts[n].taille } else { poids(&partiel(d, m, n)) }).sum() }
 fn poids(p: &Path) -> u64 { std::fs::metadata(p).map_or(0, |m| m.len()) }
 
 /** Dossier du moteur ; `LUMEN_MOTEUR` ne sert qu'aux essais, jamais dans le système livré. */
@@ -45,16 +61,19 @@ fn demarre() -> bool {
     *VU.get_or_init(|| moteur().is_some_and(|d| Command::new(d.join("lumen-moteur")).arg("--essai").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())))
 }
 /** Commande qui enferme le moteur : le système en lecture, son dossier et le modèle ; ni réseau, ni dossier personnel. */
-fn enferme(d: &Path, modele: &Path, fils: usize) -> Vec<String> {
+fn enferme(d: &Path, dossier: &Path, m: &Modele, fils: usize) -> Vec<String> {
     let mut v: Vec<String> = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache", "--ro-bind"].map(String::from).into();
-    v.extend([d.to_string_lossy().into(), "/moteur".into(), "--ro-bind".into(), modele.to_string_lossy().into(), "/modele.gguf".into(), "/moteur/lumen-moteur".into(), "/modele.gguf".into(), fils.to_string()]);
+    let dedans = |n| format!("/modele{}.gguf", nom_part(m, n));
+    v.extend([d.to_string_lossy().into(), "/moteur".into()]);
+    for n in 0..m.parts.len() { v.extend(["--ro-bind".into(), fichier(dossier, m, n).to_string_lossy().into(), dedans(n)]); }
+    v.extend(["/moteur/lumen-moteur".into(), dedans(0), fils.to_string()]);
     v
 }
 /** Cœurs employés : pas les fils jumeaux, qui n'aident pas, et un cœur laissé au bureau quand il y en a assez. */
 fn fils(coeurs: usize) -> usize { if coeurs > 4 { (coeurs - 1).min(8) } else { coeurs.max(1) } }
 
 #[derive(Serialize)]
-pub struct EtatModele { id: &'static str, nom: &'static str, avis: &'static str, taille: u64, ram: u64, present: bool, recu: u64 }
+pub struct EtatModele { id: &'static str, nom: &'static str, avis: &'static str, taille: u64, ram: u64, ancien: bool, present: bool, recu: u64 }
 #[derive(Serialize)]
 pub struct Etat { /** Moteur livré et bac à sable utilisable. */ possible: bool, raison: Option<&'static str>, modeles: Vec<EtatModele>, memoire: u64, libre: u64, telecharge: bool }
 
@@ -67,7 +86,7 @@ pub async fn assistant_etat(app: AppHandle) -> Result<Etat, String> {
     let mut s = sysinfo::System::new().map_err(err)?; s.refresh_memory();
     Ok(Etat {
         possible: raison.is_none(), raison, memoire: s.total_memory(), libre: libre(&d), telecharge: TELECHARGE.load(Ordering::Relaxed),
-        modeles: MODELES.iter().map(|m| EtatModele { id: m.id, nom: m.nom, avis: m.avis, taille: m.taille, ram: m.ram, present: fichier(&d, m).is_file(), recu: poids(&partiel(&d, m)) }).collect(),
+        modeles: MODELES.iter().map(|m| EtatModele { id: m.id, nom: m.nom, avis: m.avis, taille: m.taille(), ram: m.ram, ancien: m.ancien, present: present(&d, m), recu: deja(&d, m) }).filter(|e| e.present || e.recu > 0 || !e.ancien).collect(),
     })
 }
 fn libre(d: &Path) -> u64 { d.ancestors().find(|x| x.exists()).and_then(crate::versions::libre).map_or(0, |l| l.0) }
@@ -81,17 +100,21 @@ pub async fn assistant_telecharger(app: AppHandle, id: String) -> Result<(), Str
     let m = trouve(&id)?;
     if TELECHARGE.swap(true, Ordering::SeqCst) { return Err("Un téléchargement est déjà en cours.".into()); }
     ANNULE.store(false, Ordering::Relaxed);
-    let r = match dossier(&app) { Ok(d) => telecharger(&d, m, |recu| { let _ = app.emit("lumen:modele", Avance { id: m.id, recu, total: m.taille }); }).await, Err(e) => Err(e) };
+    let r = match dossier(&app) { Ok(d) => telecharger(&d, m, |recu| { let _ = app.emit("lumen:modele", Avance { id: m.id, recu, total: m.taille() }); }).await, Err(e) => Err(e) };
     TELECHARGE.store(false, Ordering::SeqCst);
     r
 }
 async fn telecharger(d: &Path, m: &'static Modele, avance: impl Fn(u64)) -> Result<(), String> {
     std::fs::create_dir_all(d).map_err(err)?;
-    let (but, part) = (fichier(d, m), partiel(d, m));
+    if libre(d) < m.taille().saturating_sub(deja(d, m)) + 1_000_000_000 { return Err("Il n’y a pas assez de place sur le disque.".into()); }
+    let mut avant = 0;
+    for (n, p) in m.parts.iter().enumerate() { recevoir(p, fichier(d, m, n), partiel(d, m, n), |recu| avance(avant + recu)).await?; avant += p.taille; }
+    Ok(())
+}
+async fn recevoir(m: &'static Part, but: PathBuf, part: PathBuf, avance: impl Fn(u64)) -> Result<(), String> {
     if but.is_file() { return Ok(()); }
     let mut recu = poids(&part);
     if recu > m.taille { std::fs::remove_file(&part).map_err(err)?; recu = 0; }
-    if libre(d) < m.taille - recu + 1_000_000_000 { return Err("Il n’y a pas assez de place sur le disque.".into()); }
     if recu < m.taille {
         #[allow(deprecated)]
         if rustls::crypto::CryptoProvider::get_default().is_none() { let _ = rustls::crypto::ring::default_provider().install_default(); }
@@ -126,7 +149,7 @@ pub async fn assistant_supprimer(app: AppHandle, id: String) -> Result<(), Strin
     let (d, m) = (dossier(&app)?, trouve(&id)?);
     if TELECHARGE.load(Ordering::Relaxed) { return Err("Arrêtez d’abord le téléchargement.".into()); }
     fermer();
-    for p in [fichier(&d, m), partiel(&d, m)] { if p.exists() { std::fs::remove_file(p).map_err(err)?; } }
+    for n in 0..m.parts.len() { for p in [fichier(&d, m, n), partiel(&d, m, n)] { if p.exists() { std::fs::remove_file(p).map_err(err)?; } } }
     Ok(())
 }
 
@@ -136,13 +159,13 @@ pub fn fermer() {
     if let Some(mut e) = MOTEUR.lock().unwrap_or_else(|e| e.into_inner()).take() { let _ = e.child.kill(); let _ = e.child.wait(); }
 }
 fn lancer(app: &AppHandle, m: &'static Modele) -> Result<Enfant, String> {
-    let modele = fichier(&dossier(app)?, m);
-    if !modele.is_file() { return Err("Le modèle n’est pas téléchargé.".into()); }
+    let dos = dossier(app)?;
+    if !present(&dos, m) { return Err("Le modèle n’est pas téléchargé.".into()); }
     let d = moteur().ok_or("Le moteur de l’assistant n’est pas installé.")?;
     if !crate::av_cmd::sandbox() { return Err("Le bac à sable n’est pas utilisable ici.".into()); }
     let mut s = sysinfo::System::new().map_err(err)?; s.refresh_memory();
-    if s.available_memory() < m.taille + 700_000_000 { return Err("Il n’y a pas assez de mémoire libre : fermez quelques applis, puis réessayez.".into()); }
-    let v = enferme(&d, &modele, fils(sysinfo::System::physical_core_count().unwrap_or(2)));
+    if s.available_memory() < m.charge + 700_000_000 { return Err("Il n’y a pas assez de mémoire libre : fermez quelques applis, puis réessayez.".into()); }
+    let v = enferme(&d, &dos, m, fils(sysinfo::System::physical_core_count().unwrap_or(2)));
     let mut child = Command::new("nice").args(["-n", "5"]).args(&v).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(err)?;
     let (entree, sortie) = (child.stdin.take().ok_or("entrée fermée")?, child.stdout.take().ok_or("sortie fermée")?);
     let a = app.clone();
@@ -205,22 +228,25 @@ mod tests {
         let r = tauri::async_runtime::block_on(telecharger(&d, m, |_| ANNULE.store(true, Ordering::Relaxed)));
         assert_eq!(r, Err("annulé".into()));
         ANNULE.store(false, Ordering::Relaxed);
-        let deja = poids(&partiel(&d, m));
-        assert!(deja > 0 && deja < m.taille);
+        let deja = poids(&partiel(&d, m, 0));
+        assert!(deja > 0 && deja < m.taille());
         let premier = AtomicU64::new(0);
         let r = tauri::async_runtime::block_on(telecharger(&d, m, |n| { let _ = premier.compare_exchange(0, n, Ordering::Relaxed, Ordering::Relaxed); }));
-        let (pris, reste) = (poids(&fichier(&d, m)), partiel(&d, m).exists());
+        let (pris, reste) = (poids(&fichier(&d, m, 0)), partiel(&d, m, 0).exists());
         let _ = std::fs::remove_dir_all(&d);
         r.unwrap();
         assert!(premier.load(Ordering::Relaxed) > deja, "repris du début");
-        assert_eq!((pris, reste), (m.taille, false));
+        assert_eq!((pris, reste), (m.taille(), false));
     }
     #[test]
     fn moteur_enferme() {
-        let c = enferme(Path::new("/usr/lib/lumen-os/moteur"), Path::new("/home/a/modele/x.gguf"), 4).join(" ");
+        let c = enferme(Path::new("/usr/lib/lumen-os/moteur"), Path::new("/home/a/modele"), trouve("qwen3.5-4b").unwrap(), 4).join(" ");
         assert!(c.starts_with("bwrap --unshare-all --die-with-parent"));
-        assert!(c.ends_with("--ro-bind /usr/lib/lumen-os/moteur /moteur --ro-bind /home/a/modele/x.gguf /modele.gguf /moteur/lumen-moteur /modele.gguf 4"));
+        assert!(c.ends_with("--ro-bind /usr/lib/lumen-os/moteur /moteur --ro-bind /home/a/modele/qwen3.5-4b.gguf /modele.gguf /moteur/lumen-moteur /modele.gguf 4"));
         // Rien d'inscriptible hors du bac à sable, et pas de réseau.
+        // Un modèle en deux fichiers : les deux sont là, et le moteur reçoit le premier.
+        let q = enferme(Path::new("/m"), Path::new("/d"), trouve("qwen4-35b").unwrap(), 2).join(" ");
+        assert!(q.ends_with("--ro-bind /d/qwen4-35b-00001-of-00002.gguf /modele-00001-of-00002.gguf --ro-bind /d/qwen4-35b-00002-of-00002.gguf /modele-00002-of-00002.gguf /moteur/lumen-moteur /modele-00001-of-00002.gguf 2"), "{q}");
         assert!(!c.contains(" --bind ") && !c.contains("--share-net") && !c.contains("--dev-bind"));
     }
     #[test]
@@ -228,8 +254,13 @@ mod tests {
     #[test]
     fn modeles_fixes() {
         for m in MODELES {
-            assert!(m.adresse.starts_with("https://huggingface.co/") && !m.adresse.contains("/main/"), "{} : version non fixée", m.id);
-            assert!(m.sha256.len() == 64 && m.taille > 100_000_000);
+            for p in m.parts {
+                assert!(p.adresse.starts_with("https://huggingface.co/") && !p.adresse.contains("/main/"), "{} : version non fixée", m.id);
+                assert!(p.sha256.len() == 64 && p.taille > 100_000_000);
+            }
+            assert!(m.charge <= m.taille() && m.charge < m.ram * 1_000_000_000, "{} : ne tiendrait pas en mémoire", m.id);
         }
+        // Les anciens restent utilisables par qui les a, et ne passent jamais devant.
+        assert!(!MODELES[0].ancien && MODELES.iter().skip_while(|m| !m.ancien).all(|m| m.ancien));
     }
 }

@@ -29,6 +29,9 @@ export const EXEMPLES: [string, string][] = [
   ['chronomètre-moi cinq minutes', '> minuteur de 5 minutes'],
   ['corrige : les enfant joue', 'Les enfants jouent.'],
   ['écris un message pour souhaiter un bon anniversaire à Paul', 'Joyeux anniversaire Paul ! Je te souhaite une très belle journée et une année pleine de bonnes surprises.'],
+  ['musique à fond !', '> mets le volume à 100 %'],
+  ['c’est quoi mon programme mardi ?', '> qu’ai-je prévu mardi'],
+  ['oups, remets comme avant', '> annule'],
   ['trouve-moi une recette de tarte sur le web', '> cherche sur internet recette de tarte']
 ];
 /** Une action ne peut s'écrire que sous une de ces formes (grammaire GBNF de llama.cpp) ; une réponse est libre. */
@@ -46,7 +49,7 @@ export function conversation(echanges: Message[], place = 5000): Message[] {
   let n = 0;
   for (const m of [...echanges].reverse()) { n += m.content.length; if (fin.length && n > place) break; fin.unshift(m); }
   while (fin.length && fin[0].role !== 'user') fin.shift();
-  return [{ role: 'system', content: REGLES }, ...EXEMPLES.flatMap(([q, r]): Message[] => [{ role: 'user', content: q }, { role: 'assistant', content: r }]), ...fin];
+  return [{ role: 'system', content: REGLES }, ...EXEMPLES.flatMap(([q, r], i): Message[] => [{ role: 'user', content: q }, { role: 'assistant', content: r, ...(i === EXEMPLES.length - 1 && { fixe: true as const }) }]), ...fin];
 }
 /** Longueur de document lue d'un coup, en caractères. */
 export const LONG = 7000;
