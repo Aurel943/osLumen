@@ -31,6 +31,7 @@ mod store_cmd;
 mod telephone;
 mod sysinfo_cmd;
 mod trash_cmd;
+mod versions;
 mod bloqueur;
 mod vpn_cmd;
 mod web_cmd;
@@ -192,6 +193,7 @@ pub fn run() {
             coffre::vault_export,
             web_cmd::web_menu_mdp,
             web_cmd::web_mdp,
+            versions::versions_regler, versions::versions_etat, versions::versions_liste, versions::versions_lire, versions::versions_texte, versions::versions_revenir, versions::versions_copie, versions::versions_disparus, versions::versions_oublier,
             telephone::phone_start, telephone::phone_stop, telephone::phone_ip, telephone::phone_file, telephone::phone_text,
             media_srv::media_open,
             media_srv::media_close,

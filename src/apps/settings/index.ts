@@ -32,6 +32,8 @@ import { setBrightness } from '../../system/brightness';
 import { checkNight } from '../../system/nuit';
 import { devicesSection, displaysSection, hwChange, hwClick, hwLoad, hwRefresh, hwSubmit } from './hardware';
 import { suivreEcrans } from '../../system/ecran';
+import { reglerVersions } from '../../system/versions';
+import { versionsClick, versionsLoad, versionsSection } from './versions';
 import { MOTEURS } from '../../web/moteurs';
 import { defautsSection, demarrageSection, pointeurSection, sesChange, sesClick, sesInput, sesLoad } from './session';
 import { disksSection, firmwareSection, matClick, matLoad, powerSection } from './materiel';
@@ -145,7 +147,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       + disksSection(),
     admin: adminSection,
     maj: () => group('Mises à jour', updatesCard(app)) + firmwareSection() + rollbackSection(),
-    donnees: () => backupSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
+    donnees: () => backupSection() + versionsSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
   };
 
   /** Montre la catégorie choisie ou, pendant une recherche, les cartes trouvées dans toutes les catégories. */
@@ -195,7 +197,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     if (t.dataset.cat) return open(t.dataset.cat as Cat);
-    if (espacesClick(w, t) || sesClick(w, t) || matClick(w, t) || hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
+    if (versionsClick(w, t) || espacesClick(w, t) || sesClick(w, t) || matClick(w, t) || hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
     const d = t.dataset;
     if ('accueil' in d) { openWelcome(); return; }
     if ('secu' in d) { openApp('security'); return; }
@@ -274,6 +276,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       w.refresh!(); if (zoomPerso) $('[data-zoomf] input', box).focus();
       return;
     }
+    if ('vgo' in t.dataset) { S.versionsGo = +t.value; saveS(); void reglerVersions().then(() => versionsLoad(w)).catch(() => {}); return; }
     if ('search' in t.dataset) { S.search = t.value; saveS(); return; }
     if ((e.target as HTMLElement).dataset.loupe !== undefined) { setLoupe(+(e.target as HTMLSelectElement).value); return; }
     if (!sesChange(w, t) && !hwChange(w, t) && !sysChange(w, t)) adminChange(w, t);
@@ -286,6 +289,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   void matLoad(w);
   rollbackLoad();
   void netLoad(w);
+  void versionsLoad(w);
   loadAdmin();
   const ecrans = on('ecrans', () => { if (!w.el.isConnected || zoomPerso) return; hwRefresh(w); void sync(); });
   const esp = on('espaces', () => { if (w.el.isConnected) w.refresh!(); }), bur = on('desk', () => { if (cat === 'espaces' && w.el.isConnected) w.refresh!(); }), fini = on('updates', () => { if (w.el.isConnected) w.refresh!(); }), plein = () => { if (w.el.isConnected) void sync(); };

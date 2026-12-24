@@ -23,6 +23,7 @@ import { initNetwork } from './network';
 import { initScan } from './scan';
 import { initPasswords } from './passwords';
 import { initPhotos } from './photos';
+import { initVersions } from './versions';
 import { initTelephone } from './telephone';
 import { initCamera } from './camera';
 import { initHistorique } from './historique';
@@ -56,5 +57,6 @@ export const APPS: Record<string, AppDef> = {
   about: { n: 'À propos', c: '#3d8bfd', g: G.info, w: 440, h: 560, single: true, init: initAbout },
   media: { n: 'Lecteur', c: '#7c5cd6', g: G.media, w: 760, h: 480, init: initMedia },
   pdf: { n: 'Lecteur PDF', c: '#d93f3f', g: G.pdf, w: 720, h: 600, init: initPdf },
+  versions: { n: 'Versions précédentes', c: '#8a6d3b', g: G.clock, w: 700, h: 560, hidden: true, init: initVersions },
   viewer: { n: 'Visionneuse', c: '#e07a5f', g: G.img, w: 640, h: 480, hidden: true, init: initViewer }
 };

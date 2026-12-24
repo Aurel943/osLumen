@@ -11,5 +11,5 @@ export const REGLAGES: [string, string, string?][] = [
   ['Heure automatique', 'region', 'date horloge internet ntp régler'], ['Photo', 'compte', 'profil avatar portrait image'],
   ['Contraste élevé', 'acces', 'accessibilité visibilité'], ['Accessibilité', 'acces', 'lecteur écran orca handicap'], ['Code de verrouillage', 'compte', 'mot de passe pin'], ['Verrouillage automatique', 'compte', 'inactivité'], ['Compte et sécurité', 'compte', 'utilisateur nom profil'],
   ['Moteur de recherche', 'systeme', 'web navigateur'], ['Historique du presse-papiers', 'systeme', 'copier coller'], ['Rouvrir les fenêtres de la dernière session', 'systeme', 'restaurer'], ['Chercher dans les documents', 'systeme', 'contenu index'],
-  ['Mises à jour', 'maj', 'version update nouveau'], ['Sauvegarde', 'donnees', 'restaurer copie exporter'], ['Administration', 'admin', 'comptes services pare-feu stockage journal'],
+  ['Mises à jour', 'maj', 'version update nouveau'], ['Sauvegarde', 'donnees', 'restaurer copie exporter'], ['Garder les versions précédentes', 'donnees', 'historique version ancienne revenir récupérer fichier effacé'], ['Administration', 'admin', 'comptes services pare-feu stockage journal'],
 ];

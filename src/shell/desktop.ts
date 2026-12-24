@@ -258,7 +258,7 @@ function clicDroit(e: MouseEvent): void {
     if (n === 1 && f.length) it.push(['Renommer', () => renommer(k), { k: 'F2' }]);
     if (app && n === 1) it.push(...pinItems(app));
     else if (f.length < n) it.push(['Retirer les applis du bureau', () => { sel = new Set([...sel].filter(x => x.startsWith('a:'))); supprimer(); }]);
-    if (f.length) it.push(['Supprimer', () => { sel = new Set(f); supprimer(); }, { k: 'Suppr', rouge: true }], '-', ['Propriétés', () => void proprietes(document.body, f.map(chemin)), { k: 'Alt + Entrée' }]);
+    if (f.length) it.push(['Supprimer', () => { sel = new Set(f); supprimer(); }, { k: 'Suppr', rouge: true }], '-', ...(f.length === 1 ? [['Versions précédentes…', () => openApp('versions', chemin(f[0]))] as MenuItem] : []), ['Propriétés', () => void proprietes(document.body, f.map(chemin)), { k: 'Alt + Entrée' }]);
     return menu(e.clientX, e.clientY, it);
   }
   const ou = caseEn(e.clientX, e.clientY), colle = pasteLabel(), taille = deskSize();

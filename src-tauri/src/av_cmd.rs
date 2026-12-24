@@ -513,7 +513,7 @@ pub fn av_watch(app: tauri::AppHandle, on: bool) {
 fn available_mb() -> Option<u64> { fs::read_to_string("/proc/meminfo").ok()?.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?.trim().trim_end_matches(" kB").trim().parse::<u64>().ok().map(|k| k / 1024) }
 
 /// Surveillance de dossiers par le noyau (inotify).
-mod watch {
+pub(crate) mod watch {
     use super::*;
     use std::ffi::{CString, OsStr};
     use std::os::unix::ffi::OsStrExt;

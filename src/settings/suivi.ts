@@ -10,6 +10,7 @@ import { suivreEcrans } from '../system/ecran';
 import { poserPointeur } from '../system/pointeur';
 import { setKeyboard } from '../system/region';
 import { setWatch } from '../system/security';
+import { reglerVersions } from '../system/versions';
 import { inTauri } from '../core/env';
 import { MOTEURS } from '../web/moteurs';
 import { apply } from './apply';
@@ -28,7 +29,7 @@ const NOMS: Partial<Record<keyof Settings, L>> = {
   screenOff: ['Extinction de l’écran', min], sleepAc: ['Veille sur secteur', min], sleepBatt: ['Veille sur batterie', min], battAlert: ['Alertes de batterie', oui], kbd: ['Clavier', undefined, () => (inTauri() && S.kbd ? setKeyboard(S.kbd) : undefined)],
   backupEvery: ['Sauvegarde automatique', lequel({ off: 'jamais', day: 'chaque jour', week: 'chaque semaine' })], avWatch: ['Analyse des fichiers qui arrivent', oui, () => setWatch(S.avWatch)], avEvery: ['Analyse régulière', lequel({ off: 'jamais', day: 'chaque jour', week: 'chaque semaine' })],
   tap: ['Toucher pour cliquer', oui, poserPointeur], padNatural: ['Défilement naturel du pavé', oui, poserPointeur], padSpeed: ['Vitesse du pavé tactile', undefined, poserPointeur], padTyping: ['Pavé coupé pendant la frappe', oui, poserPointeur], mouseNatural: ['Défilement naturel de la souris', oui, poserPointeur], mouseSpeed: ['Vitesse de la souris', undefined, poserPointeur], leftHanded: ['Souris de gaucher', oui, poserPointeur],
-  perf: ['Mode Performances', oui], ecoAuto: ['Économiseur automatique', oui], contenu: ['Recherche dans les documents', oui, majContenu], sons: ['Force des sons', (v: number) => `${v} %`], muets: ['Notifications des applis'], demarrage: ['Applis au démarrage'], autoNon: ['Applis au démarrage'],
+  perf: ['Mode Performances', oui], ecoAuto: ['Économiseur automatique', oui], contenu: ['Recherche dans les documents', oui, majContenu], versions: ['Versions des documents', oui, reglerVersions], versionsGo: ['Place pour les versions', (v: number) => `${v} Go`, reglerVersions], sons: ['Force des sons', (v: number) => `${v} %`], muets: ['Notifications des applis'], demarrage: ['Applis au démarrage'], autoNon: ['Applis au démarrage'],
   loupe: ['Loupe', (v: number) => (v ? `× ${v}` : 'fermée'), () => setLoupe(S.loupe)], clavierEcran: ['Clavier à l’écran', oui, () => setClavier(S.clavierEcran)],
 };
 
