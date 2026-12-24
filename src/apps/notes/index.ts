@@ -187,7 +187,8 @@ export function initNotes(w: Win, path?: unknown): void {
     askSave(w.el, `Enregistrer les modifications${p ? ` de « ${p.at(-1)} »` : ''} ?`, () => void save(false, () => close(w)), () => { clean(); close(w); });
     return false;
   };
-  upd(); setTimeout(() => ta.focus(), 60);
+  // Sauf si une question s'est déjà ouverte (Ctrl + S tapé aussitôt) : elle garde le clavier.
+  upd(); setTimeout(() => { if (!$('.dlg', w.el)) ta.focus(); }, 60);
 }
 
 /** Après l'ouverture de la session : rouvre les textes non enregistrés qu'aucune fenêtre n'a repris. */

@@ -1,5 +1,6 @@
 //! Lanceur : liste les applications installées sur l'ordinateur et les démarre.
-//! L'interface ne reçoit que des numéros : elle ne peut lancer que ce qui a été trouvé ici.
+//! L'interface ne donne que la clé d'une appli (nom de son fichier .desktop) : elle ne peut lancer que ce qui a
+//! été trouvé ici. Cette clé ne change pas d'une fois à l'autre : c'est elle que gardent la barre et le bureau.
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -8,9 +9,17 @@ use std::sync::Mutex;
 
 #[derive(Clone)]
 struct Found {
+    /// Linux : nom du fichier .desktop, sans l'extension. macOS et Windows : chemin.
+    cle: String,
     name: String,
     /// Linux : ligne de commande déjà découpée. macOS et Windows : chemin à ouvrir.
     run: Vec<String>,
+    /// Icône : nom dans le thème, ou chemin.
+    icon: String,
+    /// Nom que l'appli dit donner à ses fenêtres (StartupWMClass).
+    wm: String,
+    /// Une autre appli du même nom est déjà dans la liste.
+    double: bool,
 }
 
 #[derive(Default)]
@@ -18,8 +27,14 @@ pub struct AppsState(Mutex<Vec<Found>>);
 
 #[derive(Serialize)]
 pub struct InstalledApp {
-    pub id: usize,
+    pub cle: String,
     pub name: String,
+    /// StartupWMClass, ou vide.
+    pub wm: String,
+    /// Programme lancé, sans son chemin : sert à reconnaître ses fenêtres quand `wm` manque.
+    pub prog: String,
+    /// Porte le même nom qu'une autre : absente du menu, mais reste utilisable si elle est épinglée.
+    pub double: bool,
 }
 
 /// Découpe la ligne Exec d'un fichier .desktop et retire les codes de champ (%f, %U…).
@@ -74,8 +89,36 @@ pub fn unescape_value(v: &str) -> String {
     out
 }
 
-/// Lit la section [Desktop Entry] : nom (en français si fourni) et commande, ou None si l'entrée ne doit pas apparaître.
-pub fn parse_desktop(text: &str) -> Option<(String, Vec<String>)> {
+/// Ce que dit un fichier .desktop.
+#[derive(Debug, PartialEq, Default)]
+pub struct Entree {
+    pub name: String,
+    pub run: Vec<String>,
+    pub icon: String,
+    pub wm: String,
+}
+
+/// Nom du programme lancé, sans chemin ni extension .exe / .lnk. Les lanceurs (env, wine, flatpak…) sont passés :
+/// seul compte le programme qui ouvre la fenêtre. Vide si on ne sait pas.
+pub fn programme(run: &[String]) -> String {
+    let base = |s: &str| {
+        let s = s.rsplit(['/', '\\']).next().unwrap_or(s).to_lowercase();
+        s.strip_suffix(".exe").or_else(|| s.strip_suffix(".lnk")).unwrap_or(&s).to_string()
+    };
+    let mut it = run.iter().skip_while(|a| *a == "env" || a.ends_with("/env") || (a.contains('=') && !a.starts_with('-') && !a.starts_with('/')));
+    let Some(p) = it.next().map(|p| base(p)) else { return String::new() };
+    match p.as_str() {
+        "flatpak" => run.iter().find_map(|a| a.strip_prefix("--command=")).map(base).unwrap_or_default(),
+        "wine" | "wine64" | "wine-stable" => it.filter(|a| !a.starts_with('/') || a.to_lowercase().ends_with(".lnk") || a.to_lowercase().ends_with(".exe"))
+            .map(|a| base(a)).filter(|a| a != "start").last().unwrap_or_default(),
+        "sh" | "bash" | "python" | "python3" | "perl" | "java" | "snap" | "gapplication" | "xdg-open" | "pkexec" | "sudo" => String::new(),
+        _ => p,
+    }
+}
+
+/// Lit la section [Desktop Entry] : nom (en français si fourni), commande, icône ; None si l'entrée ne doit pas apparaître.
+pub fn parse_desktop(text: &str) -> Option<Entree> {
+    let (mut icon, mut wm) = (String::new(), String::new());
     let (mut in_entry, mut name, mut name_fr, mut exec, mut try_exec) = (false, None, None, None, None);
     let mut app = false;
     for line in text.lines() {
@@ -90,6 +133,8 @@ pub fn parse_desktop(text: &str) -> Option<(String, Vec<String>)> {
             "Name[fr]" | "Name[fr_FR]" => name_fr = Some(v.to_string()),
             "Exec" => exec = Some(unescape_value(v)),
             "TryExec" => try_exec = Some(unescape_value(v)),
+            "Icon" => icon = unescape_value(v),
+            "StartupWMClass" => wm = unescape_value(v),
             "NoDisplay" | "Hidden" | "Terminal" if v.eq_ignore_ascii_case("true") => return None,
             _ => {}
         }
@@ -98,7 +143,7 @@ pub fn parse_desktop(text: &str) -> Option<(String, Vec<String>)> {
     if !app || run.is_empty() { return None; }
     // TryExec : l'entrée disparaît quand le programme indiqué n'est plus installé.
     if let Some(t) = try_exec { if !program_exists(&t) { return None; } }
-    Some((name_fr.or(name)?, run))
+    Some(Entree { name: name_fr.or(name)?, run, icon, wm })
 }
 
 pub(crate) fn linux_dirs() -> Vec<PathBuf> {
@@ -132,12 +177,12 @@ fn scan_dir(dir: &Path, id: &str, depth: u32, seen: &mut std::collections::HashS
         }
         if p.extension().and_then(|x| x.to_str()) != Some("desktop") { continue; }
         // Le même identifiant dans un dossier plus prioritaire masque les suivants.
-        if !seen.insert(full) { continue; }
-        if let Some((name, run)) = std::fs::read_to_string(&p).ok().as_deref().and_then(parse_desktop) {
+        if !seen.insert(full.clone()) { continue; }
+        if let Some(Entree { name, run, icon, wm }) = std::fs::read_to_string(&p).ok().as_deref().and_then(parse_desktop) {
             // Les programmes .exe ajoutent souvent un raccourci de désinstallation : il reste dans Paramètres.
             let low = name.to_lowercase();
             if !id.is_empty() && (low.contains("uninstall") || low.contains("désinstaller")) { continue; }
-            out.push(Found { name, run });
+            out.push(Found { cle: full.trim_end_matches(".desktop").to_string(), name, run, icon, wm, double: false });
         }
     }
 }
@@ -159,7 +204,8 @@ fn scan_bundles(dirs: &[PathBuf], ext: &str, depth: u32, out: &mut Vec<Found>) {
             if p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case(ext)) {
                 let low = name.to_lowercase();
                 if low.contains("uninstall") || low.contains("désinstaller") { continue; }
-                out.push(Found { name, run: vec![p.to_string_lossy().into_owned()] });
+                let c = p.to_string_lossy().into_owned();
+                out.push(Found { cle: c.clone(), name, run: vec![c], icon: String::new(), wm: String::new(), double: false });
             } else if depth > 0 && p.is_dir() {
                 scan_bundles(&[p], ext, depth - 1, out);
             }
@@ -187,21 +233,102 @@ fn scan() -> Vec<Found> {
         scan_linux()
     };
     v.sort_by_key(|f| f.name.to_lowercase());
-    v.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name));
+    for i in 1..v.len() { v[i].double = v[i].name.to_lowercase() == v[i - 1].name.to_lowercase(); }
     v
 }
 
-#[tauri::command]
+// ---------------------------------------------------------------- icônes
+
+/// Au-delà, l'image est refusée : elle voyage en texte jusqu'à l'interface.
+const ICONE_MAX: u64 = 400_000;
+
+/// Dossiers où les applis rangent leurs icônes.
+fn dossiers_icones() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = linux_dirs().iter().filter_map(|d| d.parent().map(|p| p.join("icons"))).collect();
+    if let Some(h) = std::env::var_os("HOME") { v.push(Path::new(&h).join(".icons")); }
+    v
+}
+
+/// Note d'un dossier de taille (« 48x48 », « 128 », « scalable ») : la plus petite est la meilleure. On vise 96 points,
+/// nets aussi sur le bureau en grandes icônes. None : dossier sans intérêt (icônes d'une seule couleur, écrans doublés).
+fn note_taille(d: &str) -> Option<u32> {
+    if d == "scalable" { return Some(40); }
+    let n: u32 = d.split('x').next()?.parse().ok()?;
+    if d.contains('@') || n < 16 { return None; }
+    Some(if n >= 96 { (n - 96) / 4 } else { 50 + (96 - n) * 4 })
+}
+
+/// Cherche une icône par son nom dans les thèmes : hicolor d'abord, où chaque appli dépose la sienne.
+fn chercher_icone(bases: &[PathBuf], nom: &str) -> Option<PathBuf> {
+    let mut mieux: Option<(u32, PathBuf)> = None;
+    for theme in ["hicolor", "Adwaita", "gnome", "Papirus", "breeze"] {
+        for b in bases {
+            let Ok(rd) = std::fs::read_dir(b.join(theme)) else { continue };
+            for e in rd.flatten() {
+                let Some(note) = e.file_name().to_str().and_then(note_taille) else { continue };
+                if mieux.as_ref().is_some_and(|m| m.0 <= note) { continue; }
+                for sous in ["apps", "legacy"] {
+                    for ext in ["png", "svg"] {
+                        let f = e.path().join(sous).join(format!("{nom}.{ext}"));
+                        if f.is_file() && mieux.as_ref().is_none_or(|m| m.0 > note) { mieux = Some((note, f)); }
+                    }
+                }
+            }
+        }
+        if mieux.is_some() { break; }
+    }
+    mieux.map(|m| m.1).or_else(|| bases.iter().filter_map(|b| b.parent()).flat_map(|p| [p.join("pixmaps"), p.join("icons")])
+        .flat_map(|d| [d.join(format!("{nom}.png")), d.join(format!("{nom}.svg"))]).find(|f| f.is_file()))
+}
+
+/// Fichier de l'icône d'une appli : chemin complet, ou nom à chercher dans les thèmes.
+fn fichier_icone(bases: &[PathBuf], icon: &str) -> Option<PathBuf> {
+    if icon.is_empty() { return None; }
+    if icon.starts_with('/') { return Some(PathBuf::from(icon)); }
+    if icon.contains('/') { return None; }
+    let nom = [".png", ".svg", ".xpm"].iter().find_map(|x| icon.strip_suffix(x)).unwrap_or(icon);
+    chercher_icone(bases, nom)
+}
+
+/// Image prête pour l'interface. Le contenu décide du type, pas l'extension ; tout autre format est refusé.
+fn image_url(f: &Path) -> Option<String> {
+    use base64::Engine;
+    let m = std::fs::metadata(f).ok()?;
+    if !m.is_file() || m.len() > ICONE_MAX { return None; }
+    let d = std::fs::read(f).ok()?;
+    let debut = String::from_utf8_lossy(&d[..d.len().min(1024)]).into_owned();
+    let mime = if d.starts_with(b"\x89PNG") { "image/png" } else if d.starts_with(&[0xff, 0xd8, 0xff]) { "image/jpeg" } else if debut.contains("<svg") { "image/svg+xml" } else { return None };
+    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&d)))
+}
+
+/// Icônes des applis demandées ; celles qu'on ne trouve pas sont absentes de la réponse.
+#[tauri::command(async)]
+pub fn app_icons(state: tauri::State<AppsState>, cles: Vec<String>) -> std::collections::HashMap<String, String> {
+    let l: Vec<(String, String)> = trouvees(&state).into_iter().filter(|f| cles.contains(&f.cle)).map(|f| (f.cle, f.icon)).collect();
+    let bases = dossiers_icones();
+    l.into_iter().filter_map(|(c, i)| Some((c, image_url(&fichier_icone(&bases, &i)?)?))).collect()
+}
+
+/// Applis déjà trouvées ; les cherche si l'interface ne l'a pas encore demandé.
+fn trouvees(state: &AppsState) -> Vec<Found> {
+    let l = state.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if !l.is_empty() { return l; }
+    let l = scan();
+    *state.0.lock().unwrap_or_else(|e| e.into_inner()) = l.clone();
+    l
+}
+
+#[tauri::command(async)]
 pub fn list_apps(state: tauri::State<AppsState>) -> Vec<InstalledApp> {
     let found = scan();
-    let list = found.iter().enumerate().map(|(id, f)| InstalledApp { id, name: f.name.clone() }).collect();
+    let list = found.iter().map(|f| InstalledApp { cle: f.cle.clone(), name: f.name.clone(), wm: f.wm.clone(), prog: programme(&f.run), double: f.double }).collect();
     *state.0.lock().unwrap_or_else(|e| e.into_inner()) = found;
     list
 }
 
 #[tauri::command]
-pub fn launch_app(state: tauri::State<AppsState>, id: usize) -> Result<(), String> {
-    let f = state.0.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned().ok_or("application introuvable")?;
+pub fn launch_app(state: tauri::State<AppsState>, cle: String) -> Result<(), String> {
+    let f = trouvees(&state).into_iter().find(|f| f.cle == cle).ok_or("application introuvable")?;
     let mut cmd = if cfg!(target_os = "macos") {
         let mut c = Command::new("open");
         c.arg(&f.run[0]);
@@ -241,8 +368,9 @@ Name=Notepad++
 Exec=env WINEPREFIX="/home/u/.wine" wine C:\\\\windows\\\\command\\\\start.exe /Unix /home/u/.wine/dosdevices/c:/users/Public/Start\\ Menu/Programs/Notepad++.lnk
 Type=Application
 "#;
-        let (name, run) = parse_desktop(t).unwrap();
+        let Entree { name, run, .. } = parse_desktop(t).unwrap();
         assert_eq!(name, "Notepad++");
+        assert_eq!(programme(&run), "notepad++");
         assert_eq!(run, vec!["env", "WINEPREFIX=/home/u/.wine", "wine", r"C:\windows\command\start.exe", "/Unix",
             "/home/u/.wine/dosdevices/c:/users/Public/Start Menu/Programs/Notepad++.lnk"]);
     }
@@ -258,12 +386,48 @@ Type=Application
         scan_dir(&root, "", 4, &mut seen, &mut out);
         std::fs::remove_dir_all(&root).ok();
         assert_eq!(out.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), vec!["Outil"]);
+        assert_eq!(out[0].cle, "wine-Programs-Outil-Outil");
+    }
+
+    #[test]
+    fn program_behind_launchers() {
+        let p = |s: &str| programme(&split_exec(s));
+        assert_eq!(p("/usr/lib/firefox-esr/firefox-esr %u"), "firefox-esr");
+        assert_eq!(p("env GDK_BACKEND=x11 /opt/X/Outil --a"), "outil");
+        assert_eq!(p("/usr/bin/flatpak run --branch=stable --command=gimp-3.0 org.gimp.GIMP @@u %U @@"), "gimp-3.0");
+        assert_eq!(p("flatpak run org.x.Y"), "");
+        assert_eq!(p("python3 /usr/share/x/x.py"), "");
+        assert_eq!(p(""), "");
+    }
+
+    #[test]
+    fn icons_are_found_and_checked() {
+        let root = std::env::temp_dir().join(format!("lumen-icones-{}", std::process::id()));
+        let base = root.join("share").join("icons");
+        let poser = |p: &str, c: &[u8]| { let f = root.join("share").join(p); std::fs::create_dir_all(f.parent().unwrap()).unwrap(); std::fs::write(f, c).unwrap(); };
+        poser("icons/hicolor/16x16/apps/outil.png", b"\x89PNG petite");
+        poser("icons/hicolor/128x128/apps/outil.png", b"\x89PNG grande");
+        poser("icons/hicolor/symbolic/apps/outil.svg", b"<svg/>");
+        poser("icons/hicolor/scalable/apps/dessin.svg", b"<?xml version=\"1.0\"?><svg/>");
+        poser("pixmaps/vieux.png", b"\x89PNG");
+        poser("pixmaps/faux.png", b"secret");
+        let b = [base.clone()];
+        let f = |i: &str| fichier_icone(&b, i);
+        assert!(f("outil").unwrap().ends_with("128x128/apps/outil.png"));
+        assert!(f("outil.png").unwrap().ends_with("128x128/apps/outil.png"));
+        assert!(image_url(&f("dessin").unwrap()).unwrap().starts_with("data:image/svg+xml;base64,"));
+        assert!(image_url(&f("vieux").unwrap()).unwrap().starts_with("data:image/png;base64,"));
+        // Un fichier qui n'est pas une image n'est jamais lu par l'interface.
+        assert_eq!(image_url(&f("faux").unwrap()), None);
+        assert_eq!(f("../pixmaps/vieux"), None);
+        assert_eq!(f("absente"), None);
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]
     fn desktop_entries() {
-        let t = "[Desktop Entry]\nType=Application\nName=Text Editor\nName[fr]=Éditeur de texte\nExec=gedit %U\n[Desktop Action new]\nName=New\nExec=gedit --new\n";
-        assert_eq!(parse_desktop(t), Some(("Éditeur de texte".into(), vec!["gedit".into()])));
+        let t = "[Desktop Entry]\nType=Application\nName=Text Editor\nName[fr]=Éditeur de texte\nExec=gedit %U\nIcon=org.gnome.gedit\nStartupWMClass=Gedit\n[Desktop Action new]\nName=New\nExec=gedit --new\nIcon=autre\n";
+        assert_eq!(parse_desktop(t), Some(Entree { name: "Éditeur de texte".into(), run: vec!["gedit".into()], icon: "org.gnome.gedit".into(), wm: "Gedit".into() }));
         assert_eq!(parse_desktop("[Desktop Entry]\nType=Application\nName=X\nExec=x\nNoDisplay=true\n"), None);
         assert_eq!(parse_desktop("[Desktop Entry]\nType=Link\nName=X\nExec=x\n"), None);
         assert_eq!(parse_desktop("[Desktop Entry]\nType=Application\nName=T\nExec=htop\nTerminal=true\n"), None);

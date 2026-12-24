@@ -1,7 +1,7 @@
 import { $, $$, esc, h } from '../core/dom';
 import { W, deskWins, getActive, ico, focusInside, isMin, restore, type Win } from '../wm/wm';
 import { TOPS, extAction, extHere, onDeskExt, ordre, type ExtWin } from '../system/extwin';
-import { extIco } from './taskbar';
+import { extIco } from './applis';
 import { poserApercu } from '../wm/apercu';
 
 /**

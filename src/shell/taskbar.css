@@ -20,7 +20,7 @@
 /* Fenêtres des autres applis (session Lumen OS) : séparées des applis de Lumen par un trait. */
 .tsep{flex:none;width:1px;height:24px;margin:0 4px;background:var(--line)}
 .ico.ext{background:none;box-shadow:none}
-.ico.ext img{width:26px;height:26px;display:block}
+.ico.ext img{width:100%;height:100%;object-fit:contain;display:block;-webkit-user-drag:none}
 .tbtn.hid .ico{opacity:.75}
 #rec{display:flex;align-items:center;gap:7px;padding:0 10px;height:34px;border-radius:17px;background:#d93f3f;color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 #rec[hidden]{display:none}
@@ -48,3 +48,7 @@
 #volb{position:fixed;right:90px;bottom:60px;z-index:9250;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:10px;background:var(--glass);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);border:1px solid var(--line);box-shadow:var(--sh);color:var(--ink);font-size:13px}
 #volb i{width:120px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}#volb u{display:block;height:100%;background:var(--ac)}
 #volb b{min-width:44px;text-align:right}
+/* Appli de l'ordinateur en train de s'ouvrir. */
+.tbtn.lance .ico{animation:lance 1s ease-in-out infinite alternate}
+@keyframes lance{to{opacity:.45;transform:translateY(-2px)}}
+body.eco .tbtn.lance .ico{animation:none;opacity:.6}

@@ -11,6 +11,8 @@ export interface Events {
   'clip': [];
   /** Applis épinglées à la barre des tâches ou posées sur le bureau. */
   'epingles': [];
+  /** Applis installées sur l'ordinateur : liste, icônes ou démarrage en cours. */
+  'applis': [];
   /** Vue des tâches fermée. */
   'taches:fin': [];
   /** Enregistrement de l'écran commencé ou fini. */

@@ -154,6 +154,8 @@ function watchIdle(): void {
 }
 
 export function initSession(): void {
+  // Pas de menu du moteur web (« Recharger »…) sur l'écran de verrouillage.
+  $('#lock').addEventListener('contextmenu', e => e.preventDefault());
   // Lumen OS démarre verrouillé : dans la session installée, avec ouverture automatique, c'est cet écran
   // (et le mot de passe du compte) qui protège l'ordinateur.
   setInert(true);

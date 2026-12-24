@@ -12,10 +12,11 @@ export function verbe(msg: string): string {
 
 /**
  * Donne le clavier à la boîte tout de suite : ce qu'on tape aussitôt n'est pas perdu ni mélangé à la sélection.
- * Ouverte par une touche, un instant plus tard : sinon la même frappe d'Entrée validerait déjà la question.
+ * Ouverte par Entrée ou Espace, un instant plus tard : sinon la même frappe validerait déjà la question.
  */
 export function donnerClavier(f: () => void): void {
-  if (window.event?.type.startsWith('key')) setTimeout(f, 20); else f();
+  const e = window.event as KeyboardEvent | undefined;
+  if (e?.type.startsWith('key') && (e.key === 'Enter' || e.key === ' ')) setTimeout(f, 20); else f();
 }
 
 /** Tab reste dans la boîte, Échap appelle `fermer`, et le clavier revient ensuite où il était. */

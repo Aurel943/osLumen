@@ -5,6 +5,9 @@ import type { Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
 import { letterIco, forgetInstalled, installedApps, launchInstalled, type Installed } from '../../system/launcher';
+import { menu } from '../../shell/contextmenu';
+import { ouvrirAppli } from '../../shell/applis';
+import { pinItems } from '../../shell/epingles';
 import { DOWNLOAD_URL } from '../../system/download';
 import { errText, storeInstall, storeInstalled, storeLaunch, storeRemove, storeSearch, storeStatus, type StoreApp, type StoreStatus } from '../../system/controls';
 import { CATS, PICKS, iconURL } from './catalog';
@@ -28,7 +31,7 @@ export function initStore(w: Win): void {
   const card = (a: StoreApp) => {
     const b = busy.get(a.id), has = installed.has(a.id), site = app && !real() ? PICKS.find(p => p.id === a.id)?.site : undefined;
     const there = site ? onHost(a.name) : undefined;
-    const btn = there ? `<button class="pri" data-inst="${there.id}" data-n="${esc(there.name)}">Ouvrir</button>`
+    const btn = there ? `<button class="pri" data-inst="${esc(there.cle)}" data-n="${esc(there.name)}">Ouvrir</button>`
       : site ? `<button class="pri" data-site="${esc(site)}">Télécharger</button>` : b ? `<button class="pri" disabled>${b === 'install' ? 'Installation…' : 'Retrait…'}</button>`
       : has ? `<button class="pri" data-open="${esc(a.id)}">Ouvrir</button><button data-rm="${esc(a.id)}" aria-label="Désinstaller ${esc(a.name)}">Désinstaller</button>`
         : `<button class="pri" data-get="${esc(a.id)}" data-n="${esc(a.name)}">Installer</button>`;
@@ -105,12 +108,17 @@ ${notice()}<div class="sgrid">${list()}</div></div>`;
     const s = img.closest<HTMLElement>('[data-letter]'); if (s) s.innerHTML = letterIco(s.dataset.letter!, 48);
   }, true);
 
+  // Appli installée : clic droit pour l'épingler. Son identifiant Flathub est aussi le nom de son fichier de lancement.
+  w.body.oncontextmenu = e => {
+    const id = (e.target as Element).closest('.sapp')?.querySelector<HTMLElement>('[data-open]')?.dataset.open; if (!id) return;
+    e.preventDefault(); menu(e.clientX, e.clientY, [['Ouvrir', () => ouvrirAppli('x:' + id)], '-', ...pinItems('x:' + id)]);
+  };
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     const d = t.dataset;
     if (d.tab) { tab = d.tab as Tab; if (tab === 'installed') { query = ''; results = null; } r(); return; }
     if (d.cat !== undefined) { cat = d.cat; r(); return; }
-    if (d.inst) { launchInstalled(+d.inst).then(() => toast(`${d.n} démarre…`), err => toast('Ouverture impossible', errText(err), 'error')); return; }
+    if (d.inst) { launchInstalled(d.inst).then(() => toast(`${d.n} démarre…`), err => toast('Ouverture impossible', errText(err), 'error')); return; }
     if (d.site) { openApp('web', d.site); return; }
     if (d.get) {
       const id = d.get, name = d.n ?? id;

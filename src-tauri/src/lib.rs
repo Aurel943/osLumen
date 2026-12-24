@@ -206,6 +206,7 @@ pub fn run() {
             pty_cmd::pty_kill,
             apps_cmd::list_apps,
             apps_cmd::launch_app,
+            apps_cmd::app_icons,
             config_cmd::config_read,
             config_cmd::config_write,
             ctl_cmd::volume_get,

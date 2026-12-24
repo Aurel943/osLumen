@@ -5,7 +5,7 @@ import { W, deskWins, isMin, restore, snapTo } from '../wm/wm';
 import { poserApercu } from '../wm/apercu';
 import { zoneRect, type Zone } from '../wm/snap';
 import { TOPS, extAction, extSnap, onDeskExt } from '../system/extwin';
-import { extIco } from './taskbar';
+import { extIco } from './applis';
 
 /** Zone qui complète celle qui vient d'être remplie. */
 export const COMPLEMENT: Partial<Record<Zone, Zone>> = { l: 'r', r: 'l', l2: 'r1', r1: 'l2', l1: 'r2', r2: 'l1' };

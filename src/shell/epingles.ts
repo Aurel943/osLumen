@@ -2,6 +2,7 @@
 import { emit } from '../core/bus';
 import { store } from '../core/store';
 import { getApps } from '../wm/wm';
+import { estInstallee, existe } from './applis';
 import type { MenuItem } from './contextmenu';
 import type { Case } from './grille';
 
@@ -10,14 +11,20 @@ export const PINNED = ['files', 'web', 'store', 'notes', 'calc', 'paint', 'term'
 /** Bureau au premier démarrage, avant les fichiers du dossier Bureau. */
 export const DESK = ['files', 'trash', 'notes', 'paint', 'term', 'ttt', 'about'];
 
-/** Seulement les applis qui existent encore, sans doublon. */
-const propre = (v: unknown, d: string[]): string[] => Array.isArray(v) ? [...new Set(v as string[])].filter(a => getApps()[a]) : d.filter(a => getApps()[a]);
+/**
+ * Applis de Lumen qui existent encore, sans doublon. Celles de l'ordinateur (« x:… ») restent toujours : la liste arrive
+ * après le démarrage, et une appli réinstallée retrouve sa place. L'affichage ne montre que celles qui existent.
+ */
+const propre = (v: unknown, d: string[]): string[] => Array.isArray(v) ? [...new Set(v as string[])].filter(a => estInstallee(a) || getApps()[a]) : d.filter(a => getApps()[a]);
 
 export const pins = (): string[] => propre(store.get<unknown>('barre', null), PINNED);
 export function setPins(l: string[]): void { store.set('barre', l); emit('epingles'); }
 export const isPinned = (a: string): boolean => pins().includes(a);
-/** Épingle a, à la fin ou à la place `i`. */
-export function pin(a: string, i = Infinity): void { const l = pins().filter(x => x !== a); l.splice(Math.min(i, l.length), 0, a); setPins(l); }
+/** Épingle a, à la fin ou à la place `i` parmi les applis affichées. */
+export function pin(a: string, i = Infinity): void {
+  const l = pins().filter(x => x !== a), apres = l.filter(existe)[i];
+  l.splice(apres ? l.indexOf(apres) : l.length, 0, a); setPins(l);
+}
 export const unpin = (a: string): void => setPins(pins().filter(x => x !== a));
 
 interface Bureau { apps?: string[]; pos?: Record<string, Case>; taille?: 'p' | 'm' | 'g' }

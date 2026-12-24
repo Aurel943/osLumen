@@ -1,4 +1,4 @@
-import { $, $$, esc } from '../core/dom';
+import { $, $$, esc, h } from '../core/dom';
 import { G, tile } from '../core/glyphs';
 import { calculer } from '../core/calcul';
 import { fs, showPath, type Entry, type Path } from '../fs';
@@ -8,7 +8,9 @@ import { openFile } from '../apps/openFile';
 import { fileIco } from '../apps/fileIcon';
 import { closePanels } from './panelBase';
 import { doPower, lock, powerMenu } from './session';
-import { installedApps, launchInstalled, letterIco, type Installed } from '../system/launcher';
+import { installedApps, type Installed } from '../system/launcher';
+import { icoAppli, ouvrirAppli } from './applis';
+import { on } from '../core/bus';
 import { toast } from './toast';
 import { menu, type MenuItem } from './contextmenu';
 import { pinItems } from './epingles';
@@ -21,7 +23,7 @@ import { voisinEcran } from './fleches';
 
 const ligne = (attrs: string, icone: string, titre: string, sous: string) => `<button class="row1" ${attrs}>${icone}<span><b>${titre}</b><small>${sous}</small></span></button>`;
 const appRow = (a: string, APPS = getApps()) => ligne(`data-app="${a}"`, ico(a, 32), APPS[a].n, 'Appli Lumen');
-const instRow = (i: Installed) => ligne(`data-inst="${i.id}"`, letterIco(i.name, 32), esc(i.name), 'Appli de l’ordinateur');
+const instRow = (i: Installed) => ligne(`data-inst="${esc(i.cle)}"`, icoAppli('x:' + i.cle, 32), esc(i.name), 'Appli de l’ordinateur');
 const row = (p: Path, e: Entry, where: string) => ligne(`data-p="${esc(JSON.stringify(p))}"`, fileIco(e, 32), esc(p.at(-1)), esc(where));
 /** Chemins existants, avec leur description. */
 const withStat = async (ps: Path[]): Promise<[Path, Entry][]> =>
@@ -160,6 +162,7 @@ function contexte(e: MouseEvent): void {
   e.preventDefault(); if (!b) return;
   const it: MenuItem[] = [['Ouvrir', () => b.click()]], a = b.dataset.app;
   if (a && !b.dataset.arg) it.push('-', ...pinItems(a));
+  if (b.dataset.inst) it.push('-', ...pinItems('x:' + b.dataset.inst));
   if (b.dataset.p) {
     const p = JSON.parse(b.dataset.p) as Path;
     it.push(['Ouvrir l’emplacement', () => openApp('files', p.slice(0, -1))]);
@@ -184,12 +187,11 @@ export function initStartMenu(): void {
     if (d.app) openApp(d.app, d.arg);
     else if (d.act) ACTIONS[+d.act][2]();
     else if (d.calc) navigator.clipboard?.writeText(d.calc).then(() => toast('Résultat copié', d.calc, null), () => toast('Copie impossible', d.calc, 'error'));
-    else if (d.inst) {
-      const name = b.querySelector('b')?.textContent ?? 'L’appli';
-      launchInstalled(+d.inst).then(() => toast(`${name} démarre…`), err => toast('Lancement impossible', String(err)));
-    }
+    else if (d.inst) ouvrirAppli('x:' + d.inst);
     else void openFile(JSON.parse(d.p!));
   });
+  // Les vraies icônes remplacent les initiales dès qu'elles sont lues, sans refaire la liste.
+  on('applis', () => $$('#menu [data-inst]').forEach(b => { const v = h('div', '', icoAppli('x:' + b.dataset.inst, 32)).firstElementChild!, a = b.firstElementChild!; if (a.outerHTML !== v.outerHTML) a.replaceWith(v); }));
   $('#usr').onclick = () => openApp('settings', 'compte');
   $('#pw').onclick = e => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();

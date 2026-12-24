@@ -13,7 +13,8 @@ import { voisinEcran } from './fleches';
 import { poserApercu } from '../wm/apercu';
 import { closePanels } from './panelBase';
 import { EXT, extAction, extToDesk, onDeskExt, type ExtWin } from '../system/extwin';
-import { extIco, extMenu } from './taskbar';
+import { extIco } from './applis';
+import { extMenu } from './taskbar';
 
 let el: HTMLElement | null = null;
 /** Bureau dont les fenêtres sont montrées (survol d'un bureau). */

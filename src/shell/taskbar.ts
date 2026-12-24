@@ -8,8 +8,9 @@ import { changeVolume, renderQuick } from './quick';
 import { S, Q, saveS } from '../settings/state';
 import { menu, type MenuItem } from './contextmenu';
 import { esc } from '../core/dom';
-import { EXT, deskExt, extAction, extHere, extToDesk, lastExt, onDeskExt, TOPS, type ExtWin } from '../system/extwin';
-import { letterIco } from '../system/launcher';
+import { EXT, deskExt, extAction, extHere, extToDesk, lastExt, onDeskExt, ordre, TOPS, type ExtWin } from '../system/extwin';
+import { installedApps } from '../system/launcher';
+import { appliDe, demarre, estInstallee, existe, extIco, icoAppli, nomAppli, ouvrirAppli } from './applis';
 import { WEB, webAction, lastWeb, openWeb } from '../system/webwin';
 import { inTauri } from '../core/env';
 import { toggleTaskView } from './taskview';
@@ -42,13 +43,22 @@ function accorder(box: HTMLElement, l: Bouton[]): void {
 /** Fenêtres de l'appli a sur le bureau affiché, la plus récente en premier. */
 const fenetres = (a: string): Win[] => deskWins().filter(w => w.app === a).sort((x, y) => +y.el.style.zIndex - +x.el.style.zIndex);
 
+/** Fenêtres d'une appli de l'ordinateur sur le bureau affiché, dans l'ordre d'ouverture. */
+const externes = (a: string): ExtWin[] => deskExt().filter(w => appliDe(w) === a);
+/** Fenêtre d'une autre appli en cours d'utilisation, même si Lumen vient de prendre le clavier. */
+const extActive = (w: ExtWin): boolean => !w.hidden && (w.active || (w.id === lastExt() && !deskExt().some(x => x.active)));
+
 /** Boutons de la barre : épinglés puis applis ouvertes ; point sous les applis lancées, trait sous l'active. */
 export function renderBar(): void {
   // Comme sur les autres bureaux : seules les fenêtres du bureau virtuel affiché.
-  const APPS = getApps(), ws = deskWins(), active = getActive(), fixes = pins();
+  const APPS = getApps(), ws = deskWins(), active = getActive(), fixes = pins().filter(existe), xs = deskExt();
   // Ordre d'ouverture : un bouton ne change pas de place quand on passe d'une fenêtre à l'autre.
-  const ids = [...fixes, ...new Set(ws.map(w => w.app).filter(a => !fixes.includes(a)))];
+  const ids = [...new Set([...fixes, ...ws.map(w => w.app), ...xs.map(appliDe).filter(a => a !== null)])];
   const l = ids.map((a): Bouton => {
+    if (estInstallee(a)) {
+      const v = xs.filter(w => appliDe(w) === a), n = v.length;
+      return { cle: 'a' + a, app: a, cls: `tbtn${n ? ' run' : ''}${v.some(extActive) ? ' act' : ''}${n > 1 ? ' multi' : ''}${n && v.every(w => w.hidden) ? ' hid' : ''}${demarre(a) ? ' lance' : ''}`, nom: nomAppli(a) + (n > 1 ? `, ${n} fenêtres` : ''), html: icoAppli(a, 26, v[0]?.icon) + '<i></i>', bulle: n > 1 ? '' : v[0]?.title ?? nomAppli(a) };
+    }
     const mine = ws.filter(w => w.app === a), n = a === 'web' && WEB.length ? WEB.length : mine.length;
     // Navigateur de l'appli de bureau : ses fenêtres sont natives (WEB), pas des fenêtres Lumen.
     const act = a === 'web' && WEB.length ? WEB.some(w => w.active) : !!active && mine.includes(active);
@@ -66,16 +76,13 @@ export function extMenu(w: ExtWin): MenuItem[] {
   it.push('-', ['Fermer la fenêtre', () => extAction(w, 'close')]);
   return it;
 }
-/** Icône d'une fenêtre d'une autre appli. */
-export const extIco = (w: ExtWin, s: number): string => w.icon ? `<span class="ico ext" style="width:${s}px;height:${s}px"><img src="${esc(w.icon)}" alt=""></span>` : letterIco(w.class || w.title, s);
 
-/** Fenêtres des autres applis (session Lumen OS sur Linux), après celles de Lumen. */
+/** Fenêtres qu'on ne sait rattacher à aucune appli installée : un bouton chacune, à la fin de la barre. */
 function extButtons(): Bouton[] {
-  const l = deskExt();
+  const l = deskExt().filter(w => !appliDe(w));
   if (!l.length) return [];
-  const anyActive = l.some(w => w.active);
   return [{ cle: 'sep', cls: 'tsep', nom: '', html: '', bulle: '' }, ...l.map((w): Bouton => {
-    const act = !w.hidden && (w.active || (!anyActive && w.id === lastExt()));
+    const act = extActive(w);
     return { cle: 'x' + w.id, ext: w.id, cls: `tbtn run${act ? ' act' : ''}${w.hidden ? ' hid' : ''}`, nom: w.title, html: extIco(w, 26) + '<i></i>', bulle: w.title };
   })];
 }
@@ -103,9 +110,33 @@ export function showDesktop(): void {
 
 let bulle: HTMLElement | null = null, bulleApp = '', ouvre = 0, ferme = 0;
 export function hidePreview(): void { clearTimeout(ouvre); clearTimeout(ferme); bulle?.remove(); bulle = null; bulleApp = ''; }
+/** Place l'aperçu au-dessus de son bouton ; il reste tant que la souris est dessus. */
+function poserBulle(b: HTMLElement, o: HTMLElement): void {
+  const r = b.getBoundingClientRect();
+  o.style.left = Math.max(6, Math.min(innerWidth - o.offsetWidth - 6, r.left + r.width / 2 - o.offsetWidth / 2)) + 'px';
+  o.onpointerenter = () => clearTimeout(ferme);
+  o.onpointerleave = () => { ferme = window.setTimeout(hidePreview, 220); };
+}
+/** Plusieurs fenêtres d'une appli de l'ordinateur : leurs titres (Lumen ne voit pas leur contenu). */
+function listeExt(b: HTMLElement, a: string): void {
+  const v = externes(a); if (v.length < 2 || !$('#ctx').hidden || document.querySelector('.panel:not([hidden]),#tview')) return;
+  const o = bulle = h('div', 'liste', v.map(w => `<div class="ap" data-x="${w.id}"><header>${icoAppli(a, 16, w.icon)}<button class="ap-t">${esc(w.title)}</button><button class="ap-x" aria-label="Fermer ${esc(w.title)}">✕</button></header></div>`).join(''));
+  o.id = 'apv'; bulleApp = a; document.body.append(o); poserBulle(b, o);
+  const agir = (e: MouseEvent, fermer: boolean) => {
+    const l = (e.target as Element).closest<HTMLElement>('[data-x]'), w = v.find(x => x.id === +(l?.dataset.x ?? 0)); if (!l || !w) return;
+    extAction(w, fermer ? 'close' : 'activate');
+    if (fermer) l.remove();
+    if (!fermer || o.childElementCount < 1) hidePreview();
+  };
+  o.onclick = e => agir(e, !!(e.target as Element).closest('.ap-x'));
+  o.onauxclick = e => { if (e.button === 1) agir(e, true); };
+}
 function showPreview(b: HTMLElement): void {
+  // Bouton en train d'être déplacé : pas d'aperçu.
+  if ($('#apps').classList.contains('ordre')) return;
   const a = b.dataset.app!, ws = fenetres(a).sort((x, y) => +x.id.slice(1) - +y.id.slice(1));
   hidePreview();
+  if (estInstallee(a)) { listeExt(b, a); return; }
   if (!ws.length || !$('#ctx').hidden || document.querySelector('.panel:not([hidden]),#tview')) return;
   const lw = Math.min(220, Math.floor((innerWidth - 24) / ws.length) - 26);
   // Trop de fenêtres pour des images : une liste de titres.
@@ -114,10 +145,7 @@ function showPreview(b: HTMLElement): void {
   bulle.id = 'apv'; bulleApp = a;
   document.body.append(bulle);
   if (images) ws.forEach(w => poserApercu($(`[data-w="${w.id}"]`, bulle!), w, lw, 140));
-  const r = b.getBoundingClientRect();
-  bulle.style.left = Math.max(6, Math.min(innerWidth - bulle.offsetWidth - 6, r.left + r.width / 2 - bulle.offsetWidth / 2)) + 'px';
-  bulle.onpointerenter = () => clearTimeout(ferme);
-  bulle.onpointerleave = () => { ferme = window.setTimeout(hidePreview, 220); };
+  poserBulle(b, bulle);
   const agir = (e: MouseEvent, fermer: boolean) => {
     const id = (e.target as Element).closest<HTMLElement>('[data-w]')?.dataset.w, w = id ? W[id] : undefined; if (!w) return;
     if (!fermer) { hidePreview(); restore(w); return; }
@@ -184,6 +212,23 @@ function initReorder(apps: HTMLElement): void {
   });
 }
 
+/** Clic sur une appli de l'ordinateur : l'ouvrir, réduire ou ramener sa fenêtre, ou passer à la suivante. */
+function clicInstallee(a: string, nouvelle: boolean): void {
+  const v = externes(a);
+  if (!v.length || nouvelle) { ouvrirAppli(a, true); return; }
+  const i = v.findIndex(extActive);
+  if (v.length === 1) extAction(v[0], i === 0 ? 'minimize' : 'activate');
+  else extAction(i < 0 ? [...v].sort((x, y) => ordre(y.id) - ordre(x.id))[0] : v[(i + 1) % v.length], 'activate');
+}
+function menuInstallee(a: string): MenuItem[] {
+  const v = externes(a), it: MenuItem[] = [[v.length ? 'Nouvelle fenêtre' : 'Ouvrir', () => ouvrirAppli(a, true)], '-'];
+  if (v.length === 1) it.push(...extMenu(v[0]).slice(0, -1));
+  else it.push(...v.map((w): MenuItem => [w.title.slice(0, 45), () => extAction(w, 'activate'), { on: extActive(w) }]));
+  it.push('-', ...pinItems(a), '-');
+  if (v.length) it.push([v.length > 1 ? 'Fermer toutes les fenêtres' : 'Fermer la fenêtre', () => v.forEach(w => extAction(w, 'close'))]);
+  return it;
+}
+
 export function initTaskbar(): void {
   const apps = $('#apps');
   // Clic : ouvrir, réduire/ramener, ou passer à la fenêtre suivante de l'appli.
@@ -202,6 +247,7 @@ export function initTaskbar(): void {
       else webAction(act ? WEB[(WEB.indexOf(act) + 1) % WEB.length] : WEB.find(w => w.label === lastWeb()) ?? WEB[0], 'show');
       return;
     }
+    if (estInstallee(a)) { clicInstallee(a, e.ctrlKey || e.shiftKey); return; }
     if (!ws.length || e.ctrlKey || e.shiftKey) { openApp(a); return; }
     if (ws.length === 1) { const w = ws[0]; if (w === active && !w.el.classList.contains('min')) minimize(w); else restore(w); return; }
     // Plusieurs fenêtres : la plus récente, puis chacune à son tour.
@@ -209,7 +255,7 @@ export function initTaskbar(): void {
     restore(i < 0 ? fenetres(a)[0] : ws[(i + 1) % ws.length]);
   };
   // Clic du milieu : une nouvelle fenêtre.
-  apps.addEventListener('auxclick', e => { const a = (e.target as Element).closest<HTMLElement>('[data-app]')?.dataset.app; if (e.button === 1 && a) { e.preventDefault(); openApp(a); } });
+  apps.addEventListener('auxclick', e => { const a = (e.target as Element).closest<HTMLElement>('[data-app]')?.dataset.app; if (e.button === 1 && a) { e.preventDefault(); ouvrirAppli(a, true); } });
   initPreviews(apps); initReorder(apps);
   apps.oncontextmenu = e => {
     hidePreview();
@@ -223,6 +269,7 @@ export function initTaskbar(): void {
     const b = (e.target as Element).closest<HTMLElement>('[data-app]'); if (!b) return;
     e.preventDefault();
     const a = b.dataset.app!, ws = deskWins().filter(w => w.app === a), APPS = getApps();
+    if (estInstallee(a)) { menu(e.clientX, e.clientY, menuInstallee(a)); return; }
     const it: MenuItem[] = [[APPS[a].single && ws.length ? 'Afficher' : 'Nouvelle fenêtre', () => openApp(a)]];
     if (a === 'web' && inTauri()) it.push(['Nouvelle fenêtre de navigation privée', () => openWeb(undefined, true)]);
     if (a === 'web' && WEB.length) {
@@ -242,9 +289,11 @@ export function initTaskbar(): void {
   // Plusieurs changements dans la même image : un seul passage.
   let img = 0;
   const bientot = () => { if (!img) img = requestAnimationFrame(() => { img = 0; renderBar(); }); };
-  for (const ev of ['wm:change', 'ext:change', 'desk', 'epingles'] as const) on(ev, bientot);
+  for (const ev of ['wm:change', 'ext:change', 'desk', 'epingles', 'applis'] as const) on(ev, bientot);
   // Une fenêtre a été montrée depuis « Afficher le bureau » : la fois suivante réduit de nouveau.
   on('wm:change', () => { if (!enCours && cachees && deskWins().some(w => !isMin(w))) cachees = null; });
+  // Applis de l'ordinateur : la liste donne leur nom et leur icône à celles qui sont épinglées.
+  void installedApps();
   $('#showd').onclick = showDesktop;
   // Molette sur la zone de notification : règle le volume.
   $('#trayL').addEventListener('wheel', e => { e.preventDefault(); const v = Math.max(0, Math.min(100, S.vol + (e.deltaY < 0 ? 4 : -4))); changeVolume(v); saveS(); renderQuick(); volumeBulle(); }, { passive: false });
