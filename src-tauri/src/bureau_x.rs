@@ -33,7 +33,7 @@ pub fn nom_touche(sym: u32) -> Option<String> {
 }
 
 /// Lettres des raccourcis Ctrl + Alt et Super (voir src/shell/shortcuts.ts).
-const LETTRES: &str = "temdwzgvlr";
+const LETTRES: &str = "temdwzgvlrsjk";
 const FLECHES: [u32; 7] = [0xff51, 0xff52, 0xff53, 0xff54, 0xff55, 0xff56, 0xff09];
 const MULTIMEDIA: [u32; 5] = [0x1008ff14, 0x1008ff31, 0x1008ff15, 0x1008ff16, 0x1008ff17];
 
@@ -110,7 +110,8 @@ mod fil {
                 let mods: Vec<u16> = match sym {
                     // Super : quel que soit l'état des autres touches (Verr. num., Verr. maj.).
                     0xffeb | 0xffec => { self.reserver(code, u16::from(ModMask::ANY)); continue; }
-                    0xff61 => vec![0],
+                    0xff61 => vec![0, maj, alt],
+                    s if crate::niveaux::nom(s).is_some() => vec![0],
                     s if MULTIMEDIA.contains(&s) => vec![0],
                     0xff09 => vec![ca, alt, alt | maj],
                     0xffc1 => vec![alt],
@@ -130,8 +131,10 @@ mod fil {
             let _ = self.app.emit_to("main", "lumen:touche", Touche { touche: t.into(), ext: self.ext_active() });
         }
         fn enfoncee(&mut self, code: u8, etat: KeyButMask) {
+            if let Some(n) = self.codes.get(&code).and_then(|s| crate::niveaux::nom(*s)) { crate::niveaux::touche(&self.app, n); return; }
             let Some(nom) = self.codes.get(&code).and_then(|s| nom_touche(*s)) else { return };
             let (ctrl, alt, maj, sup) = (etat.contains(KeyButMask::CONTROL), etat.contains(KeyButMask::MOD1), etat.contains(KeyButMask::SHIFT), etat.contains(KeyButMask::MOD4));
+            if nom == "printscreen" && (maj || alt) { self.dire(if maj { "maj+printscreen" } else { "alt+printscreen" }); return; }
             if nom == "super" { self.super_seule = !ctrl && !alt; return; }
             if self.alt_tab {
                 match nom.as_str() { "tab" => self.dire(if maj { "alt+maj+tab" } else { "alt+tab" }), "escape" | "arrowleft" | "arrowright" | "enter" => self.dire(&format!("alt+{nom}")), _ => {} }
@@ -173,7 +176,9 @@ mod fil {
         fn clic(&mut self) {
             if crate::lock_cmd::verrouille() { return; }
             self.dernier_clic = Instant::now();
-            let Some((cadre, ..)) = self.pointeur() else { return };
+            let Some((cadre, px, py, _)) = self.pointeur() else { return };
+            // Clavier à l'écran : l'appli où l'on écrit garde le clavier.
+            if crate::frappe::dans_zone(px, py) { return; }
             // Rien pour les menus et infobulles des applis : ce ne sont pas des fenêtres gérées.
             let Some(&w) = self.cadres.get(&cadre) else { return };
             if w == self.moi { if self.active() != w { let _ = xw::act(w, "activate"); } return; }
@@ -243,11 +248,12 @@ mod fil {
         c.xinput_xi_select_events(root, &[xinput::EventMask { deviceid: xinput::Device::ALL_MASTER.into(), mask: vec![XIEventMask::RAW_BUTTON_PRESS | XIEventMask::RAW_BUTTON_RELEASE] },
             // Souris ou pavé branché : ses réglages lui sont posés.
             xinput::EventMask { deviceid: xinput::Device::ALL.into(), mask: vec![XIEventMask::HIERARCHY] }])?.check()?;
-        let _ = c.randr_select_input(root, randr::NotifyMask::SCREEN_CHANGE | randr::NotifyMask::CRTC_CHANGE)?.check();
+        let _ = c.randr_select_input(root, randr::NotifyMask::SCREEN_CHANGE | randr::NotifyMask::CRTC_CHANGE | randr::NotifyMask::OUTPUT_CHANGE)?.check();
         let mut s = Fil { c, root, app, actif, liste, cadres: HashMap::new(), moi: 0, geo: HashMap::new(), codes: HashMap::new(), bouton: false, glisse: None, dernier_clic: Instant::now(), super_seule: false, alt_tab: false };
         s.relire();
         s.touches()?;
         xw::ajuster();
+        let vm = crate::ctl_cmd::run_for("systemd-detect-virt", &["--vm", "--quiet"], 3).is_ok_and(|o| o.status.success());
         let (mut f, mut dit, mut forme, mut veille) = (AFaire { liste: true, ..AFaire::default() }, Instant::now(), Instant::now(), Instant::now());
         loop {
             while let Some(e) = s.c.poll_for_event()? { s.evenement(e, &mut f); }
@@ -267,7 +273,9 @@ mod fil {
             if s.alt_tab && s.c.query_pointer(s.root)?.reply().is_ok_and(|p| !p.mask.contains(KeyButMask::MOD1)) { s.fin_alt_tab(); }
             if f.ecran { f.ecran = false; std::thread::sleep(Duration::from_millis(150)); xw::ajuster(); f.geo = true; let _ = s.app.emit_to("main", "lumen:ecrans", ()); }
             // Toutes les 3 s : la fenêtre de Lumen est là et à la bonne taille.
-            if veille.elapsed() > Duration::from_secs(3) { veille = Instant::now(); if s.moi == 0 { s.relire(); } if !crate::lock_cmd::verrouille() { xw::ajuster(); } }
+            if veille.elapsed() > Duration::from_secs(3) { veille = Instant::now(); if s.moi == 0 { s.relire(); } if !crate::lock_cmd::verrouille() { xw::ajuster(); }
+                // Machine virtuelle : le serveur X relit la taille de la fenêtre, et prévient si elle a changé.
+                if vm { let _ = s.c.randr_get_screen_resources(s.root)?.reply(); } }
             let presse = s.glisse.is_some() || f.geo || f.liste || s.alt_tab;
             attendre(&s.c, if presse { 25 } else if f.sans_actif.is_some() || f.appareils.is_some() { 120 } else { 1000 });
         }

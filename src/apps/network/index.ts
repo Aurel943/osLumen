@@ -15,7 +15,7 @@ export function initNetwork(w: Win, start?: unknown): void {
     return;
   }
   let address = '', user = '', keep = true, creds = false, busy = false, error = '', shares: string[] | null = null, found: string[] | null = null;
-  const known = () => DRIVES.filter(d => d.net);
+  const known = () => DRIVES.filter(d => d.net && !d.tel);
 
   const draw = () => {
     if (!w.el.isConnected) return;

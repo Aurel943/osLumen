@@ -36,7 +36,7 @@ function next(): void {
 }
 
 /** Suit les images d'une grille : `find` donne le chemin et la clé d'un élément, `show` reçoit l'aperçu. */
-export function watchThumbs(root: HTMLElement, find: (el: HTMLElement) => { path: Path; key: string; size: number } | null, show: (el: HTMLElement, url: string) => void): { scan(): void; stop(): void } {
+export function watchThumbs(root: HTMLElement, find: (el: HTMLElement) => { path: Path; key: string; size: number } | null, show: (el: HTMLElement, url: string) => void, quoi = '.fi[data-img]'): { scan(): void; stop(): void } {
   if (!('IntersectionObserver' in window)) return { scan: () => {}, stop: () => {} };
   const io = new IntersectionObserver(l => {
     for (const { isIntersecting, target } of l) {
@@ -55,5 +55,5 @@ export function watchThumbs(root: HTMLElement, find: (el: HTMLElement) => { path
     }
     next();
   }, { root, rootMargin: '120px' });
-  return { scan: () => { io.disconnect(); root.querySelectorAll<HTMLElement>('.fi[data-img]').forEach(x => io.observe(x)); }, stop: () => io.disconnect() };
+  return { scan: () => { io.disconnect(); root.querySelectorAll<HTMLElement>(quoi).forEach(x => io.observe(x)); }, stop: () => io.disconnect() };
 }

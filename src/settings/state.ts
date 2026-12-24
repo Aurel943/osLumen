@@ -21,13 +21,15 @@ export function wallURL(i: number): string {
 
 export type Theme = 'auto' | 'light' | 'dark';
 export type Fx = 'auto' | 'full' | 'light';
-export interface Settings { theme: Theme; accent: string; wall: number; night: boolean; bright: number; vol: number; user: string; /** Appli de bureau : plein écran sans bordure au démarrage. */ shell: boolean;
+export interface Settings { theme: Theme; accent: string; /** Fond d'écran ; -1 : photo de la personne. */ wall: number; night: boolean; bright: number; vol: number; user: string; /** Appli de bureau : plein écran sans bordure au démarrage. */ shell: boolean;
   /** Effets visuels (flou, animations) ; « auto » les allège sans carte graphique ou si le système demande moins d'animations. */ fx: Fx;
   /** Verrouillage automatique après ce nombre de minutes d'inactivité (0 : jamais), si un code est défini. */ lockAfter: number;
   /** Moteur de recherche du Navigateur (clé de MOTEURS). */ search: string;
   /** Rouvrir les fenêtres de la dernière session au déverrouillage. */ restore: boolean;
   /** Historique du presse-papiers (Ctrl + Alt + V). */ clipHist: boolean;
   /** Accessibilité : contraste élevé, taille de l'affichage (%, appli de bureau). */ contrast: boolean; zoom: number;
+  /** Taille de l'affichage choisie d'après l'écran ; null : réglages d'avant ce choix, décidé au démarrage. */ zoomAuto: boolean | null;
+  /** Résolution choisie pour chaque écran : « auto », « fin » ou « LARGEURxHAUTEUR ». */ ecrans: Record<string, string>;
   /** Alimentation (session Lumen OS) : minutes avant l'extinction de l'écran, la veille sur secteur et sur batterie (0 : jamais). */ screenOff: number; sleepAc: number; sleepBatt: number;
   /** Alertes de batterie à 20 et 10 %. */ battAlert: boolean;
   /** Mode nuit automatique, de nightFrom à nightTo (« HH:MM »). */ nightAuto: boolean; nightFrom: string; nightTo: string;
@@ -36,14 +38,23 @@ export interface Settings { theme: Theme; accent: string; wall: number; night: b
   /** Antivirus : analyse des fichiers qui arrivent, et analyse rapide régulière. */ avWatch: boolean; avEvery: 'off' | 'day' | 'week';
   /** Pavé tactile et souris (session Lumen OS) : vitesses de -10 à 10. */ tap: boolean; padNatural: boolean; padSpeed: number; padTyping: boolean; mouseNatural: boolean; mouseSpeed: number; leftHanded: boolean;
   /** Alimentation : mode « Performances » hors économiseur ; économiseur activé seul à 20 %. */ perf: boolean; ecoAuto: boolean;
-  /** Recherche dans le contenu des documents. */ contenu: boolean }
-export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false, fx: 'auto', lockAfter: 10, search: 'google', restore: true, clipHist: true, contrast: false, zoom: 100,
+  /** Recherche dans le contenu des documents. */ contenu: boolean;
+  /** Photo de profil (data:), vide : l'initiale du nom. */ avatar: string;
+  /** Force des sons de Lumen OS (0 à 100), alarmes exceptées. */ sons: number;
+  /** Applis dont les notifications ne s'affichent pas. */ muets: string[];
+  /** Applis ouvertes avec la session (« notes », « x:firefox »), et applis de l'ordinateur qui le demandent mais sont coupées. */ demarrage: string[]; autoNon: string[];
+  /** Agrandissement de la loupe (0 : fermée) ; clavier à l'écran ouvert. */ loupe: number; clavierEcran: boolean }
+export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false, fx: 'auto', lockAfter: 10, search: 'google', restore: true, clipHist: true, contrast: false, zoom: 100, zoomAuto: true, ecrans: {},
   screenOff: 10, sleepAc: 0, sleepBatt: 20, battAlert: true, nightAuto: false, nightFrom: '21:00', nightTo: '07:00', kbd: '', backupEvery: 'off', backupDisk: '', avWatch: true, avEvery: 'week',
-  tap: true, padNatural: true, padSpeed: 0, padTyping: true, mouseNatural: false, mouseSpeed: 0, leftHanded: false, perf: false, ecoAuto: true, contenu: true };
+  tap: true, padNatural: true, padSpeed: 0, padTyping: true, mouseNatural: false, mouseSpeed: 0, leftHanded: false, perf: false, ecoAuto: true, contenu: true, avatar: '', sons: 100, muets: [], demarrage: [], autoNon: [], loupe: 0, clavierEcran: false };
 
 /** Réglages persistants (clé « set » du stockage), chargés par loadSettings au démarrage. */
 export const S: Settings = { ...DEFAULTS };
-export function loadSettings(): void { Object.assign(S, DEFAULTS, store.get<Partial<Settings>>('set', {})); }
+export function loadSettings(): void {
+  const v = store.get<Partial<Settings>>('set', {});
+  Object.assign(S, DEFAULTS, v);
+  if (Object.keys(v).length && v.zoomAuto === undefined) S.zoomAuto = null;
+}
 export const saveS = (): boolean => store.set('set', S);
 export function resetSettings(): void { Object.assign(S, DEFAULTS); saveS(); }
 

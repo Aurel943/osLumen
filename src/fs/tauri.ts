@@ -5,7 +5,7 @@ import { decoderTexte, nomRefuse, plier } from './texte';
 import { emit } from '../core/bus';
 import { copyName } from './tree';
 import { onDisk, onNet, roots, sameDisk, segLabel } from './disks';
-import { FsError, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Path, type Place, type TrashBin, type TrashItem } from './types';
+import { FsError, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Mesure, type Path, type Place, type TrashBin, type TrashItem } from './types';
 
 const Home = { baseDir: BaseDirectory.Home };
 /** Dossiers ignorés par la recherche (lourds ou techniques). */
@@ -120,6 +120,7 @@ export async function createTauriFS(): Promise<FileSystem> {
       check(p);
       return Object.fromEntries((await invoke<{ name: string; size: number; mtime: number }[]>('dir_details', { path: rel(p) })).map(d => [d.name, { size: d.size, mtime: d.mtime }]));
     }),
+    measure: p => guard(() => { check(p); return invoke<Mesure>('fs_mesure', { path: rel(p) }); }),
     // Texte lu octet par octet : UTF-8, UTF-16 ou ancien encodage Windows, sans « � » à la place des accents.
     readText: p => guard(async () => { check(p); return decoderTexte(await readFile(...loc(p))); }),
     readImage: p => guard(async () => {

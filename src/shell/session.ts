@@ -1,7 +1,7 @@
 import { $ } from '../core/dom';
+import { emit } from '../core/bus';
 import { inTauri } from '../core/env';
 import { DEFAULTS, S, saveS } from '../settings/state';
-import { apply } from '../settings/apply';
 import { W, close, focusInside, getActive } from '../wm/wm';
 import { handleShortcut } from './shortcuts';
 import { switcherKey } from './switcher';
@@ -9,6 +9,9 @@ import { restoreSession } from './restore';
 import { closePanels } from './panelBase';
 import { closeTaskView } from './taskview';
 import { closeClipboard } from './clipboard';
+import { closeEmojis } from './emojis';
+import { toucheNiveau } from './niveau';
+import { apply, peindreAvatar } from '../settings/apply';
 import { closeAssist } from './snapassist';
 import { typeInMenu } from './startmenu';
 import { deskKey } from './desktop';
@@ -17,7 +20,7 @@ import { toast } from './toast';
 import { menu, type MenuItem } from './contextmenu';
 import { ask } from '../wm/dialog';
 import { checkPin, hasPin } from './pin';
-import { errText, idleMs, isLive, isSession, lockEngage, lockInfo, lockUnlock, power, type LockInfo, type PowerAction } from '../system/controls';
+import { changerCompte, errText, idleMs, isLive, isSession, lockEngage, lockInfo, lockUnlock, peutChanger, power, type LockInfo, type PowerAction } from '../system/controls';
 
 let greeted = false, fails = 0, waitUntil = 0, checking = false;
 let acct: LockInfo | null = null, infoReady = false, infoP: Promise<void> = Promise.resolve();
@@ -32,7 +35,7 @@ export const lockSecured = (): boolean => !!accountLock() || hasPin();
 
 /** Pendant le verrouillage, rien derrière l'écran ne reçoit le clavier (Tab) ni la souris. */
 function setInert(on: boolean): void {
-  for (const el of document.body.children) if (!['lock', 'boot', 'sleep', 'off', 'ring'].includes(el.id)) (el as HTMLElement).inert = on;
+  for (const el of document.body.children) if (!['lock', 'boot', 'sleep', 'off', 'ring', 'kbdx'].includes(el.id)) (el as HTMLElement).inert = on;
 }
 
 /** Lève le verrouillage côté système, puis ouvre le bureau ; false si le mot de passe est refusé. */
@@ -64,7 +67,7 @@ export function unlock(): void {
     l.classList.add('ask');
     const a = accountLock();
     $('#lkN').textContent = a && a.login !== S.user ? `${S.user} (${a.login})` : S.user;
-    $('#lkA').textContent = (S.user.trim()[0] || 'U').toUpperCase();
+    peindreAvatar($('#lkA'));
     const p = $<HTMLInputElement>('#lkP');
     p.placeholder = a ? 'Mot de passe' : 'Code';
     p.setAttribute('aria-label', a ? 'Mot de passe du compte' : 'Code de verrouillage');
@@ -73,12 +76,18 @@ export function unlock(): void {
   setTimeout(() => $<HTMLInputElement>('#lkP').focus(), 30);
 }
 
-export function lock(): void {
-  closePanels(); closeTaskView(); closeClipboard(); closeAssist(); closeMenu();
+export function lock(): Promise<void> {
+  closePanels(); closeTaskView(); closeClipboard(); closeEmojis(); closeAssist(); closeMenu();
   const l = $('#lock'); l.classList.remove('up', 'ask');
   $<HTMLInputElement>('#lkP').value = '';
   setInert(true);
-  void lockEngage();
+  emit('lock');
+  return lockEngage();
+}
+/** Écran de connexion, pour un autre compte : cette session reste ouverte et verrouillée. */
+async function changer(): Promise<void> {
+  if (!locked()) await lock();
+  await changerCompte().catch(e => { $('#lkE').textContent = errText(e); toast('Changement de compte impossible', errText(e), 'error'); });
 }
 export function sleep(): void { closePanels(); $('#sleep').hidden = false; }
 
@@ -130,9 +139,9 @@ export async function doPower(a: PowerAction): Promise<void> {
 
 /** Menu du bouton d'alimentation du menu Démarrer. */
 export async function powerMenu(x: number, bottom: number): Promise<void> {
-  const app = inTauri(), sess = app && await isSession();
+  const app = inTauri(), sess = app && await isSession(), autre = sess && await peutChanger();
   const items: MenuItem[] = app
-    ? [['Verrouiller', lock], ['Mettre en veille', () => realPower('suspend', sess)], '-', ['Redémarrer', () => realPower('reboot', sess)], ['Éteindre', () => realPower('shutdown', sess)], '-', [sess ? 'Fermer la session' : 'Quitter Lumen OS', () => realPower('logout', sess)]]
+    ? [['Verrouiller', lock], ...(autre ? [['Changer de compte', () => void changer()] as MenuItem] : []), ['Mettre en veille', () => realPower('suspend', sess)], '-', ['Redémarrer', () => realPower('reboot', sess)], ['Éteindre', () => realPower('shutdown', sess)], '-', [sess ? 'Fermer la session' : 'Quitter Lumen OS', () => realPower('logout', sess)]]
     : [['Verrouiller', lock], ['Mettre en veille', sleep], '-', ['Redémarrer', reboot], ['Éteindre', shutdownSite]];
   menu(x, bottom - (items.length * 36), items);
 }
@@ -167,6 +176,8 @@ export function initSession(): void {
   });
   watchIdle();
   $('#lock').onclick = e => { if (!(e.target as Element).closest('#lkF')) unlock(); };
+  void peutChanger().then(v => { $('#lkC').hidden = !v; });
+  $('#lkC').onclick = () => void changer();
   $('#sleep').onclick = () => { $('#sleep').hidden = true; lock(); };
   $('#off').onclick = reboot;
   $('#lkF').onsubmit = async e => {
@@ -193,6 +204,7 @@ export function initSession(): void {
     if (!$('#off').hidden) return;
     if (!$('#sleep').hidden) { $('#sleep').hidden = true; lock(); return; }
     if (locked()) {
+      if (toucheNiveau(e)) return;
       if (!$('#boot').hidden) return;
       if ($('#lock').classList.contains('ask')) {
         if (e.key === 'Escape') lock();
@@ -205,8 +217,8 @@ export function initSession(): void {
     if (switcherKey(e)) return;
     const a = getActive();
     // Échap ferme d'abord ce qui est ouvert par-dessus ; sinon la touche va à l'appli.
-    if (e.key === 'Escape' && document.querySelector('.panel:not([hidden]),#tview,#clipp,#assist')) {
-      closePanels(); closeTaskView(); closeClipboard(); closeAssist();
+    if (e.key === 'Escape' && document.querySelector('.panel:not([hidden]),#tview,#clipp,#emo,#assist')) {
+      closePanels(); closeTaskView(); closeClipboard(); closeEmojis(); closeAssist();
       if (a) focusInside(a);
       return;
     }

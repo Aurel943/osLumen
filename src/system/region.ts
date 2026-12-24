@@ -2,7 +2,8 @@
 import { inTauri } from '../core/env';
 import { S } from '../settings/state';
 
-export interface Region { layout: string; variant: string; lang: string; langs: string[]; timezone: string; system: boolean }
+export type Kind = 'langue' | 'fuseau' | 'clavier' | 'heure-auto' | 'heure';
+export interface Region { layout: string; variant: string; lang: string; langs: string[]; timezone: string; system: boolean; /** Heure réglée par Internet ; null : impossible ici. */ ntp: boolean | null; /** Heure vérifiée. */ sync: boolean }
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core');
@@ -24,7 +25,7 @@ export function setKeyboard(k: string): Promise<void> {
   const [layout, variant] = k.split(':');
   return call('keyboard_set', { layout, variant: variant ?? '' });
 }
-export const setSystemRegion = (kind: 'langue' | 'fuseau' | 'clavier', value: string, extra?: string): Promise<void> => call('system_region_set', { kind, value, extra: extra ?? null });
+export const setSystemRegion = (kind: Kind, value: string, extra?: string): Promise<void> => call('system_region_set', { kind, value, extra: extra ?? null });
 
 /** « fr_CA.UTF-8 » → « français canadien » ; null si le nom est inconnu. */
 export function langName(l: string): string | null {

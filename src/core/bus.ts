@@ -13,8 +13,12 @@ export interface Events {
   'epingles': [];
   /** Applis installées sur l'ordinateur : liste, icônes ou démarrage en cours. */
   'applis': [];
+  /** Écrans branchés, résolution ou taille de l'affichage changés d'eux-mêmes. */
+  'ecrans': [];
   /** Vue des tâches fermée. */
   'taches:fin': [];
+  /** L'écran vient d'être verrouillé. */
+  'lock': [];
   /** Enregistrement de l'écran commencé ou fini. */
   'enregistrement': [];
   /** Les fenêtres ont changé (ouverture, focus, réduction, fermeture). */

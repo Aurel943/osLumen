@@ -10,8 +10,8 @@ import { openApp } from '../../wm/wm';
 import { toast } from '../../shell/toast';
 import { play } from '../../shell/sound';
 import { emit } from '../../core/bus';
-import { audioDevices, audioSelect, errText, isSession, micSet, type Audio } from '../../system/controls';
-import { KEYBOARDS, getRegion, langName, setKeyboard, setSystemRegion, type Region } from '../../system/region';
+import { audioDevices, audioSelect, errText, isSession, micSet, type Audio, sonAppli, sonsApplis, type SonAppli } from '../../system/controls';
+import { KEYBOARDS, getRegion, langName, setKeyboard, setSystemRegion, type Kind, type Region } from '../../system/region';
 import { DRIVES } from '../../system/drives';
 import { lastInfo } from '../../system/live';
 import { backupNow, downloadBackup, importBackup, isEncrypted, lastAuto, listBackups, needsPassword, restoreFiles, restoreSettings, restoredText, sansExt, setBackupPassword, type Backup } from '../../system/backup';
@@ -25,13 +25,49 @@ const X: { audio: Audio | null; region: Region | null; session: boolean; busy: s
 export async function sysLoad(w: Win): Promise<void> {
   const [a, g, s, l, enc] = await Promise.all([audioDevices(), getRegion(), isSession(), listBackups().catch(() => []), isEncrypted()]);
   Object.assign(X, { audio: a, region: g, session: s, list: l, enc });
+  suivreSons(w);
   if (w.el.isConnected) w.refresh!();
 }
 
 /** Noms d'appareils audio, donnés en anglais par le système. */
 export const audioName = (n: string): string => n.replace(/Built-in Audio/i, 'Son intégré').replace(/Digital Stereo \(HDMI( \d)?\)( Output)?/i, 'HDMI$1').replace(/(Analog|Digital) Stereo( Output| Input)?/i, '').replace(/Digital Microphone/i, 'micro intégré').replace(/Controller/i, '').replace(/\s+/g, ' ').trim() || n;
 
-export function soundSection(): string {
+/** Applis qui jouent du son, relues tant que la catégorie est à l'écran. */
+let sons: SonAppli[] = [], touche = 0;
+function suivreSons(w: Win): void {
+  if (!inTauri()) return;
+  const lire = async () => {
+    if (document.hidden || Date.now() - touche < 1500 || !w.body.querySelector('[data-c="son"]')) return;
+    const l = await sonsApplis();
+    // Un curseur qu'on est en train de déplacer ne doit pas être redessiné.
+    if (Date.now() - touche < 1500 || JSON.stringify(l) === JSON.stringify(sons)) return;
+    sons = l; redraw(w);
+  };
+  void lire();
+  const t = setInterval(() => { if (w.el.isConnected) void lire(); else clearInterval(t); }, 2500);
+}
+const enRoute = new Map<string, number>();
+/** Curseurs réglés en direct, une commande à la fois par appli. */
+export function sysInput(t: HTMLInputElement): boolean {
+  const nom = t.dataset.sa; if (nom === undefined) return false;
+  touche = Date.now();
+  const v = +t.value, libre = !enRoute.has(nom); enRoute.set(nom, v);
+  const a = sons.find(x => x.nom === nom); if (a) a.niveau = v;
+  if (libre) void (async () => {
+    for (let vu = -1; vu !== enRoute.get(nom);) { vu = enRoute.get(nom)!; await sonAppli(nom, vu).catch(() => { /* appli fermée entre-temps */ }); }
+    enRoute.delete(nom);
+  })();
+  return true;
+}
+function sonsSection(): string {
+  return group('Sons de Lumen OS', card('Force des sons', 'Notifications et réglages ; les alarmes gardent toute leur force', `<input type="range" min="0" max="100" value="${S.sons}" data-r="sons" aria-label="Force des sons de Lumen OS"><span class="btns"><button data-sontest>Écouter</button></span>`, 'silence couper sons système'))
+    + group('Volume par appli', ...(sons.length
+      ? sons.map(a => card(esc(a.nom), a.muet ? 'Coupée' : `${a.niveau} %`, `<input type="range" min="0" max="100" value="${a.niveau}" data-sa="${esc(a.nom)}" aria-label="Volume de ${esc(a.nom)}"><span class="btns"><button data-sam="${esc(a.nom)}" aria-pressed="${a.muet}">${a.muet ? 'Réactiver' : 'Couper'}</button></span>`, 'mélangeur volume application'))
+      : [card('Aucune appli ne joue de son', inTauri() ? 'Dès qu’une appli joue un son, son volume se règle ici.' : 'Dans Lumen OS installé, chaque appli qui joue un son a ici son propre volume.', '', 'mélangeur volume application')]));
+}
+
+export function soundSection(): string { return sortieSection() + sonsSection(); }
+function sortieSection(): string {
   const a = X.audio, opts = (l: Audio['outputs']): [string, string][] => l.map(d => [d.id, audioName(d.name)]), cur = (l: Audio['outputs']) => l.find(d => d.current)?.id ?? '';
   const pick = (l: Audio['outputs'], label: string) => l.length ? select('audio', label, cur(l) ? opts(l) : [['', 'Choisir…'], ...opts(l)], cur(l)) : '';
   return group('Son',
@@ -51,6 +87,15 @@ export function energySection(): string {
     b ? card('Veille, sur batterie', 'Plus court pour garder de l’autonomie', select('num="sleepBatt"', 'Veille sur batterie', minutes([0, 5, 10, 15, 20, 30, 60]), String(S.sleepBatt)), 'mise en veille suspendre') : '') + batt;
 }
 
+/** « 2026-12-24T18:05 », heure de l'ordinateur. */
+export const heureLocale = (d = new Date()): string => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+function heureSection(g: Region): string {
+  const wait = X.busy === 'heure' || X.busy === 'heure-auto' ? '<small class="mut">Patientez…</small>' : '';
+  return group('Date et heure',
+    g.ntp === null ? '' : wait ? card('Heure automatique', '', wait) : toggle('heure-auto', g.ntp, 'Heure automatique', g.ntp ? (g.sync ? 'Réglée par Internet, à l’heure' : 'Réglée par Internet dès que l’ordinateur est connecté') : 'L’horloge n’est plus corrigée par Internet', 'internet ntp horloge synchroniser'),
+    g.ntp ? '' : card('Régler l’heure', '', wait || `<form class="pinf" data-heuref><input type="datetime-local" name="hd" value="${heureLocale()}" required aria-label="Date et heure"><button class="pri">Appliquer</button></form>`, 'horloge date manuelle'));
+}
+
 export function regionSection(): string {
   const g = X.region;
   if (!g) {
@@ -67,7 +112,7 @@ export function regionSection(): string {
     g.system ? card('Écran de connexion', 'Utiliser aussi ce clavier avant l’ouverture de la session (mot de passe demandé)', wait('clavier') || '<span class="btns"><button data-kbdsys>Appliquer</button></span>', 'clavier') : '')
     + (g.system ? group('Langue et heure',
       card('Langue des applis', 'Pour les autres applis, à la prochaine ouverture de session. Lumen OS reste en français.', wait('langue') || select('lang', 'Langue des applis', langs.some(([l]) => l === g.lang) ? langs : [[g.lang, 'Choisir…'], ...langs], g.lang), 'français anglais langage'),
-      card('Fuseau horaire', 'Pris en compte à la prochaine ouverture de session', wait('fuseau') || select('tz', 'Fuseau horaire', zones.map(z => [z, z.replace(/_/g, ' ')]), g.timezone), 'heure horloge')) : '');
+      card('Fuseau horaire', 'Pris en compte à la prochaine ouverture de session', wait('fuseau') || select('tz', 'Fuseau horaire', zones.map(z => [z, z.replace(/_/g, ' ')]), g.timezone), 'heure horloge')) + heureSection(g) : '');
 }
 
 const mdpInput = (n: string, label: string, more = '') => `<input type="password" name="${n}" placeholder="${label}" aria-label="${label}" autocomplete="off" maxlength="200" required ${more}>`;
@@ -82,6 +127,7 @@ const askForm = () => `<form class="pinf" data-bkask>${mdpInput('p', X.wrong ? '
 /** Mot de passe des sauvegardes : en choisir un, ou ouvrir une sauvegarde venue d'ailleurs. */
 export function sysSubmit(w: Win, f: HTMLFormElement): boolean {
   const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
+  if ('heuref' in f.dataset) { void system(w, 'heure', v('hd')); return true; }
   if ('bkask' in f.dataset) { restore(w, X.ask, v('p')); return true; }
   if (!('bkenc' in f.dataset)) return false;
   if (v('p1') !== v('p2')) { toast('Les deux mots de passe sont différents', undefined, 'error'); return true; }
@@ -135,6 +181,8 @@ async function relist(w: Win): Promise<void> { X.list = await listBackups().catc
 export function sysClick(w: Win, t: HTMLElement): boolean {
   const d = t.dataset;
   if ('sontest' in d) { play('notif'); return true; }
+  if (d.sam !== undefined) { const nom = d.sam, a = sons.find(x => x.nom === nom); void sonAppli(nom, undefined, !a?.muet).then(l => { sons = l; redraw(w); }, e => { toast('Son impossible à régler', errText(e), 'error'); }); return true; }
+  if (d.tg === 'heure-auto') { void system(w, 'heure-auto', X.region?.ntp ? 'non' : 'oui'); return true; }
   if ('micoff' in d && X.audio?.mic) {
     const m = !X.audio.mic[1];
     micSet(undefined, m).then(() => { X.audio!.mic![1] = m; redraw(w); }, e => toast('Micro impossible à régler', errText(e), 'error'));
@@ -171,11 +219,12 @@ export function sysClick(w: Win, t: HTMLElement): boolean {
   return false;
 }
 
-async function system(w: Win, kind: 'langue' | 'fuseau' | 'clavier', value: string, extra?: string): Promise<void> {
+async function system(w: Win, kind: Kind, value: string, extra?: string): Promise<void> {
   X.busy = kind; redraw(w);
   try {
     await setSystemRegion(kind, value, extra);
-    toast('Réglage enregistré', kind === 'clavier' ? 'Il sera utilisé sur l’écran de connexion.' : 'Il s’appliquera partout à la prochaine ouverture de session.');
+    if (kind.startsWith('heure')) X.region = await getRegion();
+    toast('Réglage enregistré', kind === 'heure' ? 'L’heure de l’ordinateur est changée.' : kind === 'heure-auto' ? undefined : kind === 'clavier' ? 'Il sera utilisé sur l’écran de connexion.' : 'Il s’appliquera partout à la prochaine ouverture de session.');
     if (X.region && kind === 'langue') X.region.lang = value;
     if (X.region && kind === 'fuseau') X.region.timezone = value;
   } catch (e) { toast('Réglage impossible', errText(e), 'error'); }

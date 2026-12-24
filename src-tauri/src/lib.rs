@@ -10,6 +10,7 @@ mod contenu;
 mod ctl_cmd;
 mod drives_cmd;
 mod ecrans;
+mod capteurs;
 mod enregistrement;
 mod exe_cmd;
 mod files_cmd;
@@ -32,12 +33,16 @@ mod trash_cmd;
 mod bloqueur;
 mod vpn_cmd;
 mod web_cmd;
+mod affichage;
 mod apparence;
 mod bureau_x;
 mod defaut_cmd;
+mod frappe;
 mod lecture;
+mod niveaux;
 mod materiel_cmd;
 mod pointeur;
+mod retrait;
 mod roles;
 mod xwin_cmd;
 
@@ -140,16 +145,18 @@ pub fn run() {
             trash_cmd::trash_empty,
             drives_cmd::drives,
             drives_cmd::drive_mount,
-            drives_cmd::drive_eject,
+            drives_cmd::drive_eject, drives_cmd::drive_format, partages_cmd::tel_ouvrir, partages_cmd::tel_fermer,
+            capteurs::cameras, capteurs::camera_debut, capteurs::camera_image, capteurs::camera_fin, capteurs::dictee_debut, capteurs::dictee_niveau, capteurs::dictee_fin,
             files_cmd::dir_details,
-            files_cmd::fs_transfer,
+            files_cmd::fs_transfer, files_cmd::fs_mesure,
+            niveaux::niveau_touche, frappe::clavier_zone, frappe::clavier_texte, frappe::clavier_touche, frappe::coller_dans,
             backup_cmd::backup_create,
             enregistrement::enregistrer_debut, enregistrement::enregistrer_fin, contenu::contenu_indexer, contenu::contenu_chercher, materiel_cmd::energie_get, materiel_cmd::energie_set, materiel_cmd::disques_sante, materiel_cmd::micrologiciels, materiel_cmd::micrologiciel_maj, backup_cmd::backup_chiffree, backup_cmd::backup_mot_de_passe, backup_cmd::backup_settings,
             backup_cmd::backup_restore,
             audio_cmd::audio_devices,
             audio_cmd::audio_busy,
             audio_cmd::audio_select,
-            audio_cmd::mic_set,
+            audio_cmd::mic_set, audio_cmd::sons_applis, audio_cmd::son_appli,
             region_cmd::region_get,
             region_cmd::keyboard_set,
             region_cmd::system_region_set,
@@ -206,7 +213,7 @@ pub fn run() {
             pty_cmd::pty_kill,
             apps_cmd::list_apps,
             apps_cmd::launch_app,
-            apps_cmd::app_icons,
+            apps_cmd::app_icons, apps_cmd::autostart_liste, apps_cmd::autostart_lancer, retrait::appli_origine, retrait::appli_retirer,
             config_cmd::config_read,
             config_cmd::config_write,
             ctl_cmd::volume_get,
@@ -215,7 +222,7 @@ pub fn run() {
             ctl_cmd::wifi_set,
             ctl_cmd::wifi_scan,
             ctl_cmd::wifi_connect,
-            ctl_cmd::wifi_disconnect,
+            ctl_cmd::wifi_disconnect, ctl_cmd::wifi_connus, ctl_cmd::wifi_oublier, ctl_cmd::liens, ctl_cmd::changer_compte,
             ctl_cmd::bluetooth_set,
             ctl_cmd::session_info,
             ctl_cmd::reprise,
@@ -250,7 +257,7 @@ pub fn run() {
             defaut_cmd::rapatrier,
             apparence::apparence_set,
             apparence::zoom_conseille,
-            xwin_cmd::screen_capture,
+            xwin_cmd::screen_capture, xwin_cmd::loupe_image,
             xwin_cmd::idle_ms,
             lock_cmd::lock_info,
             lock_cmd::lock_engage,
@@ -263,6 +270,8 @@ pub fn run() {
             hw_cmd::bt_action,
             hw_cmd::displays,
             hw_cmd::display_set,
+            affichage::ecrans_suivre,
+            affichage::ecran_choisir,
             hw_cmd::printers,
             hw_cmd::printer_setup,
             web_cmd::web_open,

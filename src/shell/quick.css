@@ -55,3 +55,5 @@ input[type=range]{flex:1;accent-color:var(--ac);height:24px}
 .nst small{color:var(--mut);font-size:12px}
 .rescan{align-self:flex-start;margin-top:8px;font-size:13px;padding:6px 12px;border-radius:6px;background:var(--hov)}
 #qnet .tg{flex:none}
+.na .nip{flex:1 1 100%;color:var(--mut);font-size:12px;user-select:text}
+.na.masq{padding:10px 0 4px}

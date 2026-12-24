@@ -1,0 +1,14 @@
+.ph{display:flex;flex-direction:column;height:100%}
+.ph .fbar select{padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--win);max-width:46%}
+.ph .fbar button{padding:6px 10px;border-radius:6px;font-size:13px}.ph .fbar button:hover{background:var(--hov)}
+.ph-n{flex:1;font-size:13px;color:var(--mut);padding:0 8px}
+.ph-g{flex:1;overflow:auto;padding:4px 14px 16px}
+.ph-g h3{font-size:14px;margin:14px 2px 8px}
+.ph-m{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
+.ph-m button{aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--win2);display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;content-visibility:auto}
+.ph-m img{width:100%;height:100%;object-fit:cover;transition:transform .2s}
+.ph-m button:hover img{transform:scale(1.05)}
+.ph-m svg,.ph .empty svg{width:34px;height:34px;fill:none;stroke:var(--mut);stroke-width:calc(1.4px / var(--z, 1));stroke-linecap:round;stroke-linejoin:round}
+.ph-m small{font-size:11px;color:var(--mut);max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph .empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--mut)}
+.eco .ph-m img{transition:none}

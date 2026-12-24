@@ -3,6 +3,10 @@ import { fs, freeName, type Path } from '../fs';
 import { inTauri } from '../core/env';
 import { toast } from '../shell/toast';
 import { errText, isSession } from './controls';
+import { TOPS, echelle, ecranPrincipal, onDeskExt, ordre } from './extwin';
+import { decouper, entre } from './decoupe';
+import { deskWins, isMin } from '../wm/wm';
+import type { Rect } from '../wm/snap';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -36,10 +40,39 @@ export async function nouveauFichier(quoi: string, ext: string): Promise<Path> {
   return [...dir, await freeName(dir, `${quoi} du ${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()} à ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}`, ext)];
 }
 
+const copie = (src: HTMLCanvasElement, x: number, y: number, w: number, h: number): HTMLCanvasElement => {
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+  c.getContext('2d')!.drawImage(src, -Math.round(x), -Math.round(y));
+  return c;
+};
+/** Fenêtres visibles, en pixels de la page, de la plus haute à la plus basse. */
+function fenetres(session: boolean): Rect[] {
+  const k = echelle(), e = ecranPrincipal();
+  const l: [number, Rect][] = deskWins().filter(w => !isMin(w)).map(w => { const r = w.el.getBoundingClientRect(); return [session ? ordre(w.id) : +w.el.style.zIndex, { x: r.x, y: r.y, w: r.width, h: r.height }]; });
+  if (session) for (const w of TOPS) if (!w.hidden && onDeskExt(w)) l.push([ordre(w.id), { x: (w.x - e.x) / k, y: (w.y - e.y) / k, w: w.w / k, h: w.h / k }]);
+  return l.sort((a, b) => b[0] - a[0]).map(x => x[1]);
+}
+/** Ce qu'on capture : tout l'écran, une partie choisie à la souris, ou la fenêtre active. */
+export type Quoi = 'tout' | 'choix' | 'fenetre';
+let enCours = false;
+
 /** Prend la capture et l'enregistre ; renvoie son chemin. `open` : action au clic sur la notification. */
-export async function screenshot(open?: (p: Path) => void): Promise<Path | null> {
+export async function screenshot(open?: (p: Path) => void, quoi: Quoi = 'tout'): Promise<Path | null> {
+  if (enCours) return null;
+  enCours = true;
   try {
-    const canvas = inTauri() && await isSession() ? await fromSession() : await fromDisplayMedia();
+    const session = inTauri() && await isSession(), vues = fenetres(session);
+    let canvas = session ? await fromSession() : await fromDisplayMedia();
+    if (quoi !== 'tout') {
+      // L'image couvre tous les écrans : le choix se fait sur le principal, celui de Lumen.
+      const e = session ? ecranPrincipal() : { x: 0, y: 0, w: canvas.width, h: canvas.height };
+      canvas = copie(canvas, e.x, e.y, e.w, e.h);
+      if (session) void import('@tauri-apps/api/window').then(m => m.getCurrentWindow().setFocus()).catch(() => {});
+      const r = session && quoi === 'fenetre' && vues[0] ? entre(vues[0].x, vues[0].y, vues[0].x + vues[0].w, vues[0].y + vues[0].h, innerWidth, innerHeight) : await decouper(canvas, session ? vues : []);
+      if (!r) return null;
+      const k = canvas.width / innerWidth, ky = session ? k : canvas.height / innerHeight;
+      canvas = copie(canvas, r.x * k, r.y * ky, r.w * k, r.h * ky);
+    }
     const flash = document.createElement('div'); flash.className = 'flash'; document.body.append(flash); setTimeout(() => flash.remove(), 400);
     const p = await nouveauFichier('Capture', '.png'), name = p.at(-1)!;
     await fs().writeImage(p, canvas.toDataURL('image/png'));
@@ -49,5 +82,5 @@ export async function screenshot(open?: (p: Path) => void): Promise<Path | null>
     if (e instanceof DOMException && e.name === 'NotAllowedError') return null; // partage refusé par l'utilisateur
     toast('Capture impossible', errText(e), 'error');
     return null;
-  }
+  } finally { enCours = false; }
 }

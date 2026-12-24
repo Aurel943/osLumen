@@ -10,7 +10,9 @@ import { togglePanel } from './panels';
 import { lock } from './session';
 import { toggleFullscreen, onSummon } from '../system/window';
 import { basculer } from '../system/enregistrement';
-import { screenshot } from '../system/screenshot';
+import { screenshot, type Quoi } from '../system/screenshot';
+import { toggleEmojis } from './emojis';
+import { toggleClavier } from './clavier';
 import { openFile } from '../apps/openFile';
 
 type Action = () => void;
@@ -27,6 +29,9 @@ function dispositions(): void {
 }
 /** Donne le clavier à Lumen OS (menu ouvert depuis une autre appli). */
 const saisir = async (): Promise<void> => (await import('@tauri-apps/api/window')).getCurrentWindow().setFocus().catch(() => {});
+
+/** Capture ; l'autre appli qui avait le clavier le retrouve ensuite. */
+function capturer(q: Quoi): void { const e = ext; void screenshot(openFile, q).then(() => { if (e && q !== 'tout') extAction(e, 'activate'); }); }
 
 /** Raccourcis clavier de Lumen OS (affichés dans À propos). Ctrl + Alt + touche, plus F11. */
 export const SHORTCUTS: [string, string, string, Action][] = [
@@ -45,6 +50,9 @@ export const SHORTCUTS: [string, string, string, Action][] = [
   ['pageup', 'Ctrl + Alt + Page préc.', 'Bureau virtuel précédent', () => switchDesk(curDesk() - 1)],
   ['pagedown', 'Ctrl + Alt + Page suiv.', 'Bureau virtuel suivant', () => switchDesk(curDesk() + 1)],
   ['g', 'Ctrl + Alt + G', 'Widgets (météo, agenda, note rapide)', () => togglePanel('wdg')],
+  ['s', 'Ctrl + Alt + S', 'Capturer une zone ou une fenêtre (ou Maj + Impr. écran ; Alt + Impr. écran : la fenêtre active)', () => capturer('choix')],
+  ['j', 'Ctrl + Alt + J', 'Émojis', () => toggleEmojis(ext && !ext.label ? ext.id : 0)],
+  ['k', 'Ctrl + Alt + K', 'Clavier à l’écran', () => toggleClavier()],
   ['v', 'Ctrl + Alt + V', 'Historique du presse-papiers', () => toggleClipboard()],
   ['r', 'Ctrl + Alt + R', 'Enregistrer l’écran en vidéo, ou arrêter l’enregistrement', basculer],
   ['l', 'Ctrl + Alt + L', 'Verrouiller', lock]
@@ -52,7 +60,7 @@ export const SHORTCUTS: [string, string, string, Action][] = [
 
 /** Traite un raccourci ; renvoie vrai s'il a été reconnu. Appelée par la session, écran déverrouillé. */
 export function handleShortcut(e: KeyboardEvent): boolean {
-  if (e.key === 'PrintScreen') { e.preventDefault(); screenshot(openFile); return true; }
+  if (e.key === 'PrintScreen') { e.preventDefault(); capturer(e.shiftKey ? 'choix' : e.altKey ? 'fenetre' : 'tout'); return true; }
   if (e.key === 'F11') { e.preventDefault(); toggleFullscreen().catch(() => { /* refusé par le navigateur */ }); return true; }
   // AltGr (Ctrl + Alt sur les claviers français) sert à taper €, @, # : jamais un raccourci.
   if (!(e.ctrlKey && e.altKey) || e.shiftKey || e.metaKey || e.getModifierState?.('AltGraph')) return false;
@@ -63,7 +71,7 @@ export function handleShortcut(e: KeyboardEvent): boolean {
 }
 
 /** Panneaux et vues qui prennent le clavier : à leur fermeture, il revient à l'appli d'où venait le raccourci. */
-const RETOUR = '.panel:not([hidden]),#tview,.snapfly,#clipp';
+const RETOUR = '.panel:not([hidden]),#tview,.snapfly,#clipp,#emo';
 function rendre(e: ExtWin): void {
   const t = setInterval(() => {
     if (document.querySelector(RETOUR)) return;
@@ -80,7 +88,7 @@ export function toucheSysteme(t: string, id: number): void {
     if (t === 'alt+fin' || t === 'alt+enter') return commit();
     if (t === 'alt+escape') return cancel();
     if (t === 'alt+f4') return fermer();
-    if (t === 'printscreen') return void screenshot(openFile);
+    if (t.endsWith('printscreen')) return capturer(t === 'printscreen' ? 'tout' : t.startsWith('maj') ? 'choix' : 'fenetre');
     if (t.startsWith('media')) return void lecture(t);
     const m = /^(?:super|ctrl\+alt)\+(.+)$/.exec(t), k = m?.[1] === 'space' ? ' ' : m?.[1];
     const f = t === 'super' ? SHORTCUTS[0][3] : SHORTCUTS.find(s => s[0] === k)?.[3];

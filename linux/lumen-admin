@@ -9,6 +9,7 @@
 #   lumen-admin pare-feu etat|activer|couper              affiche ensuite les règles
 #   lumen-admin pare-feu autoriser|retirer REGLE          ex. 22/tcp, 6000:6010/udp
 #   lumen-admin service UNITE                             redémarre un service
+#   lumen-admin desinstaller PAQUET                       appli du système, jamais une partie de Lumen OS
 #   lumen-admin nettoyer                                  paquets inutiles, paquets téléchargés, vieux journaux
 #   lumen-admin maj-auto oui|non                          correctifs de sécurité installés tout seuls
 #   lumen-admin antivirus installer|maj                   antivirus et ses signatures
@@ -65,6 +66,10 @@ regle_port() {
   printf '%s\n' "$1" | grep -Eqx '[1-9][0-9]{0,4}(:[1-9][0-9]{0,4})?/(tcp|udp)' || return 1
   p="${1%/*}"; [ "${p%:*}" -le 65535 ] && [ "${p#*:}" -le 65535 ] && [ "${p%:*}" -le "${p#*:}" ]
 }
+
+# Paquets sans lesquels Lumen OS ne démarre plus (les mêmes dans src-tauri/src/retrait.rs).
+VITAUX='(|lumen-os|lightdm|openbox|xserver-xorg|xserver-xorg-core|network-manager|sudo|polkitd|pkexec|lxpolkit|linux-image-[a-z0-9.+-]+|grub-[a-z0-9.+-]+|systemd|dbus|apt|flatpak|pipewire|wireplumber|libwebkit2gtk-[a-z0-9.+-]+|plymouth|)'
+touche_vital() { grep -Eq "^(Remv|Purg) $VITAUX(:[a-z0-9]+)? "; }
 
 case "${1:-}" in
   compte-ajouter)
@@ -169,10 +174,21 @@ case "${1:-}" in
     systemctl reset-failed "$u" 2>/dev/null || true
     systemctl restart "$u" >/dev/null 2>&1 || stop "le service n’a pas redémarré : voyez le journal du système"
     ;;
+  desinstaller)
+    besoin apt-get
+    p="${2:-}"
+    printf '%s\n' "$p" | grep -Eqx '[a-z0-9][a-z0-9+.-]{1,100}' || stop "paquet refusé"
+    # Seulement une appli qui s'ouvre depuis le menu, pas n'importe quel paquet.
+    dpkg -L "$p" 2>/dev/null | grep -Eq '^/usr/(local/)?share/applications/.*\.desktop$' || stop "cette appli n’est pas installée"
+    simul="$(apt-get -s remove "$p")" || stop "désinstallation impossible"
+    if printf '%s\n' "$simul" | touche_vital; then stop "Lumen OS a besoin de cette appli : elle reste installée"; fi
+    apt-get -y -q -o DPkg::Lock::Timeout=60 remove "$p" >/dev/null || stop "désinstallation impossible"
+    ;;
   nettoyer)
     besoin apt-get
     # Rien qui fasse tourner Lumen OS ne doit partir avec les paquets inutiles.
-    if apt-get -s autoremove | grep -Eq '^(Remv|Purg) (lumen-os|lightdm|openbox|xserver-xorg|network-manager|sudo|polkitd|pkexec|linux-image-amd64|linux-image-arm64|grub-[a-z0-9-]+) '; then
+    # L'ancien noyau peut partir : seul le paquet qui installe les nouveaux compte ici.
+    if apt-get -s autoremove | grep -Ev '^(Remv|Purg) linux-image-[0-9]' | touche_vital; then
       stop "le nettoyage retirerait une partie de Lumen OS : annulé"
     fi
     apt-get -y -q -o DPkg::Lock::Timeout=60 autoremove >/dev/null || stop "retrait des paquets inutiles impossible"

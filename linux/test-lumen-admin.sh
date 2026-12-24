@@ -14,7 +14,10 @@ mkdir -p /etc/lightdm/lightdm.conf.d
 faux() { printf '#!/bin/sh\n%s\n' "$2" > "$T/bin/$1"; chmod 755 "$T/bin/$1"; mount --bind "$T/bin/$1" "$(readlink -f "$(command -v "$1")")"; }
 faux systemctl 'echo "systemctl $*" >> '"$T"'/appels; case "$1" in show) echo loaded ;; esac'
 faux hostnamectl 'echo "hostnamectl $*" >> '"$T"'/appels'
-faux apt-get 'echo "apt-get $*" >> '"$T"'/appels; case "$*" in "-s autoremove") cat '"$T"'/simul ;; esac'
+faux apt-get 'echo "apt-get $*" >> '"$T"'/appels; case "$*" in "-s autoremove"|"-s remove "*) cat '"$T"'/simul ;; esac'
+# Un paquet qui contient une appli, sur cette machine.
+PAQUET="$(dpkg -S '/usr/share/applications/*.desktop' 2>/dev/null | grep -v '^diversion' | head -1 | cut -d: -f1)"
+[ -n "$PAQUET" ] || { echo "aucune appli installée pour l'essai" >&2; exit 1; }
 : > "$T/simul"; : > "$T/appels"
 
 n=0; rates=0
@@ -115,6 +118,14 @@ ok "nettoyer" adm nettoyer
 ok "nettoyage lancé" grep -q 'autoremove' "$T/appels"
 echo 'Remv lightdm [1.32]' > "$T/simul"
 ok "nettoyage qui casserait Lumen OS : refus" refus 'annulé' nettoyer
+ok "désinstallation qui casserait Lumen OS : refus" refus 'besoin de cette appli' desinstaller "$PAQUET"
+echo "Remv $PAQUET [1.0]" > "$T/simul"
+ok "désinstaller une appli" adm desinstaller "$PAQUET"
+ok "retrait lancé" grep -q "remove $PAQUET\$" "$T/appels"
+ok "paquet qui n'est pas une appli" refus 'pas installée' desinstaller coreutils
+for p in '--purge' 'a b' '' 'Vlc' 'x;y'; do ok "paquet refusé « $p »" refus 'paquet refusé' desinstaller "$p"; done
+echo 'Remv linux-image-6.1.0-9-amd64 [6.1]' > "$T/simul"
+ok "un ancien noyau peut partir" adm nettoyer
 ok "action inconnue" non adm tout-casser
 
 echo "$n vérifications, $rates ratée(s)"

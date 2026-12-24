@@ -10,13 +10,15 @@ import { toast } from '../../shell/toast';
 import { errText } from '../../system/controls';
 import { bytes } from '../../system/info';
 import { inTauri } from '../../core/env';
-import { DRIVES, connectShare, disconnectShare, ejectDrive, openDrive, shareAddress } from '../../system/drives';
+import { DRIVES, closeTel, connectShare, disconnectShare, ejectDrive, openDrive, openTel, shareAddress } from '../../system/drives';
 import { openFile, openInLumen, openWithSystem, unzipAsk } from '../openFile';
 import { choisirAppli } from '../ouvrirAvec';
 import { extHere } from '../../system/extwin';
 import { menu, type MenuItem } from '../../shell/contextmenu';
 import { fileIco } from '../fileIcon';
 import { confirmRemove, fsFail } from '../remove';
+import { proprietes } from '../proprietes';
+import { mettreEnFond } from '../monFond';
 import { undo, undoCreate, undoLabel, undoRename } from '../undo';
 import { on } from '../../core/bus';
 import { lasso } from '../../shell/lasso';
@@ -84,15 +86,15 @@ export function initFiles(w: Win, start?: unknown): void {
     for (const k of [...sel]) if (!items.some(i => i.key === k)) sel.delete(k);
     // Dossier usuel le plus précis qui contient le dossier courant.
     const here = places.filter(p => sameOrInside(cur, p.path) && (onDisk(cur) === !!p.disk)).sort((a, b) => b.path.length - a.path.length)[0];
-    const row = (p: Place, i: number, label = p.label, net = false) => `<button data-k="${i}" class="${p === here ? 'on' : ''}">${p.disk ? tile(net ? '#3d8f9e' : '#4f8f6b', net ? G.net : G.usb, 20) : tile('#f2b33d', G.dir, 20)}<span>${esc(label)}</span></button>`;
+    const row = (p: Place, i: number, label = p.label, net = false, tel = false) => `<button data-k="${i}" class="${p === here ? 'on' : ''}">${p.disk ? tile(net && !tel ? '#3d8f9e' : '#4f8f6b', tel ? G.tel : net ? G.net : G.usb, 20) : tile('#f2b33d', G.dir, 20)}<span>${esc(label)}</span></button>`;
     /** Disque ou partage : son dossier s'il est ouvert, sinon de quoi l'ouvrir ; et un bouton pour l'éjecter ou le fermer. */
     const drive = (d: (typeof DRIVES)[number], i: number) => {
       const k = places.findIndex(p => p.path[0] === d.seg), out = d.net ? 'Fermer' : 'Éjecter';
-      const tip = d.net ? (d.mount ? 'Dossier partagé du réseau' : 'Fermé : cliquez pour vous connecter') : d.encrypted ? 'Disque chiffré : il ne peut pas être ouvert ici' : `${bytes(d.size)}${d.free === null ? '' : ` · ${bytes(d.free)} libres`}`;
-      return `<div class="drv" title="${esc(tip)}">${d.seg && k >= 0 ? row(places[k], k, d.name, d.net) : `<button data-m="${i}"${d.usable ? '' : ' disabled'}>${tile('#8796a8', d.net ? G.net : G.usb, 20)}<span>${esc(d.name)}</span></button>`}${d.mount ? `<button class="ej" data-e="${i}" title="${out}" aria-label="${out} ${esc(d.name)}"><svg viewBox="0 0 24 24"><path d="M12 5l7 9H5zM5 18.5h14"/></svg></button>` : ''}</div>`;
+      const vide = !d.usable && !d.encrypted, tip = d.tel ? (d.mount ? 'Téléphone branché en USB' : 'Déverrouillez le téléphone, puis cliquez') : vide ? 'Disque vide : cliquez pour le formater' : d.net ? (d.mount ? 'Dossier partagé du réseau' : 'Fermé : cliquez pour vous connecter') : d.encrypted ? 'Disque chiffré : il ne peut pas être ouvert ici' : `${bytes(d.size)}${d.free === null ? '' : ` · ${bytes(d.free)} libres`}`;
+      return `<div class="drv" title="${esc(tip)}">${d.seg && k >= 0 ? row(places[k], k, d.name, d.net, d.tel) : `<button data-m="${i}"${d.usable || vide ? '' : ' disabled'}>${tile('#8796a8', d.tel ? G.tel : d.net ? G.net : G.usb, 20)}<span>${esc(d.name)}</span></button>`}${d.mount ? `<button class="ej" data-e="${i}" title="${out}" aria-label="${out} ${esc(d.name)}"><svg viewBox="0 0 24 24"><path d="M12 5l7 9H5zM5 18.5h14"/></svg></button>` : ''}</div>`;
     };
-    const disks = DRIVES.map((d, i) => (d.net ? '' : drive(d, i))).join(''), nets = DRIVES.map((d, i) => (d.net ? drive(d, i) : '')).join('');
-    side.innerHTML = places.map((p, i) => (p.disk ? '' : row(p, i))).join('') + (disks && `<h4>Disques externes</h4>${disks}`)
+    const disks = DRIVES.map((d, i) => (d.net ? '' : drive(d, i))).join(''), nets = DRIVES.map((d, i) => (d.net && !d.tel ? drive(d, i) : '')).join(''), tels = DRIVES.map((d, i) => (d.tel ? drive(d, i) : '')).join('');
+    side.innerHTML = places.map((p, i) => (p.disk ? '' : row(p, i))).join('') + (disks && `<h4>Disques externes</h4>${disks}`) + (tels && `<h4>Téléphones</h4>${tels}`)
       + (inTauri() ? `<h4>Réseau</h4>${nets}<button data-net>${tile('#3d8f9e', G.net, 20)}<span>Partages réseau…</span></button>` : '');
     w.arg = [...cur];
     crumb.innerHTML = cur.map((p, i) => `<button data-i="${i}">${esc(segLabel(p))}</button>`).join('<span>›</span>');
@@ -170,6 +172,11 @@ export function initFiles(w: Win, start?: unknown): void {
     const b = (e.target as Element).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.k) go([...places[+b.dataset.k].path]);
     else if ('net' in b.dataset) openApp('network');
+    else if (b.dataset.m && DRIVES[+b.dataset.m].tel) {
+      (b as HTMLButtonElement).disabled = true;
+      openTel(DRIVES[+b.dataset.m]).then(s => go([s]), x => { (b as HTMLButtonElement).disabled = false; toast('Téléphone fermé', errText(x), 'error'); });
+    }
+    else if (b.dataset.m && !DRIVES[+b.dataset.m].usable) { const d = DRIVES[+b.dataset.m]; void import('../formater').then(m => m.formater(w.el, d)); }
     else if (b.dataset.m && DRIVES[+b.dataset.m].net) {
       const d = DRIVES[+b.dataset.m];
       (b as HTMLButtonElement).disabled = true;
@@ -184,8 +191,16 @@ export function initFiles(w: Win, start?: unknown): void {
       const d = DRIVES[+b.dataset.e];
       // Le dossier affiché ne doit pas retenir le disque.
       if (cur[0] === d.seg) go([...fs().special.documents]);
-      if (d.net) disconnectShare(d, false).catch(x => toast('Fermeture impossible', errText(x), 'error')); else void ejectDrive(d);
+      if (d.tel) void closeTel(d); else if (d.net) disconnectShare(d, false).catch(x => toast('Fermeture impossible', errText(x), 'error')); else void ejectDrive(d);
     }
+  };
+  // Menu d'un disque : l'ouvrir, l'éjecter, le formater.
+  side.oncontextmenu = e => {
+    const b = (e.target as Element).closest<HTMLElement>('.drv'), x = b && $<HTMLElement>('[data-e],[data-m]', b); if (!x) return;
+    e.preventDefault();
+    const d = DRIVES[+(x.dataset.e ?? x.dataset.m)!], net = d.net;
+    menu(e.clientX, e.clientY, [...(d.usable ? [['Ouvrir', () => b.querySelector<HTMLElement>('button')!.click()] as MenuItem] : []), ...(d.mount ? [[net ? 'Fermer' : 'Éjecter', () => b.querySelector<HTMLElement>('[data-e]')!.click()] as MenuItem] : []),
+      ...(net ? [] : ['-', ['Formater…', () => { if (cur[0] === d.seg) void go([...fs().special.documents]); void import('../formater').then(m => m.formater(w.el, d)); }, { rouge: true }]] as MenuItem[])]);
   };
   crumb.onclick = e => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b) go(cur.slice(0, +b.dataset.i! + 1)); };
   const setView = (v: Partial<View>) => { Object.assign(V(), v); store.set('files', V()); items = sortItems(items, V().sort, V().desc); paint(); };
@@ -267,7 +282,7 @@ export function initFiles(w: Win, start?: unknown): void {
     if ($('.dlg', w.el)) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, surBouton = !!(e.target as Element).closest?.('.fbar,.fside,.fhead');
     if (e.altKey && !mod) {
-      if (k === 'arrowleft') recule(); else if (k === 'arrowright') avance(); else if (k === 'arrowup') up(); else return;
+      if (k === 'arrowleft') recule(); else if (k === 'arrowright') avance(); else if (k === 'arrowup') up(); else if (k === 'enter') void proprietes(w.el, sel.size ? picked() : [[...cur]]); else return;
       e.preventDefault(); return;
     }
     if (e.key === 'F5') void r();
@@ -313,13 +328,14 @@ export function initFiles(w: Win, start?: unknown): void {
         ...(query ? [['Ouvrir l’emplacement', () => { const d = p.slice(0, -1); go(d); sel.add(p.at(-1)!); }]] : []),
         ...(fs().kind === 'tauri' && !isDir ? [session ? ['Ouvrir avec…', () => void choisirAppli(w.el, p, !!items.find(i => i.key === k)?.e.image, openInLumen)] : ['Ouvrir avec l’appli de l’ordinateur', () => openWithSystem(p)]] : []),
         ...(/\.zip$/i.test(k) ? [['Extraire ici', () => unzipAsk(p, w.el)]] : []),
+        ...(isImageName(p.at(-1)!) && !isDir ? [['Utiliser comme fond d’écran', () => void mettreEnFond(p)]] : []),
         ['Compresser en .zip', () => zip(p)], ...(canScan() ? [['Rechercher des virus', () => { openApp('security'); void startScan('choix', p.join('/')); }]] : []), '-'] as MenuItem[]),
         ['Couper', () => prendre(true), { k: 'Ctrl + X' }], ['Copier', () => prendre(false), { k: 'Ctrl + C' }], ...(isDir && one && pasteLabel() ? [['Coller dans ce dossier', () => void coller(p).then(() => r())] as MenuItem] : []),
         ...(fs().kind === 'browser' && !isDir && one ? [['Télécharger sur cet appareil', () => void telecharger(p)] as MenuItem] : []), '-',
-        ...(one ? [['Renommer', rename, { k: 'F2' }] as MenuItem] : []), [removalKind(p) === 'deleted' ? 'Supprimer définitivement' : 'Supprimer', del, { k: 'Suppr', rouge: true }]]
+        ...(one ? [['Renommer', rename, { k: 'F2' }] as MenuItem] : []), [removalKind(p) === 'deleted' ? 'Supprimer définitivement' : 'Supprimer', del, { k: 'Suppr', rouge: true }], '-', ['Propriétés', () => void proprietes(w.el, picked()), { k: 'Alt + Entrée' }]]
       : [[pasteLabel() ?? 'Coller', () => void paste(), { k: 'Ctrl + V', off: !getClip() }], '-',
         ...(u ? [[`Annuler : ${u}`, () => void undo(), { k: 'Ctrl + Z' }] as MenuItem, '-' as const] : []),
-        ['Nouveau dossier', () => btn('dir').click(), { k: 'Ctrl + Maj + N' }], ['Nouveau texte', () => btn('txt').click()], '-', ['Tout sélectionner', () => { items.forEach(i => sel.add(i.key)); mark(); }, { k: 'Ctrl + A', off: !items.length }], ['Actualiser', () => void r(), { k: 'F5' }], '-', ...sorts()];
+        ['Nouveau dossier', () => btn('dir').click(), { k: 'Ctrl + Maj + N' }], ['Nouveau texte', () => btn('txt').click()], '-', ['Tout sélectionner', () => { items.forEach(i => sel.add(i.key)); mark(); }, { k: 'Ctrl + A', off: !items.length }], ['Actualiser', () => void r(), { k: 'F5' }], '-', ...sorts(), '-', ['Propriétés du dossier', () => void proprietes(w.el, [[...cur]])]];
     menu(e.clientX, e.clientY, it);
   };
   // Glisser-déposer : sur un dossier (grille, colonne, fil d'Ariane) ou dans le vide d'une autre fenêtre Fichiers. Ctrl : copie.

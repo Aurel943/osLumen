@@ -7,8 +7,11 @@ import { printNode } from '../../system/print';
 import { toast } from '../../shell/toast';
 import { menu } from '../../shell/contextmenu';
 import { confirmRemove } from '../remove';
+import { proprietes } from '../proprietes';
+import { mettreEnFond } from '../monFond';
 import { on } from '../../core/bus';
 import { choisir } from '../choisir';
+import { recadrer } from './recadrer';
 
 const I = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const MAX = 16;
@@ -16,7 +19,7 @@ const MAX = 16;
 /** Visionneuse : zoom (molette, pincement), déplacement, rotation, images voisines du dossier, impression, modification dans Dessin. */
 export function initViewer(w: Win, path?: unknown): void {
   let p = Array.isArray(path) ? path as Path : null, voisines: Path[] = [], token = 0;
-  w.body.innerHTML = `<div class="vwx"><div class="fbar"><button data-a="open">Ouvrir…</button><button data-a="edit" disabled>Modifier dans Dessin</button><button data-a="print" disabled>Imprimer</button><span class="sp"></span><span class="vwi"></span>
+  w.body.innerHTML = `<div class="vwx"><div class="fbar"><button data-a="open">Ouvrir…</button><button data-a="edit" disabled>Modifier dans Dessin</button><button data-a="crop" disabled>Recadrer</button><button data-a="print" disabled>Imprimer</button><span class="sp"></span><span class="vwi"></span>
 <button class="ib" data-a="moins" title="Réduire (−)" aria-label="Réduire">${I('<path d="M5 12h14"/>')}</button><button class="vwz" data-a="un" title="Ajuster à la fenêtre ou taille réelle (0, 1)">100 %</button><button class="ib" data-a="plus" title="Agrandir (+)" aria-label="Agrandir">${I('<path d="M5 12h14M12 5v14"/>')}</button><button class="ib" data-a="tour" title="Tourner (R)" aria-label="Tourner">${I('<path d="M19 12a7 7 0 1 1-2.3-5.2M19 3v5h-5"/>')}</button></div>
 <div class="vw"><img alt="" draggable="false"><button class="vwf g" data-a="prec" aria-label="Image précédente" hidden>${I('<path d="M14.5 6l-6 6 6 6"/>')}</button><button class="vwf d" data-a="suiv" aria-label="Image suivante" hidden>${I('<path d="M9.5 6l6 6-6 6"/>')}</button></div></div>`;
   const im = $<HTMLImageElement>('img', w.body), vw = $('.vw', w.body), info = $('.vwi', w.body), pc = $('.vwz', w.body);
@@ -72,7 +75,8 @@ export function initViewer(w: Win, path?: unknown): void {
     printNode(d, `margin:10mm;size:${im.naturalWidth > im.naturalHeight ? 'landscape' : 'portrait'}`).catch(e => toast('Impression impossible', String(e), 'error'));
   };
   const tourner = () => { q = (q + 1) % 4; x = y = 0; bientot(); };
-  const act: Record<string, () => void> = { open: () => void ouvrir(), edit: () => openApp('paint', p), print: imprimer, plus: () => zoomer(1.25), moins: () => zoomer(.8), un: () => bascule(), tour: tourner, prec: () => aller(-1), suiv: () => aller(1) };
+  const rogner = () => { if (p && !$('.rogne', w.body)) { vw.parentElement!.style.position = 'relative'; void recadrer(vw.parentElement!, p, q, n => { if (n) void lister().then(() => show(n)); }); } };
+  const act: Record<string, () => void> = { crop: rogner, open: () => void ouvrir(), edit: () => openApp('paint', p), print: imprimer, plus: () => zoomer(1.25), moins: () => zoomer(.8), un: () => bascule(), tour: tourner, prec: () => aller(-1), suiv: () => aller(1) };
   const supprimer = () => { if (p) confirmRemove(w.el, [p], () => {}); };
   w.body.onclick = e => { const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a; if (a) act[a](); };
   vw.addEventListener('wheel', e => { e.preventDefault(); if (im.naturalWidth) zoomer(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), ...centre(e)); }, { passive: false });
@@ -91,9 +95,10 @@ export function initViewer(w: Win, path?: unknown): void {
   vw.addEventListener('pointerup', lacher); vw.addEventListener('pointercancel', lacher);
   vw.oncontextmenu = e => {
     e.preventDefault(); if (!p) return;
-    menu(e.clientX, e.clientY, [['Ajuster à la fenêtre', () => { z = null; x = y = 0; bientot(); }, { k: '0' }], ['Taille réelle', () => { z = 1; bientot(); }, { k: '1' }], ['Tourner', tourner, { k: 'R' }], '-', ['Modifier dans Dessin', act.edit], ['Imprimer', imprimer, { k: 'Ctrl + P' }], ['Afficher dans Fichiers', () => openApp('files', p!.slice(0, -1))], '-', ['Supprimer', supprimer, { k: 'Suppr', rouge: true }]]);
+    menu(e.clientX, e.clientY, [['Ajuster à la fenêtre', () => { z = null; x = y = 0; bientot(); }, { k: '0' }], ['Taille réelle', () => { z = 1; bientot(); }, { k: '1' }], ['Tourner', tourner, { k: 'R' }], ['Recadrer…', rogner], '-', ['Modifier dans Dessin', act.edit], ['Imprimer', imprimer, { k: 'Ctrl + P' }], ['Utiliser comme fond d’écran', () => void mettreEnFond(p!)], ['Propriétés', () => void proprietes(w.el, [p!])], ['Afficher dans Fichiers', () => openApp('files', p!.slice(0, -1))], '-', ['Supprimer', supprimer, { k: 'Suppr', rouge: true }]]);
   };
   w.onkey = e => {
+    if ($('.rogne', w.body)) return;
     const c = e.ctrlKey || e.metaKey, t = e.key;
     if (e.altKey) return;
     const f = c ? (t === 'o' ? act.open : t === 'p' && p ? imprimer : null)

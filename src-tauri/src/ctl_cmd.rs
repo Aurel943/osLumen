@@ -14,7 +14,7 @@ pub(crate) fn run_with(prog: &str, args: &[&str], secs: u64, input: Option<&str>
     use std::io::{Read, Write};
     use std::time::{Duration, Instant};
     let mut c = Command::new(prog);
-    c.args(args).env("LC_ALL", "C").env("LANG", "C").stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(args).env("LC_ALL", "C.UTF-8").env("LANG", "C.UTF-8").stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -100,7 +100,7 @@ pub fn parse_osascript(s: &str) -> Option<(u8, bool)> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn volume_read() -> Result<Volume, String> {
+pub(crate) fn volume_read() -> Result<Volume, String> {
     if let Ok(s) = ok("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"]) {
         if let Some((level, muted)) = parse_wpctl(&s) { return Ok(Volume { level, muted, backend: "PipeWire" }); }
     }
@@ -116,7 +116,7 @@ fn volume_read() -> Result<Volume, String> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
+pub(crate) fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
     let backend = volume_read()?.backend;
     let l = level.map(|l| l.min(100));
     match backend {
@@ -137,14 +137,14 @@ fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-fn volume_read() -> Result<Volume, String> {
+pub(crate) fn volume_read() -> Result<Volume, String> {
     let s = ok("osascript", &["-e", "get volume settings"])?;
     let (level, muted) = parse_osascript(&s).ok_or("volume illisible")?;
     Ok(Volume { level, muted, backend: "macOS" })
 }
 
 #[cfg(target_os = "macos")]
-fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
+pub(crate) fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
     if let Some(l) = level { ok("osascript", &["-e", &format!("set volume output volume {}", l.min(100))])?; }
     if let Some(m) = muted { ok("osascript", &["-e", &format!("set volume output muted {m}")])?; }
     Ok(())
@@ -179,13 +179,13 @@ mod win_audio {
 }
 
 #[cfg(windows)]
-fn volume_read() -> Result<Volume, String> {
+pub(crate) fn volume_read() -> Result<Volume, String> {
     let (l, muted) = win_audio::read()?;
     Ok(Volume { level: pct(l), muted, backend: "Windows" })
 }
 
 #[cfg(windows)]
-fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
+pub(crate) fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
     win_audio::write(level.map(|l| l.min(100) as f32 / 100.0), muted)
 }
 
@@ -209,6 +209,22 @@ pub struct Network {
     pub signal: u8,
     pub secure: bool,
     pub active: bool,
+    /// Déjà enregistré : se reconnecte sans mot de passe.
+    pub known: bool,
+}
+
+/// Connexion en cours (Wi-Fi ou câble) et ses adresses.
+#[derive(Serialize, Debug, PartialEq, Clone, Default)]
+pub struct Lien {
+    /// « wifi » ou « ethernet ».
+    pub genre: String,
+    pub nom: String,
+    pub ip: String,
+    pub ip6: String,
+    pub passerelle: String,
+    pub dns: Vec<String>,
+    /// Adresse matérielle de la carte.
+    pub mac: String,
 }
 
 #[derive(Serialize, Default, Debug)]
@@ -252,6 +268,7 @@ pub fn parse_nmcli_list(s: &str) -> Vec<Network> {
             signal: f[2].trim().parse::<u32>().unwrap_or(0).min(100) as u8,
             secure: !matches!(f[3].trim(), "" | "--"),
             active: f[0].trim() == "*",
+            known: false,
         };
         match v.iter_mut().find(|x| x.ssid == n.ssid) {
             Some(x) => { x.active |= n.active; if n.signal > x.signal { x.signal = n.signal; } }
@@ -259,6 +276,36 @@ pub fn parse_nmcli_list(s: &str) -> Vec<Network> {
         }
     }
     v.sort_by(|a, b| b.active.cmp(&a.active).then(b.signal.cmp(&a.signal)));
+    v
+}
+
+/// « nmcli -t -f GENERAL,IP4,IP6 device show » : un bloc par carte. Seules les cartes connectées (100), Wi-Fi ou câble, comptent.
+#[allow(dead_code)] // utilisée sur un seul système
+pub fn parse_liens(s: &str) -> Vec<Lien> {
+    let (mut v, mut l, mut connecte) = (Vec::new(), Lien::default(), false);
+    // La valeur d'une adresse IPv6 contient des « : » : seul le premier sépare le nom du champ.
+    for ligne in s.lines().chain(["GENERAL.DEVICE:"]) {
+        let Some((k, val)) = ligne.split_once(':') else { continue };
+        let val = split_terse(val).join(":");
+        let adresse = || val.split('/').next().unwrap_or_default().to_string();
+        match k {
+            "GENERAL.DEVICE" => {
+                let fini = std::mem::take(&mut l);
+                if connecte && matches!(fini.genre.as_str(), "wifi" | "ethernet") { v.push(fini); }
+                connecte = false;
+            }
+            "GENERAL.TYPE" => l.genre = val,
+            "GENERAL.HWADDR" => l.mac = val,
+            "GENERAL.STATE" => connecte = val.starts_with("100"),
+            "GENERAL.CONNECTION" => l.nom = val,
+            "IP4.GATEWAY" => l.passerelle = val,
+            _ if k.starts_with("IP4.ADDRESS") => if l.ip.is_empty() { l.ip = adresse(); },
+            // Les adresses « fe80 » ne servent que sur place.
+            _ if k.starts_with("IP6.ADDRESS") => if l.ip6.is_empty() && !val.starts_with("fe80") { l.ip6 = adresse(); },
+            _ if k.starts_with("IP4.DNS") => l.dns.push(val),
+            _ => {}
+        }
+    }
     v
 }
 
@@ -270,7 +317,7 @@ pub fn parse_netsh_networks(s: &str) -> Vec<Network> {
         let Some((k, val)) = l.split_once(':') else { continue };
         let (k, val) = (k.trim(), val.trim());
         if k.starts_with("SSID ") {
-            v.push(Network { ssid: val.to_string(), signal: 0, secure: true, active: false });
+            v.push(Network { ssid: val.to_string(), signal: 0, secure: true, active: false, known: false });
         } else if let Some(n) = v.last_mut() {
             if k == "Signal" {
                 let s = val.trim_end_matches('%').trim().parse::<u32>().unwrap_or(0).min(100) as u8;
@@ -349,14 +396,46 @@ mod net {
     pub fn set_wifi(on: bool) -> Result<(), String> { ok("nmcli", &["radio", "wifi", if on { "on" } else { "off" }]).map(|_| ()) }
 
     pub fn scan() -> Result<Vec<Network>, String> {
-        ok_for("nmcli", &["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "auto"], 20).map(|s| parse_nmcli_list(&s))
+        ok_for("nmcli", &["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "auto"], 20).map(|s| {
+            let connus: Vec<String> = connus().into_iter().map(|(_, s)| s).collect();
+            let mut v = parse_nmcli_list(&s);
+            for n in &mut v { n.known = connus.contains(&n.ssid); }
+            v
+        })
     }
 
-    pub fn connect(ssid: &str, password: Option<&str>) -> Result<(), String> {
+    /// Réseaux Wi-Fi enregistrés : identifiant du profil et nom du réseau.
+    pub fn connus() -> Vec<(String, String)> {
+        let s = ok("nmcli", &["-t", "-f", "UUID,TYPE", "connection", "show"]).unwrap_or_default();
+        s.lines().map(split_terse).filter(|f| f.len() >= 2 && f[1] == "802-11-wireless").take(60).filter_map(|f| {
+            let ssid = ok("nmcli", &["-g", "802-11-wireless.ssid", "connection", "show", "uuid", &f[0]]).ok()?;
+            let ssid = split_terse(ssid.trim_end_matches('\n')).join(":");
+            (!ssid.is_empty()).then(|| (f[0].clone(), ssid))
+        }).collect()
+    }
+
+    /// Oublie un réseau et son mot de passe : tous les profils qui portent ce nom de réseau.
+    pub fn oublier(ssid: &str) -> Result<(), String> {
+        let l: Vec<_> = connus().into_iter().filter(|(_, s)| s == ssid).collect();
+        if l.is_empty() { return Err("ce réseau n’est pas enregistré".into()); }
+        for (uuid, _) in l { ok("nmcli", &["connection", "delete", "uuid", &uuid])?; }
+        Ok(())
+    }
+
+    pub fn liens() -> Vec<Lien> {
+        ok("nmcli", &["-t", "-f", "GENERAL,IP4,IP6", "device", "show"]).map(|s| parse_liens(&s)).unwrap_or_default()
+    }
+
+    pub fn connect(ssid: &str, password: Option<&str>, cache: bool) -> Result<(), String> {
         // Un profil déjà enregistré se reconnecte sans mot de passe.
-        if password.is_none() && ok_for("nmcli", &["connection", "up", "id", ssid], 45).is_ok() { return Ok(()); }
+        if password.is_none() {
+            if let Some((uuid, _)) = connus().into_iter().find(|(_, s)| s == ssid) {
+                return ok_for("nmcli", &["connection", "up", "uuid", &uuid], 45).map(|_| ()).map_err(|e| nmcli_error_fr(&e));
+            }
+        }
         let mut a = vec!["device", "wifi", "connect", ssid];
         if let Some(p) = password { a.extend(["password", p]); }
+        if cache { a.extend(["hidden", "yes"]); }
         ok_for("nmcli", &a, 45).map(|_| ()).map_err(|e| nmcli_error_fr(&e))
     }
 
@@ -405,7 +484,10 @@ mod net {
         ok("networksetup", &["-setairportpower", &d, if on { "on" } else { "off" }]).map(|_| ())
     }
     pub fn scan() -> Result<Vec<Network>, String> { Err("la liste des réseaux se trouve dans les réglages du Mac".into()) }
-    pub fn connect(ssid: &str, password: Option<&str>) -> Result<(), String> {
+    pub fn connus() -> Vec<(String, String)> { vec![] }
+    pub fn oublier(_: &str) -> Result<(), String> { Err("les réseaux enregistrés se trouvent dans les réglages de l’ordinateur".into()) }
+    pub fn liens() -> Vec<Lien> { vec![] }
+    pub fn connect(ssid: &str, password: Option<&str>, _cache: bool) -> Result<(), String> {
         let d = wifi_device().ok_or("aucune carte Wi-Fi")?;
         let mut a = vec!["-setairportnetwork", d.as_str(), ssid];
         if let Some(p) = password { a.push(p); }
@@ -442,7 +524,10 @@ mod net {
         v.sort_by(|a, b| b.active.cmp(&a.active).then(b.signal.cmp(&a.signal)));
         Ok(v)
     }
-    pub fn connect(ssid: &str, password: Option<&str>) -> Result<(), String> {
+    pub fn connus() -> Vec<(String, String)> { vec![] }
+    pub fn oublier(_: &str) -> Result<(), String> { Err("les réseaux enregistrés se trouvent dans les réglages de l’ordinateur".into()) }
+    pub fn liens() -> Vec<Lien> { vec![] }
+    pub fn connect(ssid: &str, password: Option<&str>, _cache: bool) -> Result<(), String> {
         if let Some(p) = password {
             // Nouveau réseau : profil WPA2 personnel, écrit dans un fichier temporaire puis supprimé.
             let e = xml_escape(ssid);
@@ -470,9 +555,19 @@ pub async fn wifi_set(on: bool) -> Result<Radios, String> { blocking(move || { n
 #[tauri::command]
 pub async fn wifi_scan() -> Result<Vec<Network>, String> { blocking(net::scan).await }
 #[tauri::command]
-pub async fn wifi_connect(ssid: String, password: Option<String>) -> Result<Radios, String> {
-    blocking(move || { net::connect(&ssid, password.as_deref().filter(|p| !p.is_empty()))?; Ok(net::radios()) }).await
+pub async fn wifi_connect(ssid: String, password: Option<String>, hidden: Option<bool>) -> Result<Radios, String> {
+    if ssid.is_empty() || ssid.len() > 32 || ssid.starts_with('-') || ssid.chars().any(char::is_control) { return Err("nom de réseau refusé".into()); }
+    blocking(move || { net::connect(&ssid, password.as_deref().filter(|p| !p.is_empty()), hidden.unwrap_or(false))?; Ok(net::radios()) }).await
 }
+/// Réseaux Wi-Fi enregistrés, à portée ou non.
+#[tauri::command]
+pub async fn wifi_connus() -> Result<Vec<String>, String> {
+    blocking(|| { let mut v: Vec<String> = net::connus().into_iter().map(|(_, s)| s).collect(); v.sort_by_key(|s| s.to_lowercase()); v.dedup(); Ok(v) }).await
+}
+#[tauri::command]
+pub async fn wifi_oublier(ssid: String) -> Result<Radios, String> { blocking(move || { net::oublier(&ssid)?; Ok(net::radios()) }).await }
+#[tauri::command]
+pub async fn liens() -> Vec<Lien> { blocking(|| Ok(net::liens())).await.unwrap_or_default() }
 #[tauri::command]
 pub async fn wifi_disconnect() -> Result<Radios, String> { blocking(|| { net::disconnect()?; Ok(net::radios()) }).await }
 #[tauri::command]
@@ -489,6 +584,19 @@ pub struct SessionInfo {
     pub live: bool,
     /// Affichage sans accélération graphique : l'interface allège ses effets (flou, animations).
     pub soft_render: bool,
+    /// Un autre compte peut ouvrir sa session sans fermer celle-ci.
+    pub changer: bool,
+}
+
+/// L'écran de connexion (LightDM) sait s'ouvrir à côté de la session en cours.
+fn peut_changer() -> bool { std::env::var_os("XDG_SEAT_PATH").is_some() && crate::exe_cmd::which("dm-tool").is_some() }
+
+/// Va à l'écran de connexion sans fermer la session : l'interface a verrouillé l'écran juste avant.
+#[tauri::command]
+pub async fn changer_compte() -> Result<(), String> {
+    if !crate::lock_cmd::in_session() || !peut_changer() { return Err("disponible seulement dans la session Lumen OS installée".into()); }
+    if crate::lock_cmd::account_mode() && !crate::lock_cmd::verrouille() { return Err("l’écran n’est pas verrouillé".into()); }
+    blocking(|| ok("dm-tool", &["switch-to-greeter"]).map(|_| ())).await
 }
 
 /// Vrai une seule fois après une reprise (bureau relancé à la suite d'un arrêt inattendu).
@@ -508,6 +616,7 @@ pub fn session_info() -> SessionInfo {
         live: live_installer().is_some(),
         // Pas de carte graphique utilisable (machine virtuelle…) : lumen-os-session a coupé l'accélération.
         soft_render: std::env::var("WEBKIT_DISABLE_COMPOSITING_MODE").is_ok_and(|v| v == "1"),
+        changer: std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1") && live_installer().is_none() && peut_changer(),
     }
 }
 
@@ -603,13 +712,37 @@ mod tests {
             vec![("Maison", 72, true, true), ("Gare", 90, false, false), ("Voisin", 55, true, false)]);
     }
 
+    /// Vrai essai : demande NetworkManager en marche (le profil créé est retiré).
+    #[test]
+    #[ignore]
+    #[cfg(target_os = "linux")]
+    fn vrais_reseaux_connus() {
+        let nom = "Lumen: essai é";
+        ok("nmcli", &["connection", "add", "type", "wifi", "ifname", "*", "con-name", "essai-lumen", "ssid", nom, "autoconnect", "no"]).unwrap();
+        assert!(net::connus().iter().any(|(_, s)| s == nom), "{:?}", net::connus());
+        net::oublier(nom).unwrap();
+        assert!(!net::connus().iter().any(|(_, s)| s == nom));
+        assert!(net::oublier(nom).is_err());
+        eprintln!("{:?}", net::liens());
+    }
+
+    #[test]
+    fn lit_les_connexions() {
+        let s = "GENERAL.DEVICE:wlan0\nGENERAL.TYPE:wifi\nGENERAL.HWADDR:AA\\:BB\\:CC\\:00\\:11\\:22\nGENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:Maison\nIP4.ADDRESS[1]:192.168.1.20/24\nIP4.GATEWAY:192.168.1.1\nIP4.DNS[1]:192.168.1.1\nIP4.DNS[2]:9.9.9.9\nIP6.ADDRESS[1]:fe80\\:\\:1/64\nIP6.ADDRESS[2]:2001\\:db8\\:\\:2/64\n\nGENERAL.DEVICE:lo\nGENERAL.TYPE:loopback\nGENERAL.STATE:100 (connected (externally))\nIP4.ADDRESS[1]:127.0.0.1/8\n\nGENERAL.DEVICE:eth0\nGENERAL.TYPE:ethernet\nGENERAL.STATE:20 (unavailable)\n";
+        assert_eq!(parse_liens(s), vec![Lien {
+            genre: "wifi".into(), nom: "Maison".into(), ip: "192.168.1.20".into(), ip6: "2001:db8::2".into(), passerelle: "192.168.1.1".into(),
+            dns: vec!["192.168.1.1".into(), "9.9.9.9".into()], mac: "AA:BB:CC:00:11:22".into(),
+        }]);
+        assert!(parse_liens("").is_empty());
+    }
+
     #[test]
     fn lit_les_reseaux_netsh() {
         let s = "SSID 1 : Maison\r\n    Network type            : Infrastructure\r\n    Authentication          : WPA2-Personal\r\n    BSSID 1                 : aa:bb\r\n         Signal             : 80%\r\n         Signal             : 91%\r\nSSID 2 : Café\r\n    Authentification        : Ouvrir\r\n         Signal             : 40%\r\n";
         let v = parse_netsh_networks(s);
         assert_eq!(v, vec![
-            Network { ssid: "Maison".into(), signal: 91, secure: true, active: false },
-            Network { ssid: "Café".into(), signal: 40, secure: false, active: false },
+            Network { ssid: "Maison".into(), signal: 91, secure: true, active: false, known: false },
+            Network { ssid: "Café".into(), signal: 40, secure: false, active: false, known: false },
         ]);
         let i = "    Name                   : Wi-Fi\r\n    State                  : connected\r\n    SSID                   : Maison\r\n    BSSID                  : aa:bb\r\n";
         assert_eq!(parse_netsh_interface(i), (Some("Maison".into()), true));

@@ -13,6 +13,7 @@ import { ask } from '../wm/dialog';
 import { openFile } from '../apps/openFile';
 import { fileIco } from '../apps/fileIcon';
 import { confirmRemove, fsFail } from '../apps/remove';
+import { proprietes } from '../apps/proprietes';
 import { undo, undoCreate, undoLabel, undoRename } from '../apps/undo';
 import { fromOutside, getDragged, importFiles, isCut, many, paste, pasteLabel, proposerDepot, put, take } from '../apps/files/echange';
 import { memeNom, nomRefuse } from '../fs/texte';
@@ -214,6 +215,7 @@ let frappe = '', frappeT = 0;
 /** Touche tapée alors qu'aucune fenêtre n'a le clavier. */
 export function deskKey(e: KeyboardEvent): void {
   const t = e.target as Element, k = e.key, mod = e.ctrlKey || e.metaKey, c = k.toLowerCase();
+  if (e.altKey && k === 'Enter' && fichiers(sel).length) { e.preventDefault(); void proprietes(document.body, fichiers(sel).map(chemin)); return; }
   if (e.altKey || (t !== document.body && !t.closest?.('#icons'))) return;
   if (/^Arrow/.test(k) && !mod) {
     const n = (dernier && places.has(dernier) ? voisine(places, dernier, k) : null) ?? (dernier && places.has(dernier) ? dernier : icones[0]?.k); if (!n) return;
@@ -253,7 +255,7 @@ function clicDroit(e: MouseEvent): void {
     if (n === 1 && f.length) it.push(['Renommer', () => renommer(k), { k: 'F2' }]);
     if (app && n === 1) it.push(...pinItems(app));
     else if (f.length < n) it.push(['Retirer les applis du bureau', () => { sel = new Set([...sel].filter(x => x.startsWith('a:'))); supprimer(); }]);
-    if (f.length) it.push(['Supprimer', () => { sel = new Set(f); supprimer(); }, { k: 'Suppr', rouge: true }]);
+    if (f.length) it.push(['Supprimer', () => { sel = new Set(f); supprimer(); }, { k: 'Suppr', rouge: true }], '-', ['Propriétés', () => void proprietes(document.body, f.map(chemin)), { k: 'Alt + Entrée' }]);
     return menu(e.clientX, e.clientY, it);
   }
   const ou = caseEn(e.clientX, e.clientY), colle = pasteLabel(), taille = deskSize();

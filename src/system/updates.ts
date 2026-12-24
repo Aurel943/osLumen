@@ -2,7 +2,7 @@
 import { emit } from '../core/bus';
 import { inTauri } from '../core/env';
 import { checkUpdates, errText, installUpdates, lumenOutdated, type Updates } from './controls';
-import { toast } from '../shell/toast';
+import { annonce, toast } from '../shell/toast';
 
 export const U: { info: Updates | null; checking: boolean; installing: boolean; at: number } = { info: null, checking: false, installing: false, at: 0 };
 
@@ -41,7 +41,7 @@ export function watchUpdates(open: () => void): void {
   const tick = async () => {
     await refreshUpdates();
     const n = pending(U.info);
-    if (n) toast('Mises à jour disponibles', `${n} mise${n > 1 ? 's' : ''} à jour à installer. Cliquez pour les voir.`, 'notif', open);
+    if (n) annonce('Mises à jour', 'Mises à jour disponibles', `${n} mise${n > 1 ? 's' : ''} à jour à installer. Cliquez pour les voir.`, open);
   };
   setTimeout(tick, 3 * 60_000);
   setInterval(tick, 6 * 3600_000);

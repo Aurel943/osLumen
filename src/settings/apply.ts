@@ -1,12 +1,17 @@
 import { syncEnergie } from '../system/materiel';
 import { hwBrightness } from '../system/brightness';
 import { $ } from '../core/dom';
-import { S, Q, wallURL } from './state';
+import { S, Q } from './state';
+import { fondCSS } from './image';
 import { setZoom } from '../system/controls';
 import { inTauri } from '../core/env';
 import { hwNight, syncNight } from '../system/nuit';
 
-let zoomed = 100, wallSent = -1;
+let zoomed = 100, wallSent: number | null = null;
+/** La photo choisie comme fond d'écran a changé : les autres écrans la relisent. */
+export const fondChange = (): void => { wallSent = null; };
+/** Photo de profil, ou l'initiale du nom. */
+export function peindreAvatar(e: HTMLElement): void { e.textContent = S.avatar ? '' : (S.user.trim()[0] || 'U').toUpperCase(); e.style.backgroundImage = S.avatar ? `url("${S.avatar}")` : ''; e.classList.toggle('photo', !!S.avatar); }
 
 const mq = matchMedia('(prefers-color-scheme: dark)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -22,7 +27,7 @@ export function apply(): void {
   const mode = S.theme === 'auto' ? (root === 'dark' || root === 'light' ? root : (mq.matches ? 'dark' : 'light')) : S.theme;
   document.body.dataset.mode = mode;
   document.body.style.setProperty('--ac', S.accent);
-  const u = wallURL(S.wall); $('#desk').style.backgroundImage = u; $('#lock').style.backgroundImage = u;
+  const u = fondCSS(S.wall); $('#desk').style.backgroundImage = u; $('#lock').style.backgroundImage = u;
   // Écrans supplémentaires (session Lumen OS) : même fond d'écran.
   if (inTauri() && S.wall !== wallSent) { wallSent = S.wall; import('@tauri-apps/api/event').then(m => m.emit('lumen:fond', S.wall)).catch(() => { /* aucun autre écran */ }); }
   $('#dim').style.opacity = hwBrightness() ? '0' : ((100 - S.bright) / 100 * .75).toFixed(2);
@@ -40,7 +45,7 @@ export function apply(): void {
   if (S.zoom !== zoomed) { zoomed = S.zoom; setZoom(S.zoom / 100).catch(() => { /* zoom refusé */ }); }
   void autresApplis(mode === 'dark');
   $('#tWifi').classList.toggle('off', !navigator.onLine);
-  $('#usrN').textContent = S.user; $('#avL').textContent = (S.user.trim()[0] || 'U').toUpperCase();
+  $('#usrN').textContent = S.user; peindreAvatar($('#avL'));
   $<HTMLInputElement>('#qb').value = String(S.bright); $<HTMLInputElement>('#qv').value = String(S.vol);
   $('#trayL').setAttribute('aria-label', `Paramètres rapides · volume ${Q.mute ? 'coupé' : S.vol + ' %'}`);
 }

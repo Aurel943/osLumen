@@ -82,6 +82,7 @@ pub fn engage(app: &tauri::AppHandle) {
     if LOCKED.swap(true, Ordering::SeqCst) { return; }
     crate::coffre::fermer(app);
     crate::enregistrement::arreter(app);
+    crate::capteurs::arreter();
     #[cfg(target_os = "linux")]
     guard::start(app.clone());
     #[cfg(not(target_os = "linux"))]

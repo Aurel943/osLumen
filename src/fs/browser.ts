@@ -150,6 +150,13 @@ export function createBrowserFS(idb?: { store: FsStore; root: DirNode }): FileSy
     async details(p) {
       return Object.fromEntries(Object.entries(getDir(p).c).map(([k, n]) => [k, { size: sizeOf(n), mtime: n.m ?? 0 }]));
     },
+    async measure(p) {
+      const n = get(p); if (!n) throw new FsError('not-found', p.join('/'));
+      const m = { taille: 0, fichiers: 0, dossiers: 0, cree: 0, modifie: n.m ?? 0, partiel: false };
+      const voir = (x: FNode) => { if (x.t === 'dir') Object.values(x.c).forEach(y => { if (y.t === 'dir') m.dossiers++; voir(y); }); else { m.fichiers++; m.taille += sizeOf(x); } };
+      voir(n);
+      return m;
+    },
     async readText(p) {
       const n = get(p); if (!n) throw new FsError('not-found');
       return n.t === 'txt' ? await load(n) as string : '';

@@ -32,3 +32,4 @@
 #mdocs small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mdocs mark{background:none;color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:var(--ac);text-decoration-thickness:2px}
 #res{max-height:min(60vh,520px);overflow:auto}
+.av.photo{background-size:cover;background-position:center}

@@ -51,6 +51,33 @@ pub async fn dir_details(app: tauri::AppHandle, path: String) -> Result<Vec<Deta
     tauri::async_runtime::spawn_blocking(move || details(&resolve_dir(&app, &path)?)).await.map_err(|e| e.to_string())?
 }
 
+/// Place prise par un élément, avec tout ce qu'il contient.
+#[derive(Serialize, Default, Debug)]
+pub struct Mesure { taille: u64, fichiers: u64, dossiers: u64, /** Millisecondes ; 0 si inconnue. */ cree: i64, modifie: i64, /** Trop long à compter : au moins cette taille. */ partiel: bool }
+
+fn mesurer(p: &Path, secondes: u64) -> Result<Mesure, String> {
+    let ms = |t: std::io::Result<std::time::SystemTime>| t.ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
+    let m = p.symlink_metadata().map_err(|e| e.to_string())?;
+    let mut r = Mesure { cree: ms(m.created()), modifie: ms(m.modified()), ..Default::default() };
+    if !m.is_dir() { r.taille = m.len(); r.fichiers = 1; return Ok(r); }
+    let fin = std::time::Instant::now() + std::time::Duration::from_secs(secondes);
+    let mut file = vec![p.to_path_buf()];
+    while let Some(d) = file.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            // Un lien ne compte pas : ce qu'il montre est ailleurs.
+            let Ok(m) = e.metadata() else { continue };
+            if m.is_dir() { r.dossiers += 1; file.push(e.path()); } else if m.is_file() { r.fichiers += 1; r.taille += m.len(); }
+        }
+        if std::time::Instant::now() > fin { r.partiel = !file.is_empty(); break; }
+    }
+    Ok(r)
+}
+/// Taille complète, dates et nombre d'éléments, pour la fenêtre Propriétés.
+#[tauri::command]
+pub async fn fs_mesure(app: tauri::AppHandle, path: String) -> Result<Mesure, String> {
+    tauri::async_runtime::spawn_blocking(move || mesurer(&resolve(&app, &path).or_else(|_| resolve_dir(&app, &path))?, 15)).await.map_err(|e| e.to_string())?
+}
+
 /// Copie un fichier par son contenu (les droits ne passent pas toujours sur une clé FAT) et garde sa date.
 fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut a = std::fs::File::open(from)?;
@@ -61,6 +88,23 @@ fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
     if let Ok(m) = a.metadata() { let _ = b.set_permissions(m.permissions()); }
     b.sync_all()
 }
+
+/// Copie vers un téléphone : il n'accepte ni nom provisoire ni écriture morceau par morceau, GIO lui envoie chaque
+/// fichier d'un bloc. Un fichier incomplet est retiré.
+#[cfg(target_os = "linux")]
+fn vers_telephone(from: &Path, to: &Path) -> Result<(), String> {
+    if from.symlink_metadata().map_err(|e| io_text(&e))?.is_dir() {
+        std::fs::create_dir(to).map_err(|e| io_text(&e))?;
+        for e in std::fs::read_dir(from).map_err(|e| io_text(&e))?.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')) {
+            vers_telephone(&e.path(), &to.join(e.file_name()))?;
+        }
+        return Ok(());
+    }
+    let (a, b) = (from.to_str().ok_or("nom refusé")?, to.to_str().ok_or("nom refusé")?);
+    crate::ctl_cmd::ok_for("gio", &["copy", "--", a, b], 3600).map(|_| ()).map_err(|e| { let _ = std::fs::remove_file(to); e.lines().last().unwrap_or("échec").trim().to_string() })
+}
+#[cfg(target_os = "linux")]
+fn sur_telephone(p: &Path) -> bool { let s = p.to_string_lossy(); s.starts_with("/run/user/") && (s.contains("/gvfs/mtp:host=") || s.contains("/gvfs/gphoto2:host=")) }
 
 /// Copie récursive. `hidden` : emporte aussi les fichiers cachés (déplacement : rien ne doit être perdu).
 fn copy_tree(from: &Path, to: &Path, hidden: bool) -> std::io::Result<()> {
@@ -85,6 +129,14 @@ fn copy_tree(from: &Path, to: &Path, hidden: bool) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Retire ce qui vient d'être copié, sans les fichiers cachés laissés de côté.
+#[cfg(target_os = "linux")]
+fn retirer_copie(p: &Path) -> std::io::Result<()> {
+    if !p.symlink_metadata()?.is_dir() { return std::fs::remove_file(p); }
+    for e in std::fs::read_dir(p)?.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')) { retirer_copie(&e.path())?; }
+    std::fs::remove_dir(p)
+}
+
 fn wipe(p: &Path) -> std::io::Result<()> {
     if p.symlink_metadata()?.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }
 }
@@ -107,6 +159,13 @@ pub fn transfer(from: &Path, to: &Path, cut: bool) -> Result<(), String> {
     if to.symlink_metadata().is_ok() { return Err("existe déjà".into()); }
     if to.starts_with(from) { return Err("un dossier ne peut pas aller dans lui-même".into()); }
     if cut && std::fs::rename(from, to).is_ok() { return Ok(()); }
+    #[cfg(target_os = "linux")]
+    if sur_telephone(to) {
+        vers_telephone(from, to)?;
+        // L'original part seulement si tout est arrivé ; ses fichiers cachés, non copiés, le retiennent.
+        if cut { retirer_copie(from).map_err(|e| format!("copié, mais l’original n’a pas pu être retiré ({})", io_text(&e)))?; }
+        return Ok(());
+    }
     let name = to.file_name().ok_or("chemin refusé")?.to_string_lossy();
     let tmp = to.with_file_name(format!(".lumen-{}-{}", std::process::id(), name.chars().take(60).collect::<String>()));
     let _ = wipe(&tmp);
@@ -152,6 +211,20 @@ mod tests {
         assert!(!a.exists() && d.path().join("e/.cache").exists());
         // Rien d'incomplet ni de provisoire ne reste.
         assert!(!fs::read_dir(d.path()).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with(".lumen-")));
+    }
+
+    #[test]
+    fn mesure_un_dossier() {
+        let d = tempfile::tempdir().unwrap();
+        fs::create_dir_all(d.path().join("a/b")).unwrap();
+        fs::write(d.path().join("a/x"), "12345").unwrap();
+        fs::write(d.path().join("a/b/.y"), "678").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("/", d.path().join("a/racine")).unwrap();
+        let m = mesurer(d.path(), 5).unwrap();
+        assert_eq!((m.taille, m.fichiers, m.dossiers, m.partiel), (8, 2, 2, false));
+        assert!(m.modifie > 0);
+        assert_eq!(mesurer(&d.path().join("a/x"), 5).unwrap().taille, 5);
     }
 
     #[test]

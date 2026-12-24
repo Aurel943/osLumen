@@ -18,7 +18,7 @@ let ctx: AudioContext | null = null;
 
 export function play(s: Sound): void {
   // Dans l'appli, l'ordinateur applique déjà son volume : on joue à pleine échelle relative.
-  const vol = Q.mute ? 0 : inTauri() ? .5 : S.vol / 100 * .5;
+  const vol = (Q.mute ? 0 : inTauri() ? .5 : S.vol / 100 * .5) * (s === 'alarm' ? 1 : S.sons / 100);
   if (vol <= 0) return;
   try {
     ctx ??= new AudioContext();

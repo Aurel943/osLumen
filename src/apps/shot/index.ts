@@ -2,16 +2,17 @@ import { $ } from '../../core/dom';
 import { on } from '../../core/bus';
 import { G } from '../../core/glyphs';
 import { minimize, restore, type Win } from '../../wm/wm';
-import { screenshot } from '../../system/screenshot';
+import { screenshot, type Quoi } from '../../system/screenshot';
 import { arreter, demarrer, depuis, garderOptions, options, peutEnregistrer } from '../../system/enregistrement';
 import { openFile } from '../openFile';
 
 /** Capture d'écran : image ou vidéo, tout de suite ou avec un délai ; la fenêtre se cache pendant la prise. */
 export function initShot(w: Win): void {
   w.body.innerHTML = `<div class="shot"><svg viewBox="0 0 24 24">${G.shot}</svg>
-<p>Tout l’écran, enregistré dans <b>Images › Captures d’écran</b>.</p>
-<div class="row"><button class="pri" data-d="0">Capturer</button><button data-d="3">Dans 3 s</button><button data-d="10">Dans 10 s</button></div>
-<p><small>Raccourci : touche Impr. écran.</small></p>
+<p>Enregistrée dans <b>Images › Captures d’écran</b>.</p>
+<div class="row"><button class="pri" data-q="tout">Tout l’écran</button><button data-q="choix">Zone ou fenêtre</button></div>
+<div class="row"><label>Délai <select name="d" aria-label="Délai avant la capture"><option value="0">aucun</option><option value="3">3 s</option><option value="10">10 s</option></select></label></div>
+<p><small>Raccourcis : Impr. écran pour tout l’écran, Ctrl + Alt + S pour une zone ou une fenêtre.</small></p>
 <div class="video" hidden><div class="row"><button class="pri" data-v></button></div>
 <div class="row"><label><input type="checkbox" name="son"> Son de l’ordinateur</label><label><input type="checkbox" name="micro"> Micro</label></div>
 <p><small>Raccourci : Ctrl + Alt + R, pour commencer comme pour arrêter.</small></p></div></div>`;
@@ -30,7 +31,8 @@ export function initShot(w: Win): void {
       setTimeout(async () => { if (!(await demarrer())) restore(w); }, 350);
       return;
     }
+    const q = t.dataset.q as Quoi | undefined; if (!q) return;
     minimize(w);
-    setTimeout(async () => { await screenshot(openFile); restore(w); }, 350 + +t.dataset.d! * 1000);
+    setTimeout(async () => { await screenshot(openFile, q); restore(w); }, 350 + +$<HTMLSelectElement>('[name=d]', w.body).value * 1000);
   };
 }

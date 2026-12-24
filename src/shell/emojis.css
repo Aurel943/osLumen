@@ -1,0 +1,11 @@
+#emo{position:fixed;bottom:58px;left:50%;transform:translateX(-50%);z-index:9150;width:min(388px,calc(100vw - 20px));height:min(430px,calc(100vh - 80px));display:flex;flex-direction:column;background:var(--glass);-webkit-backdrop-filter:blur(30px) saturate(1.4);backdrop-filter:blur(30px) saturate(1.4);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);color:var(--ink)}
+#emo header{padding:12px 12px 6px}#emo header input{width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--win)}
+#emo .em-n{display:flex;padding:0 10px 4px}#emo .em-n button{flex:1;height:32px;border-radius:6px;font-size:17px;line-height:1}
+#emo .em-n svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:calc(1.7px / var(--z, 1));stroke-linecap:round;vertical-align:middle}
+#emo .em-l{flex:1;overflow:auto;padding:0 10px 8px}
+#emo h4{margin:8px 4px 4px;font-size:12px;font-weight:600;color:var(--mut)}
+#emo .em-g{display:grid;grid-template-columns:repeat(9,1fr)}
+#emo .em-g button{height:38px;border-radius:7px;font-size:22px;line-height:1;content-visibility:auto}
+#emo button:hover{background:var(--hov)}
+#emo p{color:var(--mut);padding:12px 6px}
+#emo footer{padding:6px 14px 9px;font-size:12px;color:var(--mut);border-top:1px solid var(--line)}

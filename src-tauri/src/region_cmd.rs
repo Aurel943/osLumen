@@ -19,6 +19,10 @@ pub struct Region {
     pub timezone: String,
     /// Langue, fuseau et écran de connexion réglables ici.
     pub system: bool,
+    /// Heure réglée par Internet ; None : aucun service ne sait le faire ici.
+    pub ntp: Option<bool>,
+    /// L'heure vient d'être vérifiée par Internet.
+    pub sync: bool,
 }
 
 /// « setxkbmap -query » → (disposition, variante) ; la première si plusieurs sont actives.
@@ -32,6 +36,14 @@ pub fn parse_supported(s: &str) -> Vec<String> {
     s.lines().filter_map(|l| l.split_whitespace().next()).filter(|l| l.ends_with(".UTF-8")).map(str::to_string).collect()
 }
 
+/// « timedatectl show » → (heure automatique ou None si impossible, heure vérifiée).
+pub fn parse_ntp(s: &str) -> (Option<bool>, bool) {
+    let oui = |k: &str| s.lines().any(|l| l.trim() == format!("{k}=yes"));
+    (oui("CanNTP").then(|| oui("NTP")), oui("NTPSynchronized"))
+}
+/// « 2026-12-24T18:05 », comme le donne un champ de date.
+pub fn valid_heure(s: &str) -> bool { s.len() == 16 && s.bytes().enumerate().all(|(i, c)| match i { 4 | 7 => c == b'-', 10 => c == b'T', 13 => c == b':', _ => c.is_ascii_digit() }) }
+
 fn valid_xkb(s: &str) -> bool { s.len() < 32 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') && !s.starts_with('-') }
 
 #[tauri::command]
@@ -41,8 +53,9 @@ pub async fn region_get() -> Option<Region> {
         let (layout, variant) = parse_xkb(&ok_for("setxkbmap", &["-query"], 5).unwrap_or_default());
         let timezone = ok_for("timedatectl", &["show", "-p", "Timezone", "--value"], 5).map(|s| s.trim().to_string())
             .or_else(|_| std::fs::read_to_string("/etc/timezone").map(|s| s.trim().to_string())).unwrap_or_default();
+        let (ntp, sync) = parse_ntp(&ok_for("timedatectl", &["show", "-p", "CanNTP", "-p", "NTP", "-p", "NTPSynchronized"], 5).unwrap_or_default());
         Region {
-            layout, variant, timezone,
+            layout, variant, timezone, ntp, sync,
             lang: std::env::var("LC_ALL").or_else(|_| std::env::var("LANG")).unwrap_or_default(),
             langs: parse_supported(&std::fs::read_to_string("/usr/share/i18n/SUPPORTED").unwrap_or_default()),
             system: std::path::Path::new(HELPER).exists() && crate::exe_cmd::which("pkexec").is_some(),
@@ -59,7 +72,7 @@ pub async fn keyboard_set(layout: String, variant: String) -> Result<(), String>
         .await.map_err(|e| e.to_string())?
 }
 
-/// Réglage du système entier : « langue » (fr_FR.UTF-8), « fuseau » (Europe/Paris) ou « clavier » (disposition, variante).
+/// Réglage du système entier : « langue » (fr_FR.UTF-8), « fuseau » (Europe/Paris), « heure-auto » (oui, non), « heure » ou « clavier » (disposition, variante).
 #[tauri::command]
 pub async fn system_region_set(kind: String, value: String, extra: Option<String>) -> Result<(), String> {
     if !in_session() { return Err("non disponible ici".into()); }
@@ -67,6 +80,8 @@ pub async fn system_region_set(kind: String, value: String, extra: Option<String
     let ok = match kind.as_str() {
         "langue" => value.ends_with(".UTF-8") && valid_xkb(value.trim_end_matches(".UTF-8").replace('@', "").as_str()),
         "fuseau" => !value.contains("..") && !value.starts_with(['/', '-']) && value.chars().all(|c| c.is_ascii_alphanumeric() || "/_+-".contains(c)),
+        "heure-auto" => value == "oui" || value == "non",
+        "heure" => valid_heure(&value),
         "clavier" => valid_xkb(&value) && valid_xkb(&extra),
         _ => false,
     };
@@ -84,6 +99,14 @@ pub async fn system_region_set(kind: String, value: String, extra: Option<String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn heure() {
+        assert_eq!(parse_ntp("CanNTP=yes\nNTP=no\nNTPSynchronized=no\n"), (Some(false), false));
+        assert_eq!(parse_ntp("CanNTP=yes\nNTP=yes\nNTPSynchronized=yes\n"), (Some(true), true));
+        assert_eq!(parse_ntp("CanNTP=no\nNTP=no\n"), (None, false));
+        assert!(valid_heure("2026-12-24T18:05") && !valid_heure("2026-12-24 18:05") && !valid_heure("--adjust-system-c"));
+    }
 
     #[test]
     fn clavier_et_langues() {
