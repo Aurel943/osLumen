@@ -2,6 +2,8 @@ mod a11y_cmd;
 mod admin_cmd;
 mod apps_cmd;
 mod av_cmd;
+mod assistant;
+mod confid;
 mod config_cmd;
 mod audio_cmd;
 mod backup_cmd;
@@ -28,8 +30,10 @@ mod scan_cmd;
 mod secu_cmd;
 mod sites;
 mod store_cmd;
+mod telephone;
 mod sysinfo_cmd;
 mod trash_cmd;
+mod versions;
 mod bloqueur;
 mod vpn_cmd;
 mod web_cmd;
@@ -104,6 +108,7 @@ pub fn run() {
         .setup(move |app| {
             // Le raccourci peut être déjà pris par une autre appli : Lumen OS démarre quand même.
             let _ = app.global_shortcut().register(summon);
+            confid::ouvrir(app.handle());
             notif_srv::start(app.handle());
             sites::demarrer(app.handle());
             ecrans::start(app.handle());
@@ -191,6 +196,10 @@ pub fn run() {
             coffre::vault_export,
             web_cmd::web_menu_mdp,
             web_cmd::web_mdp,
+            versions::versions_regler, versions::versions_etat, versions::versions_liste, versions::versions_lire, versions::versions_texte, versions::versions_revenir, versions::versions_copie, versions::versions_disparus, versions::versions_oublier,
+            assistant::assistant_etat, assistant::assistant_telecharger, assistant::assistant_suspendre, assistant::assistant_supprimer, assistant::assistant_demander, assistant::assistant_taire,
+            confid::confid_regler, confid::confid_etat, confid::confid_effacer, confid::confid_couper,
+            telephone::phone_start, telephone::phone_stop, telephone::phone_ip, telephone::phone_file, telephone::phone_text,
             media_srv::media_open,
             media_srv::media_close,
             retour_cmd::rollback_info,

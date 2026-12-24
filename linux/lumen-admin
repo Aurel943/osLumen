@@ -12,6 +12,7 @@
 #   lumen-admin desinstaller PAQUET                       appli du système, jamais une partie de Lumen OS
 #   lumen-admin nettoyer                                  paquets inutiles, paquets téléchargés, vieux journaux
 #   lumen-admin maj-auto oui|non                          correctifs de sécurité installés tout seuls
+#   lumen-admin camera oui|non                            caméra coupée pour toutes les applis
 #   lumen-admin antivirus installer|maj                   antivirus et ses signatures
 #   lumen-admin journal                                   erreurs du système depuis le démarrage (JSON)
 set -eu
@@ -203,6 +204,22 @@ case "${1:-}" in
     fi
     # Lu après 20auto-upgrades : ce choix l'emporte.
     printf 'APT::Periodic::Update-Package-Lists "%s";\nAPT::Periodic::Unattended-Upgrade "%s";\n' "$v" "$v" > /etc/apt/apt.conf.d/90lumen-maj-auto
+    ;;
+  camera)
+    # Avant 73-seat-late.rules : la caméra n'est donnée à personne, même rebranchée.
+    r=/etc/udev/rules.d/72-lumen-camera.rules
+    case "${2:-}" in
+      non)
+        mkdir -p /etc/udev/rules.d
+        printf '%s\n' '# Caméra coupée dans Lumen OS (Confidentialité).' 'SUBSYSTEM=="video4linux", TAG-="uaccess", OWNER="root", GROUP="root", MODE="0000"' > "$r" ;;
+      oui) rm -f "$r" ;;
+      *) stop "choix inconnu" ;;
+    esac
+    udevadm control --reload >/dev/null 2>&1 || true
+    udevadm trigger --action=change --subsystem-match=video4linux >/dev/null 2>&1 || true
+    udevadm settle --timeout=5 >/dev/null 2>&1 || true
+    # Sans droits au masque, les accès déjà donnés à la session ne valent plus rien.
+    if [ "$2" = non ]; then for v in /dev/video*; do [ -c "$v" ] && chmod 0000 "$v" || true; done; fi
     ;;
   antivirus)
     case "${2:-}" in

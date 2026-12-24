@@ -1,0 +1,16 @@
+.hist{height:100%;overflow:auto;padding:16px 18px}
+.hist>.mut{margin:0 0 12px;color:var(--mut);font-size:13px}
+.hist .hf{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.hist .hf button{padding:4px 12px;border-radius:14px;border:1px solid var(--line);font-size:13px}
+.hist .hf button:hover{background:var(--hov)}
+.hist .hf .on{background:var(--ac);border-color:transparent;color:#fff}
+.hist ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.hist li{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:9px}
+.hist li:hover{background:var(--hov)}
+.hist li span:not(.ico){flex:1}
+.hist li b{display:block;font-weight:500;overflow-wrap:anywhere}
+.hist li small{color:var(--mut);font-size:12.5px}
+.hist li button{padding:6px 13px;border-radius:7px;border:1px solid var(--line);background:var(--win2);font-size:13px}
+.hist li button:hover{background:var(--ac);color:#fff;border-color:transparent}
+.hist li.annule{opacity:.55}.hist li em{font-style:normal;font-size:13px;color:var(--mut);padding:0 12px}
+.hist .vide{margin:60px 20px;text-align:center;color:var(--mut);line-height:1.6}

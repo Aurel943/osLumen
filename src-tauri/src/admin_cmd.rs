@@ -110,7 +110,7 @@ pub async fn admin_info() -> Option<AdminInfo> {
 /// Durée maximale d'une action connue, saisie du mot de passe comprise ; None si elle n'existe pas.
 fn time_limit(action: &str) -> Option<u64> {
     match action {
-        "compte-ajouter" | "mot-de-passe" | "compte-admin" | "compte-supprimer" | "connexion-auto" | "nom" | "pare-feu" | "service" | "journal" | "maj-auto" => Some(420),
+        "compte-ajouter" | "mot-de-passe" | "compte-admin" | "compte-supprimer" | "connexion-auto" | "nom" | "pare-feu" | "service" | "journal" | "maj-auto" | "camera" => Some(420),
         "nettoyer" | "antivirus" | "desinstaller" => Some(1800),
         _ => None,
     }

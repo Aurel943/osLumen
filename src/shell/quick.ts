@@ -152,6 +152,24 @@ async function toggle(k: TileKey): Promise<void> {
   } catch (e) { toast('Réglage impossible', errText(e), 'error'); }
 }
 
+/** Bascule mise dans l'état demandé (assistant) ; renvoie la raison si ce n'est pas possible. */
+export async function regler(k: QuickKey | 'night', on: boolean): Promise<string | null> {
+  if (k === 'mute') { await couperSon(on); return Q.mute === on ? null : 'Le son ne se règle pas sur cet ordinateur.'; }
+  if (!app && (k === 'wifi' || k === 'bt' || k === 'air')) return 'Un site ne peut pas y toucher : c’est possible dans Lumen OS installé.';
+  if (disabled(k)) return disabled(k) + '.';
+  if (k === 'wifi' && !radios?.canToggleWifi) return 'Aucune carte Wi-Fi pilotable sur cet ordinateur.';
+  const etat = () => (k === 'night' ? S.night : Q[k]);
+  if (etat() !== on) await toggle(k);
+  apply(); renderQuick(); renderTray(); refreshApp('settings');
+  return etat() === on ? null : 'Le réglage n’a pas pris.';
+}
+async function couperSon(muet: boolean): Promise<void> {
+  if (app) {
+    try { const r = await setVolume(undefined, muet); Q.mute = r.muted; S.vol = r.level; } catch (err) { toast('Son impossible à couper', errText(err), 'error'); }
+  } else Q.mute = muet;
+  apply(); renderQuick(); renderTray();
+}
+
 let volTimer: ReturnType<typeof setTimeout> | undefined, volBusy = false, volNext: number | null = null;
 /** Envoie le volume au système, au plus une commande à la fois (la dernière valeur gagne). */
 async function pushVolume(v: number): Promise<void> {
@@ -220,10 +238,7 @@ export function initQuick(): void {
   qv.oninput = () => { changeVolume(+qv.value); $('#qvN').textContent = S.vol + ' %'; };
   qv.onchange = () => { saveS(); renderQuick(); play('tick'); };
   $('#qm').onclick = async () => {
-    if (app) {
-      try { const r = await setVolume(undefined, !Q.mute); Q.mute = r.muted; S.vol = r.level; } catch (err) { toast('Son impossible à couper', errText(err), 'error'); }
-    } else Q.mute = !Q.mute;
-    apply(); renderQuick();
+    await couperSon(!Q.mute);
     if (!Q.mute) play('tick');
   };
   $('#qo').onclick = () => openApp('settings', 'son');

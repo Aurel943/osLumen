@@ -1,0 +1,36 @@
+/* Bouton de l'espace affiché, à gauche de la barre des tâches. */
+#espb{display:flex;align-items:center;gap:8px;height:36px;max-width:170px;padding:0 12px;margin-left:4px;border-radius:8px;font-size:13px;font-weight:600;flex:none}
+#espb[hidden]{display:none}
+#espb:hover{background:var(--hov)}
+#espb i{width:11px;height:11px;border-radius:4px;flex:none}
+#espb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:760px){#espb span{display:none}}
+/* Nom de l'espace, un instant après le changement. */
+#deskn{position:fixed;top:42%;left:50%;transform:translate(-50%,-50%);z-index:9240;padding:14px 26px;border-radius:14px;border-bottom:4px solid var(--c);background:var(--glass);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);box-shadow:var(--sh);color:var(--ink);font-size:22px;font-weight:600;pointer-events:none;animation:deskn .9s ease-out}
+@keyframes deskn{0%{opacity:0;transform:translate(-50%,-40%)}12%,75%{opacity:1;transform:translate(-50%,-50%)}to{opacity:0}}
+/* Réglages d'un espace. */
+.dlg .esp{width:min(470px,94%);max-height:92%;overflow:auto;display:grid;gap:14px;text-align:left}
+.dlg .esp div{margin-top:0;justify-content:flex-start}
+.esp h3{margin:0;font-size:17px;font-weight:600}
+.esp .es-n{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:10px}
+.esp .es-n input,.esp .es-n select{width:100%;margin:0;padding:8px 10px;border-radius:7px;border:1px solid var(--line);background:var(--win);color:inherit;font:inherit}
+.dlg .esp .es-m{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 0 106px}
+.esp .es-m button{padding:4px 11px;border-radius:14px;border:1px solid var(--line);font-size:12.5px}
+.esp .es-m button:hover{background:var(--hov)}
+.esp .es-l{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:10px}
+.esp .acc{display:flex;gap:8px;justify-content:flex-start}
+.esp .acc button{width:26px;height:26px;padding:0;border-radius:50%;border:2px solid transparent;outline-offset:2px}
+.esp .acc .on{box-shadow:0 0 0 2px var(--win),0 0 0 4px var(--ink)}
+.esp .es-w{display:flex;flex-wrap:wrap;gap:7px}
+.esp .es-w button{width:66px;height:40px;padding:0;border-radius:7px;border:2px solid var(--line);background-size:cover;background-position:center;font-size:11.5px}
+.esp .es-w .on{border-color:var(--ac)}
+.esp .es-c{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.esp .es-c small{display:block;color:var(--mut);font-size:12.5px}
+.esp input[type=checkbox]{width:17px;height:17px;margin:2px 0 0;flex:none;accent-color:var(--ac)}
+.esp summary{cursor:pointer;font-size:13.5px}
+.esp .es-a{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px;padding:10px 0 0 16px;font-size:13px}
+.esp .es-a label{display:flex;gap:8px}
+.esp small.mut{color:var(--mut);margin:-8px 0 0 106px}
+.dlg .esp .es-b{display:flex;align-items:center;gap:8px;margin:0}
+/* Pastille de couleur (Paramètres, vue des tâches, menu Démarrer). */
+.pas{display:inline-block;width:11px;height:11px;border-radius:4px;margin-right:8px;vertical-align:-1px}

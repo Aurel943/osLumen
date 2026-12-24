@@ -5,6 +5,7 @@ import { poserApercu } from '../wm/apercu';
 import { PINNED, pin, pinItems, pins, setPins } from './epingles';
 import { winMenu } from './winmenu';
 import { changeVolume, renderQuick } from './quick';
+import { leBureau } from '../settings/espaces';
 import { S, Q, saveS } from '../settings/state';
 import { menu, type MenuItem } from './contextmenu';
 import { esc } from '../core/dom';
@@ -71,7 +72,7 @@ export function renderBar(): void {
 /** Menu d'une fenêtre d'une autre appli : barre des tâches et vue des tâches. */
 export function extMenu(w: ExtWin): MenuItem[] {
   const it: MenuItem[] = [[w.hidden ? 'Afficher' : 'Mettre au premier plan', () => extAction(w, 'activate')], ['Réduire', () => extAction(w, 'minimize')], '-'];
-  for (let i = 0; i < deskCount(); i++) if (i !== (w.desk < 0 ? curDesk() : w.desk)) it.push([`Déplacer vers le bureau ${i + 1}`, () => extToDesk(w, i)]);
+  for (let i = 0; i < deskCount(); i++) if (i !== (w.desk < 0 ? curDesk() : w.desk)) it.push([`Déplacer vers ${leBureau(i)}`, () => extToDesk(w, i)]);
   if (deskCount() < 8) it.push(['Déplacer vers un nouveau bureau', () => extToDesk(w, deskCount())]);
   it.push('-', ['Fermer la fenêtre', () => extAction(w, 'close')]);
   return it;
@@ -284,12 +285,12 @@ export function initTaskbar(): void {
   $('#bar').addEventListener('contextmenu', e => {
     if ((e.target as Element).closest('[data-app]')) return;
     e.preventDefault();
-    menu(e.clientX, e.clientY, [['Afficher le bureau', showDesktop, { k: 'Ctrl + Alt + D' }], ['Vue des tâches', () => toggleTaskView(), { k: 'Ctrl + Alt + Tab' }], ['Moniteur système', () => openApp('monitor'), { k: 'Ctrl + Alt + M' }], '-', ['Barre des tâches d’origine', () => setPins(PINNED), { off: pins().join() === PINNED.join() }], ['Paramètres', () => openApp('settings')]]);
+    menu(e.clientX, e.clientY, [['Afficher le bureau', showDesktop, { k: 'Ctrl + Alt + D' }], ['Vue des tâches', () => toggleTaskView(), { k: 'Ctrl + Alt + Tab' }], ['Moniteur système', () => openApp('monitor'), { k: 'Ctrl + Alt + M' }], ['Annuler un geste…', () => openApp('historique'), { k: 'Ctrl + Alt + U' }], '-', ['Barre des tâches d’origine', () => setPins(PINNED), { off: pins().join() === PINNED.join() }], ['Paramètres', () => openApp('settings')]]);
   });
   // Plusieurs changements dans la même image : un seul passage.
   let img = 0;
   const bientot = () => { if (!img) img = requestAnimationFrame(() => { img = 0; renderBar(); }); };
-  for (const ev of ['wm:change', 'ext:change', 'desk', 'epingles', 'applis'] as const) on(ev, bientot);
+  for (const ev of ['wm:change', 'ext:change', 'desk', 'epingles', 'applis', 'espaces'] as const) on(ev, bientot);
   // Une fenêtre a été montrée depuis « Afficher le bureau » : la fois suivante réduit de nouveau.
   on('wm:change', () => { if (!enCours && cachees && deskWins().some(w => !isMin(w))) cachees = null; });
   // Applis de l'ordinateur : la liste donne leur nom et leur icône à celles qui sont épinglées.

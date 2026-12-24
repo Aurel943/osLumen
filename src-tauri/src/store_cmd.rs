@@ -5,7 +5,6 @@ use crate::ctl_cmd::{ok_for, run_for};
 use crate::exe_cmd::{spawn, which};
 use crate::maj_cmd::fetch;
 use serde::Serialize;
-use std::process::Command;
 
 const FLATHUB: &str = "https://dl.flathub.org/repo/flathub.flatpakrepo";
 
@@ -102,9 +101,7 @@ pub async fn store_remove(id: String) -> Result<(), String> {
 #[tauri::command]
 pub fn store_launch(id: String) -> Result<(), String> {
     if !valid_id(&id) { return Err("appli inconnue".into()); }
-    let mut c = Command::new("flatpak");
-    c.args(["run", &id]);
-    spawn(c)
+    spawn(crate::confid::commande(&id, &["flatpak".into(), "run".into(), id.clone()]))
 }
 
 #[cfg(test)]

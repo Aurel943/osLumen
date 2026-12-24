@@ -10,6 +10,9 @@ import { decoderTexte, nomRefuse, passage, plier } from './texte';
 const valide = (nom: string) => { const r = nomRefuse(nom); if (r) throw new FsError('invalid', r); };
 
 const TRASH = 'Corbeille';
+/** Appelé avec le contenu d'un fichier sur le point d'être remplacé, et sa date (versions précédentes). */
+let remplace: ((p: Path, d: Data, quand: number) => Promise<void>) | null = null;
+export const surRemplacement = (f: typeof remplace): void => { remplace = f; };
 const entry = (name: string, n: FNode): Entry => ({ name, dir: n.t === 'dir', image: n.t === 'img' });
 /** Origine des éléments de la corbeille, par nom dans le dossier « Corbeille » (clé « trashinfo »). */
 type TrashInfo = Record<string, { name: string; origin: Path; at: number }>;
@@ -90,7 +93,12 @@ export function createBrowserFS(idb?: { store: FsStore; root: DirNode }): FileSy
     }
     chan?.postMessage('maj');
   };
-  const put = (p: Path, n: FNode): Promise<void> => { const [d, name] = parentOf(p), ex = d.c[name]; d.c[name] = n; return commit(...(ex ? [ex] : [])); };
+  const put = (p: Path, n: FNode): Promise<void> => {
+    const [d, name] = parentOf(p), ex = d.c[name], avant = remplace && ex && ex.t !== 'dir' ? load(ex).catch(() => null) : null;
+    d.c[name] = n;
+    // L'ancien contenu est lu avant que l'enregistrement ne l'efface.
+    return avant ? avant.then(async c => { if (c !== null) await remplace?.(p, c, ex.t === 'dir' ? 0 : ex.m ?? 0).catch(() => { /* place manquante */ }); return commit(ex); }) : commit(...(ex ? [ex] : []));
+  };
   let info: TrashInfo = store.get<TrashInfo>('trashinfo', {});
   if (!info || typeof info !== 'object') info = {};
   const saveInfo = () => { store.set('trashinfo', info); };

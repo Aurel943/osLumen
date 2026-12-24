@@ -1,0 +1,18 @@
+.ver{display:flex;flex-direction:column;height:100%}
+.ver header{padding:14px 18px 10px}.ver header b{display:block;font-size:19px;font-weight:600}
+.ver-a{flex:1;overflow:auto;margin:0 18px;border:1px solid var(--line);border-radius:10px;background:var(--win2);min-height:0}
+.ver-a pre{margin:0;padding:12px 14px;font:13px/1.55 ui-monospace,"DejaVu Sans Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.ver-a img{display:block;max-width:100%;max-height:100%;margin:auto;object-fit:contain}
+.ver-a .alors{background:color-mix(in srgb,#2a9d8f 28%,transparent)}.ver-a .depuis{background:color-mix(in srgb,#d9534f 20%,transparent);color:var(--mut);text-decoration:line-through}
+.ver-n{font:12px Figtree,system-ui,sans-serif;color:var(--mut);margin-bottom:8px}.ver-n span{padding:1px 7px;border-radius:5px;color:var(--ink)}
+.ver-v{display:grid;place-items:center;align-content:center;gap:10px;height:100%;padding:24px;text-align:center;color:var(--mut)}
+.ver-c{display:flex;align-items:center;gap:10px;padding:12px 18px 2px}
+.ver-c>div{flex:1;position:relative}.ver-c input{width:100%;margin:0;accent-color:var(--ac);position:relative;z-index:1}
+.ver-t{display:flex;justify-content:space-between;padding:0 7px;height:6px}.ver-t i{width:2px;height:6px;background:var(--mut);opacity:.6;border-radius:1px}
+.ver-c>button{width:34px;height:34px;border-radius:50%;background:var(--hov);font-size:20px;line-height:1}
+.ver button:disabled{opacity:.45;cursor:default}
+.ver footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 18px 16px;font-size:13px}.ver footer label{display:flex;gap:6px;align-items:center}
+.ver footer button,.ver-l button{padding:7px 12px;border-radius:7px;font-size:13px;background:var(--hov)}.ver button.pri{background:var(--ac);color:#fff}
+.ver-l{list-style:none;margin:0;padding:0 18px 18px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:6px}
+.ver-l li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--win2)}
+.ver-l li .nf{flex:1;min-width:0}.ver-l li b{display:block;font-weight:500;overflow-wrap:anywhere}.ver-l small{color:var(--mut)}

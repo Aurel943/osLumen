@@ -171,6 +171,7 @@ FIN""")
         manque = [e for e in ('ximagesrc', 'vp8enc', 'webmmux', 'opusenc', 'pulsesrc', 'audiomixer', 'videoscale') if not m.sh(f'gst-inspect-1.0 --exists {e} && echo oui').endswith('oui')]
         self.ok(not manque, f'enregistrement de l’écran possible {manque or ""}'.rstrip())
         self.ok(m.sh('command -v pdftotext') != '', 'recherche dans les PDF possible')
+        self.ok(self.session('/usr/lib/lumen-os/moteur/lumen-moteur --essai && echo oui').endswith('oui'), 'moteur de l’assistant prêt pour ce processeur')
 
         # VPN, comme l'ajoute Paramètres › Réseau : le compte y a droit sans mot de passe.
         vpn = '[Interface]\nPrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=\nAddress = 10.99.0.2/32\n[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\nAllowedIPs = 10.99.0.0/24\nEndpoint = 192.0.2.1:51820\n'

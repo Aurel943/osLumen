@@ -39,10 +39,45 @@ jobs:
       # Retour en arrière après une mise à jour, essayé sur une vraie image Btrfs.
       - run: sudo linux/test-lumen-retour.sh
 
+  # Moteur de l'assistant hors ligne (moteur/, llama.cpp) : recompilé seulement quand il change. Compilateur récent,
+  # demandé par les variantes de calcul pour processeurs ARM.
+  moteur:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, name: linux }
+          - { os: ubuntu-24.04-arm, name: linux-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v5
+        id: cache
+        with:
+          path: moteur/sortie
+          key: moteur-${{ matrix.name }}-${{ hashFiles('moteur/Cargo.*', 'moteur/build.rs', 'moteur/rust-toolchain.toml', 'moteur/assembler.sh', 'moteur/src/**') }}
+      # La version est fixée dans moteur/rust-toolchain.toml.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install 1.97.0 --profile minimal
+      - if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          CC: gcc-14
+          CXX: g++-14
+        run: |
+          sudo apt-get update && sudo apt-get install -y cmake gcc-14 g++-14 libclang-dev
+          sh moteur/assembler.sh moteur/sortie
+          cd moteur && cargo test --release --locked
+      - run: moteur/sortie/lumen-moteur --essai && ls -l moteur/sortie
+      - uses: actions/upload-artifact@v7
+        with:
+          name: moteur-${{ matrix.name }}
+          path: moteur/sortie/
+          if-no-files-found: error
+
   # Paquets .deb, contenus dans les ISO et lus par les mises à jour : à chaque push sur main (ou à la demande).
   build:
     if: github.event_name != 'pull_request'
-    needs: rust-tests
+    needs: [rust-tests, moteur]
     strategy:
       fail-fast: false
       matrix:
@@ -65,6 +100,10 @@ jobs:
           workspaces: src-tauri
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: moteur-${{ matrix.name }}
+          path: moteur/sortie
       - name: Construire
         shell: bash
         env:
@@ -74,7 +113,10 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: |
-          npx tauri build --bundles deb --config "{\"version\":\"1.1.${LUMEN_BUILD}\"}"
+          chmod 755 moteur/sortie/lumen-moteur
+          npx tauri build --bundles deb --config "{\"version\":\"1.1.${LUMEN_BUILD}\",\"bundle\":{\"linux\":{\"deb\":{\"files\":{\"/usr/lib/lumen-os/moteur\":\"../moteur/sortie\"}}}}}"
+          # Le moteur de l'assistant est bien dans le paquet, prêt à être lancé.
+          dpkg-deb -c src-tauri/target/release/bundle/deb/*.deb | grep -E '^-rwx.* (\./)?usr/lib/lumen-os/moteur/lumen-moteur$'
           # Paquets .deb signés avec la même clé : Lumen OS vérifie la signature et la version avant de les installer.
           if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
             for deb in src-tauri/target/release/bundle/deb/*.deb; do

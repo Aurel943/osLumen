@@ -5,10 +5,13 @@
  */
 import { $, $$, esc, h } from '../core/dom';
 import { on } from '../core/bus';
+import { dernier as dernierGeste } from '../core/historique';
 import { fs, freeName, type Entry, type Path } from '../fs';
-import { S, WALLS, saveS } from '../settings/state';
+import { WALLS } from '../settings/state';
+import { choisirFondEcran, courant, fondActuel } from '../settings/espaces';
 import { apply } from '../settings/apply';
-import { blurActive, openApp, refreshApp } from '../wm/wm';
+import { editer } from './espaces';
+import { blurActive, curDesk, openApp, refreshApp } from '../wm/wm';
 import { ask } from '../wm/dialog';
 import { openFile } from '../apps/openFile';
 import { fileIco } from '../apps/fileIcon';
@@ -97,8 +100,8 @@ function supprimer(): void {
   const f = fichiers(sel), a = [...sel].filter(k => k.startsWith('a:')).map(k => k.slice(2));
   if (a.length) {
     const avant = deskApps();
-    setDeskApps(avant.filter(x => !a.includes(x)));
-    toast(a.length === 1 ? 'Icône retirée du bureau' : `${a.length} icônes retirées du bureau`, 'L’appli reste dans le menu Démarrer · cliquez pour annuler', null, () => setDeskApps(avant));
+    setDeskApps(avant.filter(x => !a.includes(x))); const geste = dernierGeste('bureau')?.id;
+    toast(a.length === 1 ? 'Icône retirée du bureau' : `${a.length} icônes retirées du bureau`, 'L’appli reste dans le menu Démarrer · cliquez pour annuler', null, () => void undo(geste));
   }
   if (f.length) confirmRemove(document.body, f.map(chemin), () => choisir([]));
 }
@@ -204,7 +207,7 @@ function glisser(e: PointerEvent, k: string): void {
     const t = T(), [cols, lignes] = cases();
     places = deplacer(places, groupe, Math.round((cx - sx) / t.w), Math.round((cy - sy) / t.h), cols, lignes);
     // Toutes les places sont gardées : les autres icônes ne bougent plus quand on en ajoute une.
-    setDeskPos({ ...deskPos(), ...Object.fromEntries(places) }); dessiner();
+    setDeskPos({ ...deskPos(), ...Object.fromEntries(places) }, 'Icônes du bureau déplacées'); dessiner();
   };
   addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', fin); addEventListener('keydown', echap, true);
 }
@@ -255,7 +258,7 @@ function clicDroit(e: MouseEvent): void {
     if (n === 1 && f.length) it.push(['Renommer', () => renommer(k), { k: 'F2' }]);
     if (app && n === 1) it.push(...pinItems(app));
     else if (f.length < n) it.push(['Retirer les applis du bureau', () => { sel = new Set([...sel].filter(x => x.startsWith('a:'))); supprimer(); }]);
-    if (f.length) it.push(['Supprimer', () => { sel = new Set(f); supprimer(); }, { k: 'Suppr', rouge: true }], '-', ['Propriétés', () => void proprietes(document.body, f.map(chemin)), { k: 'Alt + Entrée' }]);
+    if (f.length) it.push(['Supprimer', () => { sel = new Set(f); supprimer(); }, { k: 'Suppr', rouge: true }], '-', ...(f.length === 1 ? [['Versions précédentes…', () => openApp('versions', chemin(f[0]))] as MenuItem] : []), ['Propriétés', () => void proprietes(document.body, f.map(chemin)), { k: 'Alt + Entrée' }]);
     return menu(e.clientX, e.clientY, it);
   }
   const ou = caseEn(e.clientX, e.clientY), colle = pasteLabel(), taille = deskSize();
@@ -269,9 +272,10 @@ function clicDroit(e: MouseEvent): void {
     ['Grandes icônes', () => setDeskSize('g'), { on: taille === 'g' }],
     ['Icônes moyennes', () => setDeskSize('m'), { on: taille === 'm' }],
     ['Petites icônes', () => setDeskSize('p'), { on: taille === 'p' }],
-    ['Ranger les icônes', () => { setDeskPos({}); dessiner(); }],
+    ['Ranger les icônes', () => { setDeskPos({}, 'Icônes du bureau rangées'); dessiner(); }],
     '-',
-    ['Fond d’écran suivant', () => { S.wall = (S.wall + 1) % WALLS.length; saveS(); apply(); refreshApp('settings'); }],
+    ['Fond d’écran suivant', () => { choisirFondEcran((fondActuel() + 1) % WALLS.length); apply(); refreshApp('settings'); }],
+    [courant() ? `Modifier l’espace « ${courant()!.nom} »…` : 'Nouvel espace…', () => void editer(courant() ? curDesk() : null)],
     ['Personnaliser', () => openApp('settings', 'apparence')],
     ['Ouvrir le terminal', () => openApp('term'), { k: 'Ctrl + Alt + T' }]
   ]);

@@ -169,6 +169,9 @@ fn lire(p: &Path, g: Genre) -> String {
     tasser(&t.unwrap_or_default())
 }
 
+/// Texte d'un document gardé sous un autre nom : `nom` donne son type.
+pub fn texte_de(p: &Path, nom: &str) -> Option<String> { let (g, max) = genre(nom)?; (p.metadata().ok()?.len() <= max).then(|| lire(p, g)).filter(|t| !t.is_empty()) }
+
 // ---------------------------------------------------------------- Copie du texte
 
 #[derive(Debug, Clone, PartialEq)]

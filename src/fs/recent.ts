@@ -1,14 +1,9 @@
+/** Fichiers ouverts récemment ; chaque espace a les siens (settings/espaces.ts). */
 import { store } from '../core/store';
+import { cleRecents } from '../settings/espaces';
 import type { Path } from './tree';
 
-/** Lu au premier usage : le stockage (localStorage ou fichier de config) est prêt à ce moment-là. */
-let recent: Path[] | null = null;
-const cur = (): Path[] => (recent ??= store.get<Path[]>('recent', []));
-
-export const getRecent = (): Path[] => cur();
-export function addRecent(p: Path): void {
-  recent = [p, ...cur().filter(r => r.join('/') !== p.join('/'))].slice(0, 6);
-  store.set('recent', recent);
-}
-export function removeRecent(p: Path): void { recent = cur().filter(r => r.join('/') !== p.join('/')); store.set('recent', recent); }
-export function resetRecent(): void { recent = []; }
+export const getRecent = (): Path[] => { const v = store.get<Path[]>(cleRecents(), []); return Array.isArray(v) ? v : []; };
+const sauf = (p: Path): Path[] => getRecent().filter(r => r.join('/') !== p.join('/'));
+export const addRecent = (p: Path): void => { store.set(cleRecents(), [p, ...sauf(p)].slice(0, 6)); };
+export const removeRecent = (p: Path): void => { store.set(cleRecents(), sauf(p)); };

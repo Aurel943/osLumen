@@ -1,0 +1,24 @@
+#!/bin/sh
+# Pare-feu ouvert pour l'appli Téléphone, seulement tant qu'elle est ouverte. Lancé avec pkexec, sans argument :
+# laisse entrer les appareils du réseau local sur les ports de l'appli, écrit « ouvert », puis referme dès que son
+# entrée se ferme (appli fermée, ou Lumen OS arrêté d'un coup).
+set -eu
+export LC_ALL=C
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+[ "$#" = 0 ] || { echo "aucun argument attendu" >&2; exit 2; }
+[ "$(id -u)" = 0 ] || { echo "droits d’administrateur nécessaires" >&2; exit 2; }
+command -v iptables >/dev/null 2>&1 || { echo "iptables n’est pas installé" >&2; exit 2; }
+
+regle() { iptables -w 5 "$1" INPUT -p tcp --dport 47632:47635 -s "$2" -m comment --comment lumen-telephone -j ACCEPT; }
+mises=
+fermer() { for r in $mises; do regle -D "$r" 2>/dev/null || true; done; mises=; }
+trap fermer EXIT
+trap 'exit 0' HUP INT TERM
+# Réseaux privés seulement : jamais Internet.
+for r in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16; do regle -I "$r"; mises="$mises $r"; done
+echo ouvert
+# « wait » laisse passer les signaux, « cat » seul les retarderait.
+exec 3<&0
+cat <&3 >/dev/null &
+wait $! || true

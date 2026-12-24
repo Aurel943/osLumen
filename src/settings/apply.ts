@@ -2,6 +2,7 @@ import { syncEnergie } from '../system/materiel';
 import { hwBrightness } from '../system/brightness';
 import { $ } from '../core/dom';
 import { S, Q } from './state';
+import { accentActuel, fondActuel } from './espaces';
 import { fondCSS } from './image';
 import { setZoom } from '../system/controls';
 import { inTauri } from '../core/env';
@@ -26,10 +27,10 @@ export function apply(): void {
   const root = document.documentElement.dataset.theme;
   const mode = S.theme === 'auto' ? (root === 'dark' || root === 'light' ? root : (mq.matches ? 'dark' : 'light')) : S.theme;
   document.body.dataset.mode = mode;
-  document.body.style.setProperty('--ac', S.accent);
-  const u = fondCSS(S.wall); $('#desk').style.backgroundImage = u; $('#lock').style.backgroundImage = u;
+  document.body.style.setProperty('--ac', accentActuel());
+  const fond = fondActuel(), u = fondCSS(fond); $('#desk').style.backgroundImage = u; $('#lock').style.backgroundImage = u;
   // Écrans supplémentaires (session Lumen OS) : même fond d'écran.
-  if (inTauri() && S.wall !== wallSent) { wallSent = S.wall; import('@tauri-apps/api/event').then(m => m.emit('lumen:fond', S.wall)).catch(() => { /* aucun autre écran */ }); }
+  if (inTauri() && fond !== wallSent) { wallSent = fond; import('@tauri-apps/api/event').then(m => m.emit('lumen:fond', fond)).catch(() => { /* aucun autre écran */ }); }
   $('#dim').style.opacity = hwBrightness() ? '0' : ((100 - S.bright) / 100 * .75).toFixed(2);
   $('#night').classList.toggle('on', S.night && !hwNight());
   void syncNight(apply);

@@ -343,9 +343,7 @@ pub fn launch_app(state: tauri::State<AppsState>, cle: String) -> Result<(), Str
         c.arg(&f.run[0]);
         c
     } else {
-        let mut c = Command::new(&f.run[0]);
-        c.args(&f.run[1..]);
-        c
+        crate::confid::commande(&f.cle, &f.run)
     };
     demarrer(cmd).map_err(|e| format!("impossible de lancer {} : {e}", f.name))
 }
@@ -397,9 +395,7 @@ pub fn autostart_lancer(sauf: Vec<String>) -> bool {
     static FAIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if FAIT.swap(true, std::sync::atomic::Ordering::SeqCst) || std::env::var("LUMEN_REPRISE").is_ok_and(|v| v == "1") { return false; }
     for (a, run) in autos().into_iter().filter(|(a, _)| !sauf.contains(&a.cle)) {
-        let mut c = Command::new(&run[0]);
-        c.args(&run[1..]);
-        if let Err(e) = demarrer(c) { eprintln!("démarrage de {} : {e}", a.name); }
+        if let Err(e) = demarrer(crate::confid::commande(&a.cle, &run)) { eprintln!("démarrage de {} : {e}", a.name); }
     }
     true
 }

@@ -133,11 +133,14 @@ export async function initExtWindows(): Promise<void> {
   here = true;
   // Bureau relancé après un arrêt : les bureaux virtuels d'avant sont toujours là, avec leurs fenêtres.
   const b = await invoke<{ cur: number; n: number; ecrans: Rect[] }>('bureaux_get').catch(() => ({ cur: 0, n: 1, ecrans: [] }));
-  ecrans = b.ecrans; ensureDesks(b.n); switchDesk(b.cur);
+  ecrans = b.ecrans;
+  // Un seul bureau : la session commence, ce sont les espaces enregistrés qui décident.
+  if (b.n > 1) { ensureDesks(b.n); switchDesk(b.cur); }
   const bureaux = () => void invoke('bureaux_set', { cur: curDesk(), n: deskCount() }).catch(() => {});
-  on('desk', bureaux);
+  on('desk', bureaux); if (deskCount() > 1) bureaux();
   // Bureau supprimé : les fenêtres des bureaux suivants reculent d'un rang, comme celles de Lumen.
   on('desk:removed', (n: number) => { for (const w of TOPS) if (w.desk === n && n > 0 || w.desk > n) void invoke('ext_desk', { id: w.id, desk: w.desk === n ? n - 1 : w.desk - 1 }).catch(() => {}); });
+  on('desk:added', (n: number) => { for (const w of TOPS) if (w.desk >= n) void invoke('ext_desk', { id: w.id, desk: w.desk + 1 }).catch(() => {}); });
   // Fenêtre de Lumen activée : elle passe devant tout. Pas quand elle l'est seulement parce qu'on a changé de bureau.
   let vu: Win | null = null, bureau = curDesk();
   on('desk', () => { bureau = curDesk(); });

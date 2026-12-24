@@ -211,14 +211,18 @@ pub async fn ouvrir_avec(app: tauri::AppHandle, path: String, id: String, toujou
         }
         if id == "lumen" { return Ok(()); }
         let a = applis().into_iter().find(|a| a.id == id).ok_or("Cette appli n’est plus installée.")?;
-        lancer(&a.exec, &p.to_string_lossy())
+        lancer(&a, &p.to_string_lossy())
     }).await.map_err(|e| e.to_string())?
 }
 
-fn lancer(exec: &str, cible: &str) -> Result<(), String> {
-    let v = commande(exec, cible);
-    let mut c = std::process::Command::new(&v[0]);
-    c.args(&v[1..]);
+/// Ouvre un fichier avec l'appli choisie pour son type ; faux si aucune ne l'est.
+pub fn ouvrir_defaut(p: &Path) -> bool {
+    let l = applis();
+    mime_fichier(p).and_then(|m| actuelle(&choix(), &l, &m)).and_then(|id| l.iter().find(|a| a.id == id && id != LUMEN)).is_some_and(|a| lancer(a, &p.to_string_lossy()).is_ok())
+}
+
+fn lancer(a: &Appli, cible: &str) -> Result<(), String> {
+    let mut c = crate::confid::commande(a.id.trim_end_matches(".desktop"), &commande(&a.exec, cible));
     if let Some(h) = std::env::var_os("HOME") { c.current_dir(h); }
     crate::exe_cmd::spawn(c)
 }
@@ -233,12 +237,9 @@ pub async fn web_defaut_ouvre(url: String) -> bool {
         let l = applis();
         let Some(id) = actuelle(&choix(), &l, "x-scheme-handler/https").filter(|i| i != LUMEN) else { return false };
         let Some(a) = l.iter().find(|a| a.id == id) else { return false };
-        if !vide { return lancer(&a.exec, &url).is_ok(); }
+        if !vide { return lancer(a, &url).is_ok(); }
         // Sans adresse : une nouvelle fenêtre, comme depuis le menu Démarrer.
-        let v = crate::apps_cmd::split_exec(&a.exec);
-        let mut c = std::process::Command::new(&v[0]);
-        c.args(&v[1..]);
-        crate::exe_cmd::spawn(c).is_ok()
+        crate::exe_cmd::spawn(crate::confid::commande(a.id.trim_end_matches(".desktop"), &crate::apps_cmd::split_exec(&a.exec))).is_ok()
     }).await.unwrap_or(false)
 }
 

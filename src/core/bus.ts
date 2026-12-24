@@ -1,5 +1,6 @@
 import type { SysInfo } from '../system/info';
 import type { Zone } from '../wm/snap';
+import type { Win } from '../wm/types';
 
 /** Bus d'événements minimal entre modules, pour éviter les imports circulaires. */
 export interface Events {
@@ -7,6 +8,10 @@ export interface Events {
   'sys': [SysInfo];
   /** Le système de fichiers a changé et vient d'être enregistré. */
   'fs:changed': [];
+  /** Modèle de l'assistant : installé, retiré ou en téléchargement. */
+  'assistant': [];
+  /** Caméra, micro ou Internet utilisés, ou coupés à une appli. */
+  'confid': [];
   /** Presse-papiers des fichiers : éléments coupés, copiés ou collés. */
   'clip': [];
   /** Applis épinglées à la barre des tâches ou posées sur le bureau. */
@@ -23,6 +28,8 @@ export interface Events {
   'enregistrement': [];
   /** Les fenêtres ont changé (ouverture, focus, réduction, fermeture). */
   'wm:change': [];
+  /** Fenêtre sur le point d'être fermée, encore en place. */
+  'wm:closing': [Win];
   /** Fenêtre ancrée par la personne : son identifiant et sa zone. */
   'wm:snapped': [string, Zone];
   /** Une appli va s'ouvrir : les panneaux du shell se ferment. */
@@ -41,12 +48,18 @@ export interface Events {
   'desk': [];
   /** Bureau virtuel n supprimé. */
   'desk:removed': [number];
+  /** Bureau virtuel ajouté à la place n, avant d'autres. */
+  'desk:added': [number];
   /** La session vient de s'ouvrir, fenêtres précédentes comprises. */
   'session': [];
   /** Antivirus : analyse, quarantaine ou protections. */
   'security': [];
   /** Coffre des mots de passe ouvert, fermé ou modifié. */
   'vault': [];
+  /** Historique des gestes annulables. */
+  'historique': [];
+  /** Espaces : créé, modifié, supprimé ou affiché. */
+  'espaces': [];
   /** Le journal des erreurs a changé. */
   'journal': [];
 }

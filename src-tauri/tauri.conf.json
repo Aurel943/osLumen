@@ -122,6 +122,8 @@
           "/usr/share/polkit-1/actions/org.lumenos.admin.policy": "../linux/org.lumenos.admin.policy",
           "/usr/libexec/lumen-os/lumen-retour": "../linux/lumen-retour",
           "/usr/share/polkit-1/actions/org.lumenos.retour.policy": "../linux/org.lumenos.retour.policy",
+          "/usr/libexec/lumen-os/lumen-telephone": "../linux/lumen-telephone",
+          "/usr/share/polkit-1/actions/org.lumenos.telephone.policy": "../linux/org.lumenos.telephone.policy",
           "/etc/grub.d/41_lumen-retour": "../linux/41_lumen-retour",
           "/etc/apt/apt.conf.d/80lumen-retour": "../linux/80lumen-retour",
           "/usr/lib/systemd/zram-generator.conf.d/lumen-os.conf": "../linux/zram.conf",

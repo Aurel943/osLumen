@@ -1,12 +1,13 @@
 /** Menu de la barre de titre (clic droit) : réduire, agrandir, ancrer, changer de bureau, fermer. */
 import { $ } from '../core/dom';
 import { W, addDesk, close, curDesk, deskCount, minimize, moveToDesk, showLayouts, snapUser, toggleMax, unsnap, type Win } from '../wm/wm';
+import { leBureau } from '../settings/espaces';
 import { menu, type MenuItem } from './contextmenu';
 
 /** Envoi vers les autres bureaux virtuels, partagé avec la vue des tâches. */
 export function deskItems(w: Win, apres: () => void = () => {}): MenuItem[] {
   const d = w.desk ?? 0, l: MenuItem[] = [];
-  for (let i = 0; i < deskCount(); i++) if (i !== d) l.push([`Déplacer vers le bureau ${i + 1}`, () => { moveToDesk(w, i); apres(); }]);
+  for (let i = 0; i < deskCount(); i++) if (i !== d) l.push([`Déplacer vers ${leBureau(i)}`, () => { moveToDesk(w, i); apres(); }]);
   if (deskCount() < 8) l.push(['Déplacer vers un nouveau bureau', () => { const ici = curDesk(); moveToDesk(w, addDesk()); if (ici !== curDesk()) return; apres(); }]);
   return l;
 }

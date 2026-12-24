@@ -656,6 +656,8 @@ pub async fn power(app: tauri::AppHandle, action: String) -> Result<(), String> 
 #[tauri::command]
 pub fn open_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let target = crate::files_cmd::resolve(&app, &path)?;
+    // Lancée par Lumen lui-même, l'appli garde les limites choisies dans Confidentialité.
+    if cfg!(target_os = "linux") && target.is_file() && crate::defaut_cmd::ouvrir_defaut(&target) { return Ok(()); }
     let t = target.to_string_lossy().into_owned();
     let (prog, args): (&str, Vec<&str>) = match std::env::consts::OS {
         "windows" => ("explorer", vec![t.as_str()]),

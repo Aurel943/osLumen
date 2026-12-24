@@ -1,4 +1,5 @@
 /** Alarmes de l'Horloge (clé « alarmes »), vérifiées chaque seconde par l'horloge du système. */
+import { noter, remettre } from '../../core/historique';
 import { store } from '../../core/store';
 import { dayKey } from '../calendar/events';
 
@@ -10,6 +11,11 @@ const LATE = 10 * 60_000;
 
 export const loadAlarms = (): Alarm[] => { const v = store.get<Alarm[]>('alarmes', []); return Array.isArray(v) ? v : []; };
 export const saveAlarms = (l: Alarm[]): void => { store.set('alarmes', l); };
+/** Geste de la personne, retenu dans l'historique. */
+export function changeAlarms(l: Alarm[], texte: string): void {
+  const avant = loadAlarms(); saveAlarms(l);
+  noter('agenda', texte, () => saveAlarms(remettre(loadAlarms(), avant, l)));
+}
 
 const at = (a: Alarm, now: Date): number => { const [h, m] = a.time.split(':').map(Number), d = new Date(now); d.setHours(h, m, 0, 0); return d.getTime(); };
 

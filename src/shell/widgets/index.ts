@@ -5,6 +5,7 @@
 import './widgets.css';
 import { $, esc } from '../../core/dom';
 import { on } from '../../core/bus';
+import { noter } from '../../core/historique';
 import { store } from '../../core/store';
 import { openApp } from '../../wm/wm';
 import { loadEvents } from '../../apps/calendar/store';
@@ -14,6 +15,12 @@ import { bytes } from '../../system/info';
 import { chercherVilles, decrire, derniere, getVille, meteo, setVille, type Meteo, type Ville } from './meteo';
 
 const NOTE = 'widget.note';
+/** Ajoute une ligne à la note rapide. */
+export function ajouterNote(t: string): void {
+  const avant = store.get<string>(NOTE, ''); store.set(NOTE, avant.trim() ? `${avant.replace(/\s+$/, '')}\n${t}` : t);
+  noter('agenda', `Note ajoutée : ${t}`, () => { store.set(NOTE, avant); if (ouvert()) render(); });
+  if (ouvert()) render();
+}
 let choix = false, villes: Ville[] = [], cherche = '', erreurVille = '', chargement = false;
 
 const panel = () => $('#wdg');

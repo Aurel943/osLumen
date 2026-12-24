@@ -4,7 +4,7 @@ import type { Win } from '../../wm/wm';
 import { toast } from '../../shell/toast';
 import { timer } from './timer';
 import { newId } from '../calendar/events';
-import { DAYS, arm, daysText, loadAlarms, saveAlarms } from './alarms';
+import { DAYS, arm, changeAlarms, daysText, loadAlarms } from './alarms';
 
 const f = (ms: number) => {
   const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60, d = Math.floor(ms / 100) % 10;
@@ -27,7 +27,7 @@ export function initClock(w: Win): void {
   $<HTMLFormElement>('.alf', B).onsubmit = e => {
     e.preventDefault();
     const fm = e.target as HTMLFormElement, d = new FormData(fm);
-    saveAlarms([...loadAlarms(), arm({ id: newId(), time: String(d.get('t')), label: String(d.get('l') ?? '').trim(), days: d.getAll('d').map(Number), on: true })]);
+    changeAlarms([...loadAlarms(), arm({ id: newId(), time: String(d.get('t')), label: String(d.get('l') ?? '').trim(), days: d.getAll('d').map(Number), on: true })], `Alarme de ${d.get('t')} ajoutée`);
     $<HTMLInputElement>('[name=l]', fm).value = ''; $$<HTMLInputElement>('[name=d]', fm).forEach(i => { i.checked = false; });
     alarms();
   };
@@ -49,8 +49,9 @@ export function initClock(w: Win): void {
   w.onkey = e => { if (e.key === ' ' && !(e.target as Element).closest?.('button,input')) { e.preventDefault(); $('[data-a=go]', B).click(); } };
   B.onclick = e => {
     const al = (e.target as Element).closest<HTMLElement>('[data-al],[data-ax]')?.dataset;
-    if (al?.al) { saveAlarms(loadAlarms().map(x => (x.id !== al.al ? x : x.on ? { ...x, on: false } : arm(x)))); alarms(); return; }
-    if (al?.ax) { saveAlarms(loadAlarms().filter(x => x.id !== al.ax)); alarms(); return; }
+    const cible = loadAlarms().find(x => x.id === (al?.al ?? al?.ax));
+    if (al?.al && cible) { changeAlarms(loadAlarms().map(x => (x.id !== al.al ? x : x.on ? { ...x, on: false } : arm(x))), `Alarme de ${cible.time} ${cible.on ? 'coupée' : 'activée'}`); alarms(); return; }
+    if (al?.ax && cible) { changeAlarms(loadAlarms().filter(x => x.id !== al.ax), `Alarme de ${cible.time} supprimée`); alarms(); return; }
     const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a, go = $('[data-a=go]', B);
     if (a === 'go') { if (run) { acc += Date.now() - t0; run = false; go.textContent = 'Reprendre'; } else { t0 = Date.now(); run = true; go.textContent = 'Pause'; } }
     if (a === 'lap' && el() > 0) { laps.unshift(f(el())); $('.laps', B).innerHTML = laps.slice(0, 5).map((l, i) => `<li>Tour ${laps.length - i} — ${l}</li>`).join(''); }

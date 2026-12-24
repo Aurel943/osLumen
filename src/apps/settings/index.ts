@@ -2,13 +2,15 @@ import './settings.css';
 import { $, $$, esc } from '../../core/dom';
 import { G, tile } from '../../core/glyphs';
 import { store } from '../../core/store';
+import { oublier } from '../../core/historique';
 import { S, ACC, WALLS, wallURL, saveS, resetSettings, type Fx, type Theme } from '../../settings/state';
 import { apply } from '../../settings/apply';
 import { fs } from '../../fs';
 import { aFond, fondCSS } from '../../settings/image';
 import { parcourirAvatar, parcourirFond } from '../monFond';
 import { plier } from '../../fs/texte';
-import { resetRecent } from '../../fs/recent';
+import { accentActuel, choisirAccent, choisirFondEcran, fondActuel } from '../../settings/espaces';
+import { espacesClick, espacesSection } from './espaces';
 import { openApp, type Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { FORCES, setLoupe } from '../../shell/loupe';
@@ -30,6 +32,8 @@ import { setBrightness } from '../../system/brightness';
 import { checkNight } from '../../system/nuit';
 import { devicesSection, displaysSection, hwChange, hwClick, hwLoad, hwRefresh, hwSubmit } from './hardware';
 import { suivreEcrans } from '../../system/ecran';
+import { reglerVersions } from '../../system/versions';
+import { versionsClick, versionsLoad, versionsSection } from './versions';
 import { MOTEURS } from '../../web/moteurs';
 import { defautsSection, demarrageSection, pointeurSection, sesChange, sesClick, sesInput, sesLoad } from './session';
 import { disksSection, firmwareSection, matClick, matLoad, powerSection } from './materiel';
@@ -64,9 +68,9 @@ function updatesCard(app: boolean): string {
   return `<div class="card" id="maj"><span>${ver}<br><small class="mut">${sub}</small></span><span class="btns"><button data-chk ${busy ? 'disabled' : ''}>Rechercher</button>${busy ? '' : btn}</span></div>`;
 }
 
-type Cat = 'apparence' | 'ecran' | 'son' | 'reseau' | 'appareils' | 'energie' | 'region' | 'acces' | 'compte' | 'systeme' | 'admin' | 'maj' | 'donnees';
+type Cat = 'apparence' | 'espaces' | 'ecran' | 'son' | 'reseau' | 'appareils' | 'energie' | 'region' | 'acces' | 'compte' | 'systeme' | 'admin' | 'maj' | 'donnees';
 const CATS: [Cat, string, string, string][] = [
-  ['apparence', 'Apparence', G.paint, '#e0607e'], ['ecran', 'Écran', G.ecran, '#3d8bfd'], ['son', 'Son', G.music, '#7c5cd6'], ['reseau', 'Réseau', G.net, '#3d8f9e'], ['appareils', 'Appareils', G.bt, '#4aa3df'],
+  ['apparence', 'Apparence', G.paint, '#e0607e'], ['espaces', 'Espaces', G.apps, '#7c5cd6'], ['ecran', 'Écran', G.ecran, '#3d8bfd'], ['son', 'Son', G.music, '#7c5cd6'], ['reseau', 'Réseau', G.net, '#3d8f9e'], ['appareils', 'Appareils', G.bt, '#4aa3df'],
   ['energie', 'Alimentation', G.eco, '#5b8c3a'], ['region', 'Clavier et langue', G.kbd, '#6c7a89'], ['acces', 'Accessibilité', G.acces, '#2a9d8f'], ['compte', 'Compte et sécurité', G.lock, '#d9a400'],
   ['systeme', 'Système', G.settings, '#5f6e7d'], ['admin', 'Administration', G.admin, '#3a6ea5'], ['maj', 'Mises à jour', G.update, '#2a9d8f'], ['donnees', 'Sauvegarde', G.save, '#ff7a59']
 ];
@@ -101,9 +105,10 @@ export function initSettings(w: Win, arg?: unknown): void {
   const html: Record<Cat, () => string> = {
     apparence: () => group('Thème',
       card('Mode de couleur', '', `<div class="seg">${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<button data-th="${k}" class="${S.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'thème sombre clair'),
-      card('Couleur d’accentuation', '', `<div class="acc">${ACC.map(c => `<button data-ac="${c}" style="background:${c}" class="${S.accent === c ? 'on' : ''}" aria-label="Accent ${c}"></button>`).join('')}</div>`))
-      + group('Fond d’écran', `<div class="walls card-l" data-w="fond d’écran image">${WALLS.map((x, i) => `<button data-wl="${i}" class="${S.wall === i ? 'on' : ''}" style="background-image:${wallURL(i).replace(/"/g, "'")}">${x.n}</button>`).join('')}<button data-wp class="${S.wall < 0 ? 'on' : ''}" ${aFond() ? `style="background-image:${fondCSS(-1).replace(/"/g, "'")}"` : ''}>Ma photo…</button></div>`)
+      card('Couleur d’accentuation', '', `<div class="acc">${ACC.map(c => `<button data-ac="${c}" style="background:${c}" class="${accentActuel() === c ? 'on' : ''}" aria-label="Accent ${c}"></button>`).join('')}</div>`))
+      + group('Fond d’écran', `<div class="walls card-l" data-w="fond d’écran image">${WALLS.map((x, i) => `<button data-wl="${i}" class="${fondActuel() === i ? 'on' : ''}" style="background-image:${wallURL(i).replace(/"/g, "'")}">${x.n}</button>`).join('')}<button data-wp class="${fondActuel() < 0 ? 'on' : ''}" ${aFond() ? `style="background-image:${fondCSS(-1).replace(/"/g, "'")}"` : ''}>Ma photo…</button></div>`)
       + group('Effets', card('Effets visuels', 'Allégés : sans flou ni animation, plus fluide sur un petit PC ou une machine virtuelle', `<div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'animations flou')),
+    espaces: espacesSection,
     ecran: () => group('Affichage',
       range('bright', 'Luminosité', 30, S.bright),
       toggle('night', S.night, 'Mode nuit', 'Teinte plus chaude, plus douce pour les yeux le soir'),
@@ -129,7 +134,7 @@ export function initSettings(w: Win, arg?: unknown): void {
           : `<span class="btns">${hasPin() ? '<button data-pinoff>Retirer</button>' : ''}<button data-pinset>${hasPin() ? 'Changer' : 'Définir un code'}</button></span>`, 'mot de passe pin'),
       card('Verrouillage automatique', lockSecured() ? 'Après un moment sans toucher au clavier ni à la souris (jamais pendant une vidéo)' : 'Définissez d’abord un code de verrouillage', select('num="lockAfter"', 'Verrouillage automatique', minutes([0, 5, 10, 15, 30]), String(S.lockAfter), lockSecured() ? '' : 'disabled'))),
     systeme: () => group('Fenêtres et recherche',
-      toggle('restore', S.restore, 'Rouvrir les fenêtres de la dernière session', 'Au déverrouillage, les fenêtres reprennent leur place'),
+      toggle('restore', S.restore, 'Rouvrir les fenêtres de la dernière session', session ? 'Elles reprennent leur place, et les applis de l’ordinateur reviennent dans leur espace' : 'Au déverrouillage, les fenêtres reprennent leur place'),
       toggle('clip', S.clipHist, 'Historique du presse-papiers', 'Ctrl + Alt + V : les derniers textes copiés, prêts à être recollés (jamais les mots de passe)', 'copier coller'),
       toggle('contenu', S.contenu, 'Chercher dans les documents', 'Le menu Démarrer trouve aussi les mots écrits dans vos textes, PDF et documents de bureau. Tout reste sur cet ordinateur.', 'recherche contenu index'),
       card('Accueil de Lumen OS', 'Internet, apparence, sécurité et sauvegarde, pas à pas', '<span class="btns"><button data-accueil>Revoir l’accueil</button></span>', 'assistant premier démarrage bienvenue'),
@@ -142,7 +147,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       + disksSection(),
     admin: adminSection,
     maj: () => group('Mises à jour', updatesCard(app)) + firmwareSection() + rollbackSection(),
-    donnees: () => backupSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
+    donnees: () => backupSection() + versionsSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
   };
 
   /** Montre la catégorie choisie ou, pendant une recherche, les cartes trouvées dans toutes les catégories. */
@@ -192,7 +197,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     if (t.dataset.cat) return open(t.dataset.cat as Cat);
-    if (sesClick(w, t) || matClick(w, t) || hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
+    if (versionsClick(w, t) || espacesClick(w, t) || sesClick(w, t) || matClick(w, t) || hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
     const d = t.dataset;
     if ('accueil' in d) { openWelcome(); return; }
     if ('secu' in d) { openApp('security'); return; }
@@ -200,8 +205,8 @@ export function initSettings(w: Win, arg?: unknown): void {
     if ('avp' in d) { void parcourirAvatar(w.el); return; }
     if (d.fx) S.fx = d.fx as Fx;
     else if (d.th) S.theme = d.th as Theme;
-    else if (d.ac) S.accent = d.ac;
-    else if (d.wl) S.wall = +d.wl;
+    else if (d.ac) choisirAccent(d.ac);
+    else if (d.wl) choisirFondEcran(+d.wl);
     else if ('avx' in d) S.avatar = '';
     else if ('chk' in d) { refreshUpdates(); return; }
     else if ('upd' in d) { ask(w.el, U.info?.appUpdate ? 'Installer la nouvelle version ? Lumen OS redémarrera : enregistrez d’abord vos documents ouverts.' : 'Installer toutes les mises à jour maintenant ?', null, () => installAll()); return; }
@@ -226,7 +231,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       // En mode Tauri, la réinitialisation ne touche jamais aux vrais fichiers.
       const f = fs();
       return ask(w.el, f.reset ? 'Tout réinitialiser ? Vos fichiers seront supprimés.' : 'Revenir aux réglages de départ ?', null, async () => {
-        store.clear(); resetRecent(); resetSettings(); apply(); emit('epingles'); void suivreEcrans();
+        store.clear(); oublier(); resetSettings(); emit('espaces'); apply(); emit('epingles'); void suivreEcrans();
         if (f.reset) await f.reset().catch(() => { /* stockage plein : l'arbre est quand même remis à zéro */ });
         toast('Lumen OS réinitialisé');
       });
@@ -271,6 +276,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       w.refresh!(); if (zoomPerso) $('[data-zoomf] input', box).focus();
       return;
     }
+    if ('vgo' in t.dataset) { S.versionsGo = +t.value; saveS(); void reglerVersions().then(() => versionsLoad(w)).catch(() => {}); return; }
     if ('search' in t.dataset) { S.search = t.value; saveS(); return; }
     if ((e.target as HTMLElement).dataset.loupe !== undefined) { setLoupe(+(e.target as HTMLSelectElement).value); return; }
     if (!sesChange(w, t) && !hwChange(w, t) && !sysChange(w, t)) adminChange(w, t);
@@ -283,11 +289,12 @@ export function initSettings(w: Win, arg?: unknown): void {
   void matLoad(w);
   rollbackLoad();
   void netLoad(w);
+  void versionsLoad(w);
   loadAdmin();
   const ecrans = on('ecrans', () => { if (!w.el.isConnected || zoomPerso) return; hwRefresh(w); void sync(); });
-  const fini = on('updates', () => { if (w.el.isConnected) w.refresh!(); }), plein = () => { if (w.el.isConnected) void sync(); };
+  const esp = on('espaces', () => { if (w.el.isConnected) w.refresh!(); }), bur = on('desk', () => { if (cat === 'espaces' && w.el.isConnected) w.refresh!(); }), fini = on('updates', () => { if (w.el.isConnected) w.refresh!(); }), plein = () => { if (w.el.isConnected) void sync(); };
   if (app && !U.info && !U.checking) refreshUpdates();
   document.addEventListener('fullscreenchange', plein);
   const avant = w.onclose;
-  w.onclose = () => { avant?.(); fini(); ecrans(); document.removeEventListener('fullscreenchange', plein); };
+  w.onclose = () => { avant?.(); fini(); esp(); bur(); ecrans(); document.removeEventListener('fullscreenchange', plein); };
 }

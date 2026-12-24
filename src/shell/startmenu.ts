@@ -1,9 +1,16 @@
 import { $, $$, esc, h } from '../core/dom';
 import { G, tile } from '../core/glyphs';
+import { defaire } from '../core/historique';
+import { comprendre } from '../assistant/comprendre';
+import { preparer, type Action } from '../assistant/agir';
+import { trouver } from '../assistant/fichiers';
+import { errText } from '../system/controls';
+import { modelePret } from '../system/modele';
 import { calculer } from '../core/calcul';
 import { fs, showPath, type Entry, type Path } from '../fs';
 import { getRecent, removeRecent } from '../fs/recent';
-import { getApps, ico, openApp } from '../wm/wm';
+import { espaces } from '../settings/espaces';
+import { curDesk, getApps, ico, openApp, switchDesk } from '../wm/wm';
 import { openFile } from '../apps/openFile';
 import { fileIco } from '../apps/fileIcon';
 import { closePanels } from './panelBase';
@@ -39,6 +46,16 @@ const ACTIONS: [string, string, () => void][] = [
   ['Mettre en veille', 'ordinateur sommeil suspendre', () => void doPower('suspend')],
 ];
 
+/** Phrase tapée et comprise par l'assistant (« mode nuit à 21 h »). */
+let phrase: Action | null = null;
+async function agir(a: Action, texte: string): Promise<void> {
+  if (a.lire) { openApp('assistant', texte); return; }
+  try {
+    const r = await a.faire(), g = r.geste;
+    toast(r.texte, g === undefined ? undefined : 'Cliquez pour annuler', r.erreur ? 'error' : null, g === undefined ? undefined : () => void defaire(g).catch(e => toast('Annulation impossible', errText(e), 'error')));
+  } catch (e) { toast('Action impossible', errText(e), 'error'); }
+}
+
 let token = 0;
 /** Fichiers trouvés à la frappe précédente : ils restent affichés tant que les nouveaux ne sont pas là. */
 let fichiers: [Path, Entry][] = [];
@@ -53,14 +70,17 @@ function resultats(brut: string): string {
   for (const a of Object.keys(APPS)) if (!APPS[a].hidden) ajoute(rang(brut, APPS[a].n, APPS[a].k), appRow(a, APPS));
   let n = 0;
   for (const i of installees) { const r = rang(brut, i.name); if (r < Infinity && n++ < 8) ajoute(r + 0.2, instRow(i)); }
+  if (q.length > 1) espaces().forEach((e, i) => { if (e) ajoute(rang(brut, e.nom, 'espace bureau passer') + 0.3, ligne(`data-esp="${i}"`, tile(e.couleur, G.apps, 32), `Espace ${esc(e.nom)}`, i === curDesk() ? 'Affiché' : 'Passer à cet espace')); });
   ACTIONS.forEach(([t, k], i) => ajoute(rang(brut, t, k) + 0.4, ligne(`data-act="${i}"`, tile('#5f6e7d', G.lock, 32), t, 'Action')));
   if (q.length > 1) REGLAGES.map(([t, c, k]) => [rang(brut, t, k) + 0.5, t, c] as const).filter(x => x[0] < Infinity).sort((a, b) => a[0] - b[0]).slice(0, 4)
     .forEach(([r, t, c]) => ajoute(r, ligne(`data-app="settings" data-arg="${esc(`${c}#${t}`)}"`, ico('settings', 32), esc(t), 'Paramètres')));
   l.sort((a, b) => a[0] - b[0]);
   const v = calculer(brut), res = v === null ? '' : v.toLocaleString('fr-FR', { maximumFractionDigits: 10 });
-  return (v === null ? '' : ligne(`data-calc="${esc(String(v).replace('.', ','))}"`, ico('calc', 32), `= ${esc(res)}`, 'Entrée pour copier le résultat'))
+  const mots = brut.split(/\s+/).length;
+  return (phrase ? ligne(`data-phrase="${esc(brut)}"`, ico(phrase.ico, 32), esc(phrase.titre), 'Assistant : Entrée pour le faire') : '') + (v === null ? '' : ligne(`data-calc="${esc(String(v).replace('.', ','))}"`, ico('calc', 32), `= ${esc(res)}`, 'Entrée pour copier le résultat'))
     + l.map(x => x[1]).join('')
     + fichiers.map(([p, e]) => row(p, e, showPath(p.slice(0, -1)) || 'Ce PC')).join('')
+    + (!phrase && mots > 2 && modelePret() ? ligne(`data-app="assistant" data-arg="${esc(brut)}"`, ico('assistant', 32), esc(brut), 'Demander à l’assistant') : '')
     + ligne(`data-app="web" data-arg="${esc(brut)}"`, ico('web', 32), esc(brut), 'Rechercher sur le web');
 }
 
@@ -106,13 +126,18 @@ export async function renderMenu(): Promise<void> {
     return;
   }
   const docs = $('#mdocs');
+  // Un seul mot est une recherche, jamais une demande.
+  const d = brut.includes(' ') ? comprendre(brut) : null;
+  phrase = null;
+  if (d && d.t !== 'ouvrir' && d.t !== 'fermer' && d.t !== 'calcul') { const a = await preparer(d); if (t !== token) return; phrase = a; }
   // Applis, réglages et calculs tout de suite ; les fichiers dès qu'ils sont trouvés.
   fichiers = fichiers.filter(([p]) => plier(p.at(-1)!).includes(q));
   docs.innerHTML = '';
   poser(brut);
-  const [found, inst] = await Promise.all([fs().search(brut, 12).catch(() => []).then(withStat), installedApps()]);
+  const [found, inst] = await Promise.all([(d?.t === 'chercher' ? trouver(d, 8).then(r => r.l.map(x => x.path)) : fs().search(brut, 12)).catch(() => []).then(withStat), installedApps()]);
   if (t !== token) return;
   fichiers = found; installees = inst;
+  if (d?.t === 'ouvrir' || d?.t === 'fermer') { const a = await preparer(d); if (t !== token) return; phrase = a; }
   poser(brut);
   if (attente) { attente = false; lignes()[0]?.click(); return; }
   if (!S.contenu || q.length < 3) return;
@@ -184,10 +209,12 @@ export function initStartMenu(): void {
   $('#allB').onclick = () => { $('#all').hidden = false; void renderMenu(); };
   $('#allX').onclick = () => { $('#all').hidden = true; void renderMenu(); };
   $('#menu').addEventListener('click', e => {
-    const b = (e.target as Element).closest<HTMLElement>('[data-app],[data-p],[data-inst],[data-act],[data-calc]'); if (!b) return;
+    const b = (e.target as Element).closest<HTMLElement>('[data-app],[data-p],[data-inst],[data-act],[data-calc],[data-esp],[data-phrase]'); if (!b) return;
     closePanels();
     const d = b.dataset;
-    if (d.app) openApp(d.app, d.arg);
+    if (d.phrase) { if (phrase) void agir(phrase, d.phrase); }
+    else if (d.app) openApp(d.app, d.arg);
+    else if (d.esp) switchDesk(+d.esp);
     else if (d.act) ACTIONS[+d.act][2]();
     else if (d.calc) navigator.clipboard?.writeText(d.calc).then(() => toast('Résultat copié', d.calc, null), () => toast('Copie impossible', d.calc, 'error'));
     else if (d.inst) ouvrirAppli('x:' + d.inst);

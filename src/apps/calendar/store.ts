@@ -1,4 +1,5 @@
 import { emit } from '../../core/bus';
+import { noter, remettre } from '../../core/historique';
 import { store } from '../../core/store';
 import { annonce } from '../../shell/toast';
 import { dayKey, dueReminders, markSent, parseDay, addDays, type CalEvent } from './events';
@@ -8,6 +9,11 @@ export const loadEvents = (): CalEvent[] => {
   return Array.isArray(v) ? v : [];
 };
 
+/** Geste de la personne sur l'agenda : retenu dans l'historique. */
+export function changeEvents(evs: CalEvent[], texte: string): void {
+  const avant = loadEvents(); saveEvents(evs);
+  noter('agenda', texte, () => saveEvents(remettre(loadEvents(), avant, evs)));
+}
 export function saveEvents(evs: CalEvent[]): void {
   store.set('events', evs);
   emit('events');
