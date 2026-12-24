@@ -22,6 +22,7 @@ export const G = {
   acces: '<circle cx="12" cy="5" r="1.8"/><path d="M5 9l7 1.5L19 9M12 10.5V15M12 15l-3.5 6M12 15l3.5 6"/>',
   save: '<path d="M5 7.5h14v11A1.5 1.5 0 0 1 17.5 20h-11A1.5 1.5 0 0 1 5 18.5zM4 4h16v3.5H4zM12 10v6M9.5 13.5 12 16l2.5-2.5"/>',
   tel: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.8 18.6h2.4"/>',
   photos: '<rect x="7" y="3.5" width="13.5" height="13.5" rx="2"/><path d="M17 20.5H5.5a2 2 0 0 1-2-2V7M7 14l3.5-3.5 3 3 2-2 5 4.5"/><circle cx="16" cy="7.5" r="1.3"/>',
   cam: '<rect x="3" y="6.5" width="12.5" height="11" rx="2"/><path d="M15.5 10.5 21 7.5v9l-5.5-3"/>',
   micro: '<rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',

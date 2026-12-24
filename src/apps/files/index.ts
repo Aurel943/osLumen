@@ -329,6 +329,7 @@ export function initFiles(w: Win, start?: unknown): void {
         ...(fs().kind === 'tauri' && !isDir ? [session ? ['Ouvrir avec…', () => void choisirAppli(w.el, p, !!items.find(i => i.key === k)?.e.image, openInLumen)] : ['Ouvrir avec l’appli de l’ordinateur', () => openWithSystem(p)]] : []),
         ...(/\.zip$/i.test(k) ? [['Extraire ici', () => unzipAsk(p, w.el)]] : []),
         ...(isImageName(p.at(-1)!) && !isDir ? [['Utiliser comme fond d’écran', () => void mettreEnFond(p)]] : []),
+        ...(!isDir ? [['Envoyer au téléphone', () => openApp('telephone', picked())] as MenuItem] : []),
         ['Compresser en .zip', () => zip(p)], ...(canScan() ? [['Rechercher des virus', () => { openApp('security'); void startScan('choix', p.join('/')); }]] : []), '-'] as MenuItem[]),
         ['Couper', () => prendre(true), { k: 'Ctrl + X' }], ['Copier', () => prendre(false), { k: 'Ctrl + C' }], ...(isDir && one && pasteLabel() ? [['Coller dans ce dossier', () => void coller(p).then(() => r())] as MenuItem] : []),
         ...(fs().kind === 'browser' && !isDir && one ? [['Télécharger sur cet appareil', () => void telecharger(p)] as MenuItem] : []), '-',

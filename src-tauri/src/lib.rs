@@ -28,6 +28,7 @@ mod scan_cmd;
 mod secu_cmd;
 mod sites;
 mod store_cmd;
+mod telephone;
 mod sysinfo_cmd;
 mod trash_cmd;
 mod bloqueur;
@@ -191,6 +192,7 @@ pub fn run() {
             coffre::vault_export,
             web_cmd::web_menu_mdp,
             web_cmd::web_mdp,
+            telephone::phone_start, telephone::phone_stop, telephone::phone_ip, telephone::phone_file, telephone::phone_text,
             media_srv::media_open,
             media_srv::media_close,
             retour_cmd::rollback_info,

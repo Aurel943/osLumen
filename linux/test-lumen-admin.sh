@@ -7,7 +7,7 @@ if [ "${1:-}" != --isole ]; then exec unshare -m -n -- "$0" --isole; fi
 
 ICI="$(cd "$(dirname "$0")" && pwd)"; A="$ICI/lumen-admin"
 T="$(mktemp -d)"; mount -t tmpfs tmpfs "$T"
-cp -a /etc "$T/etc"; mkdir "$T/home" "$T/run" "$T/bin" "$T/mail"; cp "$A" "$T/lumen-admin"; A="$T/lumen-admin"
+cp -a /etc "$T/etc"; mkdir "$T/home" "$T/run" "$T/bin" "$T/mail"; cp "$A" "$ICI/lumen-telephone" "$T/"; A="$T/lumen-admin"
 mount --bind "$T/etc" /etc; mount --bind "$T/home" /home; mount --bind "$T/run" /run
 mkdir -p /etc/lightdm/lightdm.conf.d
 # Programmes qui agiraient sur la vraie machine : remplacés par des témoins.
@@ -127,6 +127,21 @@ for p in '--purge' 'a b' '' 'Vlc' 'x;y'; do ok "paquet refusé « $p »" refus '
 echo 'Remv linux-image-6.1.0-9-amd64 [6.1]' > "$T/simul"
 ok "un ancien noyau peut partir" adm nettoyer
 ok "action inconnue" non adm tout-casser
+
+# Pare-feu de l'appli Téléphone : ouvert tant que l'entrée l'est, refermé même si Lumen OS s'arrête d'un coup.
+regles() { iptables -S INPUT | grep -c lumen-telephone || true; }
+mkfifo "$T/tel"; "$T/lumen-telephone" <"$T/tel" >"$T/tel.out" & TEL=$!
+exec 8>"$T/tel"
+for _ in $(seq 50); do grep -q ouvert "$T/tel.out" && break; sleep .1; done
+ok "téléphone : pare-feu ouvert aux réseaux privés" test "$(regles)" = 4
+ok "téléphone : pas à Internet" non sh -c 'iptables -S INPUT | grep lumen-telephone | grep -v -e " -s "'
+exec 8>&-; wait "$TEL" || true
+ok "téléphone : refermé avec l'appli" test "$(regles)" = 0
+mkfifo "$T/tel2"; "$T/lumen-telephone" <"$T/tel2" >"$T/tel2.out" & TEL=$!
+exec 8>"$T/tel2"; for _ in $(seq 50); do grep -q ouvert "$T/tel2.out" && break; sleep .1; done
+kill "$TEL"; wait "$TEL" || true; exec 8>&-
+ok "téléphone : refermé si on l'arrête" test "$(regles)" = 0
+ok "téléphone : aucun argument" non "$T/lumen-telephone" 22
 
 echo "$n vérifications, $rates ratée(s)"
 [ "$rates" = 0 ]

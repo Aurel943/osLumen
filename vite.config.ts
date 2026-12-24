@@ -9,7 +9,7 @@ export default defineConfig({
   server: { port: 5173, strictPort: true },
   clearScreen: false,
   plugins: [offline()],
-  // barre.html : barre d'adresse des fenêtres du Navigateur ; fond.html : fond des écrans supplémentaires (appli de bureau).
-  build: { outDir: 'dist', target: 'es2022', rollupOptions: { input: { index: 'index.html', barre: 'barre.html', fond: 'fond.html' } } },
+  // barre.html : barre d'adresse des fenêtres du Navigateur ; fond.html : fond des écrans supplémentaires (appli de bureau) ; telephone.html : page ouverte par le téléphone.
+  build: { outDir: 'dist', target: 'es2022', rollupOptions: { input: { index: 'index.html', barre: 'barre.html', fond: 'fond.html', telephone: 'telephone.html' } } },
   test: { include: ['src/**/*.test.ts'] }
 });

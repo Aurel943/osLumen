@@ -1,0 +1,23 @@
+.tel{display:grid;grid-template-columns:minmax(240px,320px) 1fr;height:100%;container-type:inline-size}
+.tel.drop{box-shadow:inset 0 0 0 3px var(--ac)}
+.tel-g{padding:20px;overflow:auto;border-right:1px solid var(--line);background:var(--win2);display:flex;flex-direction:column;gap:12px}
+.tel-q svg{display:block;width:100%;max-width:260px;margin:auto;border-radius:12px}
+.tel-g ol{margin:0;padding-left:20px;display:grid;gap:6px;font-size:13.5px}
+.tel-g p{margin:0;font-size:12.5px}.tel-g details{font-size:12.5px}.tel-g summary{cursor:pointer}.tel-g details p{margin-top:6px;color:var(--mut)}
+.tel-w{padding:10px;border-radius:8px;background:color-mix(in srgb,#e0a100 22%,transparent)}
+.tel-e{margin:auto;text-align:center;display:grid;gap:10px;justify-items:center}.tel-e p{font-size:13.5px;color:var(--mut)}
+.tel-t{flex:1;min-height:360px;display:grid}.tel-t iframe{width:100%;height:100%;border:7px solid #15181d;border-radius:26px;background:#fff}
+.tel .lk{color:var(--ink);text-decoration:underline;padding:0;font-size:inherit}
+.tel-d{display:flex;flex-direction:column;min-width:0;padding:16px}
+.tel-a{display:flex;flex-wrap:wrap;gap:8px}.tel-a form{display:flex;gap:6px;flex:1 1 230px}.tel-a input{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--win2);color:inherit;font:inherit;font-size:13.5px}
+.tel button.pri,.tel-a form button,.tel-d li button{padding:8px 12px;border-radius:8px;font-size:13px}
+.tel-a form button,.tel-d li button{background:var(--hov)}
+.tel button.pri{background:var(--ac);color:var(--acink,#fff)}
+.tel-s{margin:10px 2px;font-size:13px;min-height:19px}.tel-s.ok{color:var(--ink);font-weight:600}
+.tel-d ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1;display:flex;flex-direction:column;gap:6px}
+.tel-d li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:9px 11px;border-radius:10px;background:var(--win2);border:1px solid var(--line)}
+.tel-d li>div{flex:1;min-width:140px}.tel-d li b{display:block;font-weight:500;font-size:13.5px;overflow-wrap:anywhere}.tel-d li small{color:var(--mut)}
+.tel-d li p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;max-height:120px;overflow:auto;font-size:13.5px}
+.tel-d li.tel-v{border-style:dashed;padding:26px 18px;font-size:13px;text-align:center;justify-content:center}
+.tel progress{flex:1 1 100%;height:5px;accent-color:var(--ac)}
+@container (max-width:560px){.tel-g{padding:12px}}

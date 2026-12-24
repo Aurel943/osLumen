@@ -23,6 +23,7 @@ import { initNetwork } from './network';
 import { initScan } from './scan';
 import { initPasswords } from './passwords';
 import { initPhotos } from './photos';
+import { initTelephone } from './telephone';
 import { initCamera } from './camera';
 import { initHistorique } from './historique';
 import { initDicta } from './dicta';
@@ -35,6 +36,7 @@ export const APPS: Record<string, AppDef> = {
   calc: { n: 'Calculatrice', c: '#5f6e7d', g: G.calc, w: 320, h: 470, single: true, init: initCalc },
   paint: { n: 'Dessin', c: '#e0607e', g: G.paint, w: 760, h: 520, init: initPaint },
   photos: { n: 'Photos', k: 'image galerie album telephone recadrer importer', c: '#c2557a', g: G.photos, w: 860, h: 580, single: true, init: initPhotos },
+  telephone: { n: 'Téléphone', k: 'iphone android mobile smartphone qr code envoyer recevoir photos partage wifi', c: '#3f7d58', g: G.phone, w: 780, h: 560, single: true, init: initTelephone },
   camera: { n: 'Caméra', k: 'webcam photo selfie video filmer', c: '#4b5563', g: G.cam, w: 760, h: 560, single: true, init: initCamera },
   dicta: { n: 'Dictaphone', k: 'micro enregistrer voix memo vocal son', c: '#d9534f', g: G.micro, w: 460, h: 560, single: true, init: initDicta },
   term: { n: 'Terminal', c: '#2b2f36', g: G.term, w: 640, h: 400, init: initTerm },
