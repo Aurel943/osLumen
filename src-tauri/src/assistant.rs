@@ -81,17 +81,17 @@ pub async fn assistant_telecharger(app: AppHandle, id: String) -> Result<(), Str
     let m = trouve(&id)?;
     if TELECHARGE.swap(true, Ordering::SeqCst) { return Err("Un téléchargement est déjà en cours.".into()); }
     ANNULE.store(false, Ordering::Relaxed);
-    let r = telecharger(&app, m).await;
+    let r = match dossier(&app) { Ok(d) => telecharger(&d, m, |recu| { let _ = app.emit("lumen:modele", Avance { id: m.id, recu, total: m.taille }); }).await, Err(e) => Err(e) };
     TELECHARGE.store(false, Ordering::SeqCst);
     r
 }
-async fn telecharger(app: &AppHandle, m: &'static Modele) -> Result<(), String> {
-    let d = dossier(app)?; std::fs::create_dir_all(&d).map_err(err)?;
-    let (but, part) = (fichier(&d, m), partiel(&d, m));
+async fn telecharger(d: &Path, m: &'static Modele, avance: impl Fn(u64)) -> Result<(), String> {
+    std::fs::create_dir_all(d).map_err(err)?;
+    let (but, part) = (fichier(d, m), partiel(d, m));
     if but.is_file() { return Ok(()); }
     let mut recu = poids(&part);
     if recu > m.taille { std::fs::remove_file(&part).map_err(err)?; recu = 0; }
-    if libre(&d) < m.taille - recu + 1_000_000_000 { return Err("Il n’y a pas assez de place sur le disque.".into()); }
+    if libre(d) < m.taille - recu + 1_000_000_000 { return Err("Il n’y a pas assez de place sur le disque.".into()); }
     if recu < m.taille {
         #[allow(deprecated)]
         if rustls::crypto::CryptoProvider::get_default().is_none() { let _ = rustls::crypto::ring::default_provider().install_default(); }
@@ -106,11 +106,11 @@ async fn telecharger(app: &AppHandle, m: &'static Modele) -> Result<(), String> 
             if ANNULE.load(Ordering::Relaxed) { return Err("annulé".into()); }
             f.write_all(&b).map_err(err)?; recu += b.len() as u64;
             if recu > m.taille { break; }
-            if dit.elapsed() > Duration::from_millis(300) { dit = Instant::now(); let _ = app.emit("lumen:modele", Avance { id: m.id, recu, total: m.taille }); }
+            if dit.elapsed() > Duration::from_millis(300) { dit = Instant::now(); avance(recu); }
         }
         f.sync_all().map_err(err)?;
     }
-    let _ = app.emit("lumen:modele", Avance { id: m.id, recu, total: m.taille });
+    avance(recu);
     if recu < m.taille { return Err("La connexion s’est coupée. Relancez : le téléchargement reprendra où il en était.".into()); }
     let p = part.clone();
     let vu = tauri::async_runtime::spawn_blocking(move || crate::maj_cmd::sha256(&p)).await.map_err(err)??;
@@ -196,6 +196,25 @@ fn veiller() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /** Vrai téléchargement du petit modèle, repris là où il s'est arrêté : cargo test --lib -- --ignored vrai_modele */
+    #[test]
+    #[ignore]
+    fn vrai_modele() {
+        let (d, m) = (std::env::temp_dir().join(format!("lumen-modele-{}", std::process::id())), trouve("qwen3-1.7b").unwrap());
+        // Coupé dès les premiers paquets, puis relancé.
+        let r = tauri::async_runtime::block_on(telecharger(&d, m, |_| ANNULE.store(true, Ordering::Relaxed)));
+        assert_eq!(r, Err("annulé".into()));
+        ANNULE.store(false, Ordering::Relaxed);
+        let deja = poids(&partiel(&d, m));
+        assert!(deja > 0 && deja < m.taille);
+        let premier = AtomicU64::new(0);
+        let r = tauri::async_runtime::block_on(telecharger(&d, m, |n| { let _ = premier.compare_exchange(0, n, Ordering::Relaxed, Ordering::Relaxed); }));
+        let (pris, reste) = (poids(&fichier(&d, m)), partiel(&d, m).exists());
+        let _ = std::fs::remove_dir_all(&d);
+        r.unwrap();
+        assert!(premier.load(Ordering::Relaxed) > deja, "repris du début");
+        assert_eq!((pris, reste), (m.taille, false));
+    }
     #[test]
     fn moteur_enferme() {
         let c = enferme(Path::new("/usr/lib/lumen-os/moteur"), Path::new("/home/a/modele/x.gguf"), 4).join(" ");
