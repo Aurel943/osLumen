@@ -243,11 +243,12 @@ mod fil {
         c.xinput_xi_select_events(root, &[xinput::EventMask { deviceid: xinput::Device::ALL_MASTER.into(), mask: vec![XIEventMask::RAW_BUTTON_PRESS | XIEventMask::RAW_BUTTON_RELEASE] },
             // Souris ou pavé branché : ses réglages lui sont posés.
             xinput::EventMask { deviceid: xinput::Device::ALL.into(), mask: vec![XIEventMask::HIERARCHY] }])?.check()?;
-        let _ = c.randr_select_input(root, randr::NotifyMask::SCREEN_CHANGE | randr::NotifyMask::CRTC_CHANGE)?.check();
+        let _ = c.randr_select_input(root, randr::NotifyMask::SCREEN_CHANGE | randr::NotifyMask::CRTC_CHANGE | randr::NotifyMask::OUTPUT_CHANGE)?.check();
         let mut s = Fil { c, root, app, actif, liste, cadres: HashMap::new(), moi: 0, geo: HashMap::new(), codes: HashMap::new(), bouton: false, glisse: None, dernier_clic: Instant::now(), super_seule: false, alt_tab: false };
         s.relire();
         s.touches()?;
         xw::ajuster();
+        let vm = crate::ctl_cmd::run_for("systemd-detect-virt", &["--vm", "--quiet"], 3).is_ok_and(|o| o.status.success());
         let (mut f, mut dit, mut forme, mut veille) = (AFaire { liste: true, ..AFaire::default() }, Instant::now(), Instant::now(), Instant::now());
         loop {
             while let Some(e) = s.c.poll_for_event()? { s.evenement(e, &mut f); }
@@ -267,7 +268,9 @@ mod fil {
             if s.alt_tab && s.c.query_pointer(s.root)?.reply().is_ok_and(|p| !p.mask.contains(KeyButMask::MOD1)) { s.fin_alt_tab(); }
             if f.ecran { f.ecran = false; std::thread::sleep(Duration::from_millis(150)); xw::ajuster(); f.geo = true; let _ = s.app.emit_to("main", "lumen:ecrans", ()); }
             // Toutes les 3 s : la fenêtre de Lumen est là et à la bonne taille.
-            if veille.elapsed() > Duration::from_secs(3) { veille = Instant::now(); if s.moi == 0 { s.relire(); } if !crate::lock_cmd::verrouille() { xw::ajuster(); } }
+            if veille.elapsed() > Duration::from_secs(3) { veille = Instant::now(); if s.moi == 0 { s.relire(); } if !crate::lock_cmd::verrouille() { xw::ajuster(); }
+                // Machine virtuelle : le serveur X relit la taille de la fenêtre, et prévient si elle a changé.
+                if vm { let _ = s.c.randr_get_screen_resources(s.root)?.reply(); } }
             let presse = s.glisse.is_some() || f.geo || f.liste || s.alt_tab;
             attendre(&s.c, if presse { 25 } else if f.sans_actif.is_some() || f.appareils.is_some() { 120 } else { 1000 });
         }

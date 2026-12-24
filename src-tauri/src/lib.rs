@@ -32,6 +32,7 @@ mod trash_cmd;
 mod bloqueur;
 mod vpn_cmd;
 mod web_cmd;
+mod affichage;
 mod apparence;
 mod bureau_x;
 mod defaut_cmd;
@@ -263,6 +264,8 @@ pub fn run() {
             hw_cmd::bt_action,
             hw_cmd::displays,
             hw_cmd::display_set,
+            affichage::ecrans_suivre,
+            affichage::ecran_choisir,
             hw_cmd::printers,
             hw_cmd::printer_setup,
             web_cmd::web_open,

@@ -7,20 +7,20 @@ import { toast } from '../../shell/toast';
 import { errText } from '../../system/controls';
 import { syncNight } from '../../system/nuit';
 import { apply } from '../../settings/apply';
+import { choixDe, dims, double, essayer, tailles, type Display } from '../../system/ecran';
 
-interface Display { name: string; primary: boolean; active: boolean; current: string | null; preferred: string | null; modes: string[]; x: number }
 interface BtDevice { mac: string; name: string; paired: boolean; connected: boolean; kind: string }
 interface Printer { name: string; default: boolean; ready: boolean }
 
-const H: { displays: Display[]; bt: BtDevice[] | null; scanning: boolean; busy: Set<string>; printers: Printer[] | null; loaded: boolean } =
-  { displays: [], bt: null, scanning: false, busy: new Set(), printers: null, loaded: false };
+const H: { displays: Display[]; bt: BtDevice[] | null; scanning: boolean; busy: Set<string>; printers: Printer[] | null; loaded: boolean; /** Écran dont la taille personnalisée est en cours de saisie. */ perso: string | null } =
+  { displays: [], bt: null, scanning: false, busy: new Set(), printers: null, loaded: false, perso: null };
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<T>(cmd, args);
 }
 
-const screenName = (d: Display, i: number) => /^(eDP|LVDS|DSI)/i.test(d.name) ? 'Écran intégré' : `Écran ${i + 1} (${d.name})`;
+const screenName = (d: Display, i: number) => /^(eDP|LVDS|DSI)/i.test(d.name) ? 'Écran intégré' : d.virtuel && H.displays.length === 1 ? 'Écran de la machine virtuelle' : `Écran ${i + 1} (${d.name})`;
 const res = (m: string) => m.replace('x', ' × ').replace(/i$/, ' (entrelacé)');
 const KIND: Record<string, string> = { 'audio-headset': 'Casque', 'audio-headphones': 'Casque', 'audio-card': 'Enceinte', 'input-mouse': 'Souris', 'input-keyboard': 'Clavier', 'input-gaming': 'Manette', phone: 'Téléphone', computer: 'Ordinateur' };
 
@@ -44,14 +44,26 @@ export async function hwLoad(w: Win): Promise<void> {
   if (w.el.isConnected) w.refresh!();
 }
 
+/** Résolution d'un écran : automatique, une de la liste, ou n'importe quelle taille. */
+function resChoix(d: Display, nom: string): string {
+  const c = choixDe(d.name), cur = H.perso === d.name ? 'perso' : c, [forme, autres] = tailles(d);
+  const opt = (v: string, t: string) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`;
+  const liste = (l: string[]) => l.map(m => opt(m, res(m))).join(''), pref = d.preferred ?? d.modes[0] ?? '';
+  const ici = c !== 'auto' && c !== 'fin' && !forme.includes(c) && !autres.includes(c) ? opt(c, res(c)) : '';
+  const [w, h] = dims(d.current ?? pref);
+  return `<select data-res="${esc(d.name)}" aria-label="Résolution : ${esc(nom)}">${opt('auto', `Automatique (${res(pref)})`)}${d.virtuel ? opt('fin', `Écran très fin (${res(double(d))})`) : ''}${opt('perso', 'Personnalisée…')}${ici}
+    <optgroup label="À la forme de l’écran">${liste(forme)}</optgroup>${autres.length ? `<optgroup label="Autres formes">${liste(autres)}</optgroup>` : ''}</select>`
+    + (H.perso === d.name ? `<form class="pinf" data-resf="${esc(d.name)}"><input type="number" name="w" min="640" max="8192" value="${w}" required aria-label="Largeur en pixels"><input type="number" name="h" min="480" max="8192" value="${h}" required aria-label="Hauteur en pixels"><button class="pri">Essayer</button></form>` : '');
+}
+
 /** Écrans : résolution et disposition. */
 export function displaysSection(): string {
   if (!inTauri()) return '';
   const ds = H.displays, out: string[] = [];
   if (ds.length) {
     out.push('<div class="sg"><h3>Écrans</h3>');
-    ds.forEach((d, i) => out.push(`<div class="card"><span>${esc(screenName(d, i))}${d.primary ? '<br><small style="color:var(--mut)">Écran principal</small>' : ''}</span>${d.active
-      ? `<select data-res="${esc(d.name)}" aria-label="Résolution de ${esc(screenName(d, i))}">${d.modes.map(m => `<option value="${esc(m)}" ${m === d.current ? 'selected' : ''}>${res(m)}${m === d.preferred ? ' (recommandée)' : ''}</option>`).join('')}</select>`
+    ds.forEach((d, i) => out.push(`<div class="card"><span>${esc(screenName(d, i))}<br><small style="color:var(--mut)">${d.virtuel ? 'Automatique : suit la taille de la fenêtre. Image floue ou pixelisée sur un Mac : choisissez « Écran très fin »' : d.primary && ds.length > 1 ? 'Écran principal' : d.current ? `Affiche ${res(d.current)}` : ''}</small></span>${d.active
+      ? resChoix(d, screenName(d, i))
       : '<small style="color:var(--mut)">Éteint</small>'}</div>`));
     if (ds.length >= 2) {
       const [cur, a, b] = layoutOf(ds), [x, y] = [ds[0].name, ds[1].name];
@@ -92,13 +104,17 @@ export function devicesSection(): string {
 
 const refreshDisplays = async (w: Win) => { void syncNight(apply, true); H.displays = await call<Display[]>('displays').catch(() => H.displays); if (w.el.isConnected) w.refresh!(); };
 
+/** Les écrans ont changé d'eux-mêmes : relit la liste, sans effacer une taille en cours de saisie. */
+export function hwRefresh(w: Win): void { if (H.loaded && !H.perso) void refreshDisplays(w); }
+
 /** Change l'affichage, puis demande s'il convient ; sans réponse en 15 secondes, revient à l'ancien. */
-async function changeDisplay(w: Win, args: Record<string, unknown>, back: Record<string, unknown>): Promise<void> {
-  try { await call('display_set', args); } catch (e) { toast('Affichage impossible', errText(e), 'error'); return; }
+async function changeDisplay(w: Win, poser: () => Promise<{ garder: () => void; annuler: () => Promise<void> }>): Promise<void> {
+  let c: Awaited<ReturnType<typeof poser>>;
+  try { c = await poser(); } catch (e) { toast('Affichage impossible', errText(e), 'error'); await refreshDisplays(w); return; }
   await refreshDisplays(w);
   let done = false;
-  const revert = async () => { if (done) return; done = true; await call('display_set', back).catch(() => {}); await refreshDisplays(w); };
-  const o = ask(w.el, 'Garder cet affichage ? Sans réponse, l’ancien revient dans 15 secondes.', null, () => { done = true; }, revert);
+  const revert = async () => { if (done) return; done = true; await c.annuler(); await refreshDisplays(w); };
+  const o = ask(w.el, 'Garder cet affichage ? Sans réponse, l’ancien revient dans 15 secondes.', null, () => { done = true; c.garder(); }, revert);
   setTimeout(() => { if (o.isConnected) { o.remove(); revert(); } }, 15_000);
 }
 
@@ -120,7 +136,10 @@ export function hwClick(w: Win, t: HTMLElement): boolean {
   if (d.lay) {
     const back = layoutOf(H.displays), [k, only] = d.lay.split(':');
     const a = only ?? H.displays.find(x => x.primary)?.name ?? H.displays[0].name, b = H.displays.find(x => x.name !== a)?.name;
-    changeDisplay(w, { layout: k, a, b: k === 'only' ? null : b, mode: null }, { layout: back[0], a: back[1], b: back[2] ?? null, mode: null });
+    void changeDisplay(w, async () => {
+      await call('display_set', { layout: k, a, b: k === 'only' ? null : b });
+      return { garder: () => { /* rien à enregistrer */ }, annuler: () => call<void>('display_set', { layout: back[0], a: back[1], b: back[2] ?? null }).catch(() => { /* écran débranché */ }) };
+    });
     return true;
   }
   if (d.bt && d.mac) {
@@ -142,6 +161,18 @@ export function hwClick(w: Win, t: HTMLElement): boolean {
 export function hwChange(w: Win, t: HTMLElement): boolean {
   const name = t.dataset.res; if (!name) return false;
   const d = H.displays.find(x => x.name === name); if (!d) return true;
-  changeDisplay(w, { layout: 'resolution', a: name, b: null, mode: (t as HTMLSelectElement).value }, { layout: 'resolution', a: name, b: null, mode: d.current });
+  const c = (t as HTMLSelectElement).value;
+  H.perso = c === 'perso' ? name : null;
+  w.refresh!();
+  if (H.perso) w.body.querySelector<HTMLInputElement>('[data-resf] input')?.select();
+  else void changeDisplay(w, () => essayer(d, c));
   return true;
+}
+/** Taille personnalisée d'un écran. */
+export function hwSubmit(w: Win, f: HTMLFormElement): void {
+  const d = H.displays.find(x => x.name === f.dataset.resf); if (!d) return;
+  // Nombres pairs : beaucoup d'écrans refusent les autres.
+  const n = (k: string) => +(f.elements.namedItem(k) as HTMLInputElement).value & ~1;
+  H.perso = null;
+  void changeDisplay(w, () => essayer(d, `${n('w')}x${n('h')}`));
 }

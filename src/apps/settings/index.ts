@@ -24,7 +24,8 @@ import { U, installAll, pending, refreshUpdates } from '../../system/updates';
 import { emit, on } from '../../core/bus';
 import { setBrightness } from '../../system/brightness';
 import { checkNight } from '../../system/nuit';
-import { devicesSection, displaysSection, hwChange, hwClick, hwLoad } from './hardware';
+import { devicesSection, displaysSection, hwChange, hwClick, hwLoad, hwRefresh, hwSubmit } from './hardware';
+import { suivreEcrans } from '../../system/ecran';
 import { MOTEURS } from '../../web/moteurs';
 import { defautsSection, pointeurSection, sesChange, sesClick, sesInput, sesLoad } from './session';
 import { disksSection, firmwareSection, matClick, matLoad, powerSection } from './materiel';
@@ -66,6 +67,9 @@ const CATS: [Cat, string, string, string][] = [
   ['systeme', 'Système', G.settings, '#5f6e7d'], ['admin', 'Administration', G.admin, '#3a6ea5'], ['maj', 'Mises à jour', G.update, '#2a9d8f'], ['donnees', 'Sauvegarde', G.save, '#ff7a59']
 ];
 
+/** Taille de l'affichage : bornes, en %. */
+const ZMIN = 50, ZMAX = 400;
+
 /** Paramètres : catégories à gauche, cartes à droite, et une recherche dans toutes les cartes. */
 export function initSettings(w: Win, arg?: unknown): void {
   const app = inTauri(), isCat = (a: unknown): a is Cat => CATS.some(([c]) => c === a);
@@ -83,6 +87,13 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.innerHTML = `<div class="setx"><nav class="snav" aria-label="Catégories"><input type="search" class="sq" placeholder="Rechercher un réglage" aria-label="Rechercher un réglage" autocomplete="off">${CATS.map(([c, n, g, col]) => `<button data-cat="${c}">${tile(col, g, 22)}<span>${n}</span></button>`).join('')}</nav><div class="set"></div></div>`;
   const box = $('.set', w.body), q = $<HTMLInputElement>('.sq', w.body);
   const range = (k: string, label: string, min: number, v: number) => card(label, '', `<input type="range" min="${min}" max="100" value="${v}" data-r="${k}" aria-label="${label}">`);
+  /** Taille de l'affichage : automatique (session Lumen OS), courante, ou n'importe quel pourcentage. */
+  let zoomPerso = false;
+  const zoomChoix = () => {
+    const l = [...new Set([100, 110, 125, 150, 175, 200, 250, 300, S.zoom])].sort((a, b) => a - b).map(z => [String(z), `${z} %`] as [string, string]);
+    return select('zoom', 'Taille de l’affichage', [...(conseil ? [['auto', `Automatique${S.zoomAuto ? ` (${S.zoom} %)` : ''}`] as [string, string]] : []), ...l, ['perso', 'Personnalisée…']], zoomPerso ? 'perso' : conseil && S.zoomAuto ? 'auto' : String(S.zoom))
+      + (zoomPerso ? `<form class="pinf" data-zoomf><input type="number" name="z" min="${ZMIN}" max="${ZMAX}" value="${S.zoom}" required aria-label="Taille en pourcentage, de ${ZMIN} à ${ZMAX}"><button class="pri">Appliquer</button></form>` : '');
+  };
   const html: Record<Cat, () => string> = {
     apparence: () => group('Thème',
       card('Mode de couleur', '', `<div class="seg">${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<button data-th="${k}" class="${S.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'thème sombre clair'),
@@ -94,7 +105,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       toggle('night', S.night, 'Mode nuit', 'Teinte plus chaude, plus douce pour les yeux le soir'),
       toggle('nightAuto', S.nightAuto, 'Mode nuit automatique', 'S’active et se coupe tout seul aux heures choisies', 'horaire programmer'),
       S.nightAuto ? card('Horaires du mode nuit', '', `<label>De <input type="time" data-time="nightFrom" value="${S.nightFrom}" aria-label="Début du mode nuit" required></label><label>à <input type="time" data-time="nightTo" value="${S.nightTo}" aria-label="Fin du mode nuit" required></label>`) : '',
-      card('Taille de l’affichage', app ? (session ? 'Lumen et toutes les autres applis (celles déjà ouvertes : à leur prochain lancement)' : 'Textes, icônes et fenêtres') + (conseil ? ` ; conseillé pour cet écran : ${conseil} %` : '') : 'Dans un navigateur : Ctrl + + et Ctrl + − agrandissent ou réduisent la page', app ? select('zoom', 'Taille de l’affichage', [100, 110, 125, 150, 175, 200, 250, 300].map(z => [String(z), `${z} %`]), String(S.zoom)) : '', 'zoom grossir échelle 4k retina haute définition')) + displaysSection(),
+      card('Taille de l’affichage', app ? (session ? 'Lumen et toutes les autres applis (celles déjà ouvertes : à leur prochain lancement)' : 'Textes, icônes et fenêtres') + (conseil && !S.zoomAuto ? ` ; conseillé pour cet écran : ${conseil} %` : '') : 'Dans un navigateur : Ctrl + + et Ctrl + − agrandissent ou réduisent la page', app ? zoomChoix() : '', 'zoom grossir échelle 4k retina haute définition')) + displaysSection(),
     son: soundSection,
     reseau: netSection,
     appareils: () => pointeurSection() + devicesSection() || group('Appareils', card('Bluetooth et imprimantes', app ? 'Ils se règlent dans les paramètres de l’ordinateur.' : 'Dans Lumen OS installé, ils se règlent ici. Sur le site, ce sont ceux de votre appareil.', '', 'casque souris clavier imprimer')),
@@ -205,7 +216,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       // En mode Tauri, la réinitialisation ne touche jamais aux vrais fichiers.
       const f = fs();
       return ask(w.el, f.reset ? 'Tout réinitialiser ? Vos fichiers seront supprimés.' : 'Revenir aux réglages de départ ?', null, async () => {
-        store.clear(); resetRecent(); resetSettings(); apply(); emit('epingles');
+        store.clear(); resetRecent(); resetSettings(); apply(); emit('epingles'); void suivreEcrans();
         if (f.reset) await f.reset().catch(() => { /* stockage plein : l'arbre est quand même remis à zéro */ });
         toast('Lumen OS réinitialisé');
       });
@@ -224,6 +235,12 @@ export function initSettings(w: Win, arg?: unknown): void {
   };
   w.body.addEventListener('submit', async e => {
     const f = e.target as HTMLFormElement;
+    if ('zoomf' in f.dataset) {
+      e.preventDefault();
+      S.zoom = Math.round(+(f.elements.namedItem('z') as HTMLInputElement).value); S.zoomAuto = false; zoomPerso = false; saveS(); apply(); w.refresh!();
+      return;
+    }
+    if ('resf' in f.dataset) { e.preventDefault(); hwSubmit(w, f); return; }
     if ('admf' in f.dataset) { e.preventDefault(); adminSubmit(w, f); return; }
     if ('vpnf' in f.dataset) { e.preventDefault(); netSubmit(w, f); return; }
     if ('bkenc' in f.dataset || 'bkask' in f.dataset) { e.preventDefault(); sysSubmit(w, f); return; }
@@ -237,7 +254,13 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
     if (t.dataset.time) { if (t.value) { S[t.dataset.time as 'nightFrom' | 'nightTo'] = t.value; saveS(); checkNight(apply); } return; }
-    if ('zoom' in t.dataset) { S.zoom = +t.value; saveS(); apply(); return; }
+    if ('zoom' in t.dataset) {
+      zoomPerso = t.value === 'perso';
+      if (t.value === 'auto') { S.zoomAuto = true; saveS(); void suivreEcrans(); }
+      else if (!zoomPerso) { S.zoom = +t.value; S.zoomAuto = false; saveS(); apply(); }
+      w.refresh!(); if (zoomPerso) $('[data-zoomf] input', box).focus();
+      return;
+    }
     if ('search' in t.dataset) { S.search = t.value; saveS(); return; }
     if (!sesChange(w, t) && !hwChange(w, t) && !sysChange(w, t)) adminChange(w, t);
   });
@@ -250,9 +273,10 @@ export function initSettings(w: Win, arg?: unknown): void {
   rollbackLoad();
   void netLoad(w);
   loadAdmin();
+  const ecrans = on('ecrans', () => { if (!w.el.isConnected || zoomPerso) return; hwRefresh(w); void sync(); });
   const fini = on('updates', () => { if (w.el.isConnected) w.refresh!(); }), plein = () => { if (w.el.isConnected) void sync(); };
   if (app && !U.info && !U.checking) refreshUpdates();
   document.addEventListener('fullscreenchange', plein);
   const avant = w.onclose;
-  w.onclose = () => { avant?.(); fini(); document.removeEventListener('fullscreenchange', plein); };
+  w.onclose = () => { avant?.(); fini(); ecrans(); document.removeEventListener('fullscreenchange', plein); };
 }

@@ -101,11 +101,13 @@ pub async fn bt_action(mac: String, action: String) -> Result<(), String> {
 // ---------------------------------------------------------------- Écrans
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
-pub struct Display { pub name: String, pub primary: bool, pub active: bool, pub current: Option<String>, pub preferred: Option<String>, pub modes: Vec<String>, pub x: i32 }
+pub struct Display { pub name: String, pub primary: bool, pub active: bool, pub current: Option<String>, pub preferred: Option<String>, pub modes: Vec<String>, pub x: i32,
+    /** Écran d'une machine virtuelle : il accepte n'importe quelle taille. */ pub virtuel: bool, /** Image mise à l'échelle par la carte graphique. */ pub echelle: bool }
 
 /// Écrans branchés d'après « xrandr --query ».
 pub fn parse_xrandr(s: &str) -> Vec<Display> {
     let mut v: Vec<Display> = Vec::new();
+    let mut geos: Vec<Option<(u32, u32)>> = Vec::new();
     let mut in_connected = false;
     for l in s.lines() {
         if !l.starts_with(' ') {
@@ -113,9 +115,14 @@ pub fn parse_xrandr(s: &str) -> Vec<Display> {
             in_connected = f.get(1) == Some(&"connected");
             if in_connected {
                 let primary = f.get(2) == Some(&"primary");
-                let geo = f.iter().find(|t| t.contains('x') && t.contains('+'));
+                let pos = f.iter().position(|t| t.contains('x') && t.contains('+'));
+                let geo = pos.map(|i| f[i]);
+                // Écran tourné : largeur et hauteur affichées sont échangées.
+                let tourne = pos.is_some_and(|i| matches!(f.get(i + 1), Some(&"left" | &"right")));
+                geos.push(geo.and_then(|g| crate::affichage::taille(g.split('+').next()?)).map(|(w, h)| if tourne { (h, w) } else { (w, h) }));
+                let virtuel = ["Virtual", "qxl", "DUMMY"].iter().any(|p| f[0].starts_with(p));
                 let x = geo.and_then(|g| g.split('+').nth(1)).and_then(|n| n.parse().ok()).unwrap_or(0);
-                v.push(Display { name: f[0].to_string(), primary, active: geo.is_some(), current: None, preferred: None, modes: vec![], x });
+                v.push(Display { name: f[0].to_string(), primary, active: geo.is_some(), current: None, preferred: None, modes: vec![], x, virtuel, echelle: false });
             }
         } else if in_connected {
             let d = v.last_mut().expect("écran en cours");
@@ -128,11 +135,16 @@ pub fn parse_xrandr(s: &str) -> Vec<Display> {
             if !d.modes.iter().any(|m| m == mode) { d.modes.push(mode.to_string()); }
         }
     }
+    // Taille vraiment affichée : autre que celle du mode si l'image est mise à l'échelle, ou si un autre programme a créé le mode.
+    for (d, g) in v.iter_mut().zip(geos) {
+        let Some((w, h)) = g else { continue };
+        let mode = d.current.as_deref().and_then(crate::affichage::taille);
+        if mode != Some((w, h)) { d.echelle = mode.is_some(); d.current = Some(format!("{w}x{h}")); }
+    }
     v
 }
 
-fn valid_output(n: &str) -> bool { !n.is_empty() && n.len() < 40 && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') }
-fn valid_mode(m: &str) -> bool { m.len() < 20 && m.split_once('x').is_some_and(|(a, b)| !a.is_empty() && a.chars().all(|c| c.is_ascii_digit()) && b.trim_end_matches('i').chars().all(|c| c.is_ascii_digit())) }
+pub fn valid_output(n: &str) -> bool { !n.is_empty() && n.len() < 40 && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') }
 
 #[tauri::command]
 pub async fn displays() -> Result<Vec<Display>, String> {
@@ -140,15 +152,14 @@ pub async fn displays() -> Result<Vec<Display>, String> {
     blocking(|| ok_for("xrandr", &["--query"], 8).map(|s| parse_xrandr(&s))).await
 }
 
-/// Disposition : « resolution » (écran a, mode), « extend » (b à droite de a), « mirror » (b copie a), « only » (a seul).
-pub fn xrandr_args(layout: &str, a: &str, b: Option<&str>, mode: Option<&str>, all: &[String]) -> Result<Vec<String>, String> {
+/// Disposition : « extend » (b à droite de a), « mirror » (b copie a), « only » (a seul).
+pub fn xrandr_args(layout: &str, a: &str, b: Option<&str>, all: &[String]) -> Result<Vec<String>, String> {
     let s = |x: &str| x.to_string();
-    if !valid_output(a) || b.is_some_and(|b| !valid_output(b)) || mode.is_some_and(|m| !valid_mode(m)) { return Err("écran inconnu".into()); }
-    Ok(match (layout, b, mode) {
-        ("resolution", _, Some(m)) => vec![s("--output"), s(a), s("--mode"), s(m)],
-        ("extend", Some(b), _) => vec![s("--output"), s(a), s("--auto"), s("--primary"), s("--output"), s(b), s("--auto"), s("--right-of"), s(a)],
-        ("mirror", Some(b), _) => vec![s("--output"), s(a), s("--auto"), s("--primary"), s("--output"), s(b), s("--auto"), s("--same-as"), s(a)],
-        ("only", _, _) => {
+    if !valid_output(a) || b.is_some_and(|b| !valid_output(b)) { return Err("écran inconnu".into()); }
+    Ok(match (layout, b) {
+        ("extend", Some(b)) => vec![s("--output"), s(a), s("--auto"), s("--primary"), s("--output"), s(b), s("--auto"), s("--right-of"), s(a)],
+        ("mirror", Some(b)) => vec![s("--output"), s(a), s("--auto"), s("--primary"), s("--output"), s(b), s("--auto"), s("--same-as"), s(a)],
+        ("only", _) => {
             let mut v = vec![s("--output"), s(a), s("--auto"), s("--primary")];
             for o in all.iter().filter(|o| *o != a) { v.extend([s("--output"), o.clone(), s("--off")]); }
             v
@@ -158,11 +169,11 @@ pub fn xrandr_args(layout: &str, a: &str, b: Option<&str>, mode: Option<&str>, a
 }
 
 #[tauri::command]
-pub async fn display_set(layout: String, a: String, b: Option<String>, mode: Option<String>) -> Result<(), String> {
+pub async fn display_set(layout: String, a: String, b: Option<String>) -> Result<(), String> {
     need("xrandr", "x11-xserver-utils")?;
     blocking(move || {
         let all: Vec<String> = ok_for("xrandr", &["--query"], 8).map(|s| parse_xrandr(&s)).unwrap_or_default().into_iter().map(|d| d.name).collect();
-        let args = xrandr_args(&layout, &a, b.as_deref(), mode.as_deref(), &all)?;
+        let args = xrandr_args(&layout, &a, b.as_deref(), &all)?;
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
         ok_for("xrandr", &refs, 15).map(|_| ()).map_err(|_| "cet affichage n’est pas pris en charge par l’écran".into())
     }).await
@@ -262,10 +273,12 @@ mod tests {
         assert_eq!((v[0].name.as_str(), v[0].primary, v[0].current.as_deref(), v[0].modes.len()), ("eDP-1", true, Some("1920x1080"), 2));
         assert_eq!((v[1].x, v[1].preferred.as_deref(), v[1].modes.len()), (1920, Some("2560x1440"), 3));
         assert!(!v[2].active);
-        assert_eq!(xrandr_args("extend", "eDP-1", Some("DP-1"), None, &[]).unwrap().join(" "), "--output eDP-1 --auto --primary --output DP-1 --auto --right-of eDP-1");
-        assert_eq!(xrandr_args("only", "DP-1", None, None, &["eDP-1".into(), "DP-1".into()]).unwrap().join(" "), "--output DP-1 --auto --primary --output eDP-1 --off");
-        assert!(xrandr_args("resolution", "eDP-1", None, Some("1920x1080; reboot"), &[]).is_err());
-        assert!(xrandr_args("resolution", "eDP-1 --off", None, Some("800x600"), &[]).is_err());
+        assert_eq!(xrandr_args("extend", "eDP-1", Some("DP-1"), &[]).unwrap().join(" "), "--output eDP-1 --auto --primary --output DP-1 --auto --right-of eDP-1");
+        assert_eq!(xrandr_args("only", "DP-1", None, &["eDP-1".into(), "DP-1".into()]).unwrap().join(" "), "--output DP-1 --auto --primary --output eDP-1 --off");
+        assert!(xrandr_args("only", "eDP-1 --off", None, &[]).is_err());
+        // Mis à l'échelle, tourné, ou mode créé par un autre programme : la taille vraiment affichée.
+        let v = parse_xrandr("eDP-1 connected primary 2000x1100+0+0 (normal) 344mm\n   1920x1080     60.00*+\nVirtual-1 connected 1512x945+2000+0 (normal)\n   1440x900     60.00 +\n  vdagent-0  60.00*\nDP-1 connected 1080x1920+3512+0 left (normal)\n   1920x1080     60.00*+\n");
+        assert_eq!(v.iter().map(|d| (d.current.as_deref().unwrap(), d.echelle, d.virtuel)).collect::<Vec<_>>(), vec![("2000x1100", true, false), ("1512x945", false, true), ("1920x1080", false, false)]);
     }
 
     #[test]
