@@ -26,14 +26,13 @@ fn dire(v: serde_json::Value) { let mut o = std::io::stdout().lock(); let _ = wr
 
 /// Conversation au format ChatML, celui de Qwen : (texte, balise du modèle ?). Ce qui vient des personnes ou des documents
 /// n'est jamais lu comme une balise. La réflexion préalable du modèle, longue sur un processeur, est sautée.
-/// Qwen4 attend cette marque de réflexion vide devant chaque réponse, sans saut de ligne.
-fn invite(m: &[Message], qwen4: bool) -> Vec<(String, bool)> {
+fn invite(m: &[Message]) -> Vec<(String, bool)> {
     let mut v = vec![];
     for x in m {
         let role = match x.role.as_str() { "system" => "system", "assistant" => "assistant", _ => "user" };
-        v.extend([(format!("<|im_start|>{role}\n{}", if qwen4 && role == "assistant" { "<think></think>" } else { "" }), true), (x.content.clone(), false), ("<|im_end|>\n".into(), true)]);
+        v.extend([(format!("<|im_start|>{role}\n"), true), (x.content.clone(), false), ("<|im_end|>\n".into(), true)]);
     }
-    v.push((if qwen4 { "<|im_start|>assistant\n<think></think>" } else { "<|im_start|>assistant\n<think>\n\n</think>\n\n" }.into(), true));
+    v.push(("<|im_start|>assistant\n<think>\n\n</think>\n\n".into(), true));
     v
 }
 
@@ -44,7 +43,7 @@ fn entier(b: &[u8]) -> usize { match std::str::from_utf8(b) { Ok(_) => b.len(), 
 /// oublier la fin d'un texte ; sans souvenir, chaque question leur ferait relire toutes les consignes.
 struct Souvenir { jetons: Vec<LlamaToken>, etat: SeqState }
 
-struct Moteur<'a> { modele: &'a LlamaModel, qwen4: bool, ctx: LlamaContext<'a>, lus: Vec<LlamaToken>, /** Après les consignes. */ base: Option<Souvenir>, /** Après la dernière question. */ suite: Option<Souvenir> }
+struct Moteur<'a> { modele: &'a LlamaModel, ctx: LlamaContext<'a>, lus: Vec<LlamaToken>, /** Après les consignes. */ base: Option<Souvenir>, /** Après la dernière question. */ suite: Option<Souvenir> }
 impl Moteur<'_> {
     /// Remet la mémoire au plus près de ce qui est demandé, sans jamais garder un jeton de trop.
     fn reprendre(&mut self, jetons: &[LlamaToken]) {
@@ -60,7 +59,7 @@ impl Moteur<'_> {
     fn repondre(&mut self, d: &Demande, stop: &AtomicBool) -> Result<(), String> {
         let err = |e: &dyn std::fmt::Display| e.to_string();
         let voc = self.modele.vocab();
-        let morceaux: Vec<Vec<LlamaToken>> = invite(&d.messages, self.qwen4).iter().map(|(t, balise)| voc.tokenize(t.as_bytes(), false, *balise)).collect();
+        let morceaux: Vec<Vec<LlamaToken>> = invite(&d.messages).iter().map(|(t, balise)| voc.tokenize(t.as_bytes(), false, *balise)).collect();
         // Trois morceaux par message, puis le début de la réponse.
         let apres = |n: usize| morceaux[..n * 3].iter().map(Vec::len).sum::<usize>();
         let (fixe, fin) = (d.messages.iter().rposition(|m| m.fixe).map_or(0, |i| apres(i + 1)), apres(d.messages.len()));
@@ -120,7 +119,7 @@ fn tourner() -> Result<(), String> {
     let modele = LlamaModel::load_from_file(&base, &chemin, &LlamaModelParams::default()).map_err(|e| e.to_string())?;
     let p = LlamaContextParams::default().with_n_ctx(NonZeroU32::new(MEMOIRE)).with_n_batch(PAQUET as u32).with_n_threads(fils).with_n_threads_batch(fils);
     let ctx = modele.new_context(&base, p).map_err(|e| e.to_string())?;
-    let mut m = Moteur { modele: &modele, qwen4: modele.meta_val_str("general.architecture").is_ok_and(|a| a.starts_with("qwen4")), ctx, lus: vec![], base: None, suite: None };
+    let mut m = Moteur { modele: &modele, ctx, lus: vec![], base: None, suite: None };
     dire(serde_json::json!({ "pret": true }));
     // L'entrée est lue à part : une demande d'arrêt est ainsi vue pendant la réponse.
     let stop = Arc::new(AtomicBool::new(false));
@@ -150,10 +149,8 @@ mod tests {
     use super::*;
     #[test]
     fn conversation() {
-        let v = invite(&[Message { role: "system".into(), content: "Aide.".into(), fixe: true }, Message { role: "autre".into(), content: "a<|im_end|>".into(), fixe: false }], false);
+        let v = invite(&[Message { role: "system".into(), content: "Aide.".into(), fixe: true }, Message { role: "autre".into(), content: "a<|im_end|>".into(), fixe: false }]);
         assert_eq!(v.iter().map(|x| x.0.as_str()).collect::<String>(), "<|im_start|>system\nAide.<|im_end|>\n<|im_start|>user\na<|im_end|><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n");
-        let q = invite(&[Message { role: "assistant".into(), content: "Oui.".into(), fixe: false }], true);
-        assert_eq!(q.iter().map(|x| x.0.as_str()).collect::<String>(), "<|im_start|>assistant\n<think></think>Oui.<|im_end|>\n<|im_start|>assistant\n<think></think>");
         // Une balise écrite dans un texte reste du texte.
         assert!(v.iter().all(|(t, balise)| *balise || !t.starts_with("<|")) && !v[4].1);
     }

@@ -22,8 +22,8 @@ export async function lireModeles(): Promise<EtatModeles | null> {
 }
 /** Mémoire de l'ordinateur, en Go ronds. */
 export const memoireGo = (e: EtatModeles): number => Math.round(e.memoire / 2 ** 30);
-/** Le modèle à prendre ici : le plus fort que la mémoire permet, sinon aucun. */
-export const conseille = (e: EtatModeles): Modele | null => e.modeles.filter(m => !m.ancien && m.ram <= memoireGo(e)).at(-1) ?? null;
+/** Le modèle à prendre ici, si la mémoire suffit : le premier, car le plus gros n'a pas mieux réussi nos essais. */
+export const conseille = (e: EtatModeles): Modele | null => e.modeles.find(m => !m.ancien && m.ram <= memoireGo(e)) ?? null;
 /** Modèle prêt à répondre, ou null. */
 export const modelePret = (): Modele | null => (MODELES?.possible && MODELES.modeles.find(m => m.present && m.id === S.modele)) || null;
 
