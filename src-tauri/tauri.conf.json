@@ -87,6 +87,8 @@
           "systemd-timesyncd | time-daemon",
           "brightnessctl",
           "udisks2",
+          "exfatprogs",
+          "dosfstools",
           "bluez",
           "cups",
           "system-config-printer",

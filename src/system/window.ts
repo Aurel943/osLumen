@@ -47,7 +47,9 @@ export async function onSummon(f: () => void): Promise<void> {
 /** Session Lumen OS : un clic sur le bureau reprend le focus clavier à une autre appli ouverte. */
 export function focusOnClick(): void {
   if (!inTauri()) return;
-  document.addEventListener('pointerdown', () => {
+  document.addEventListener('pointerdown', e => {
+    // Clavier à l'écran : les lettres vont à l'appli où l'on écrit, qui doit garder le clavier.
+    if ((e.target as Element).closest?.('#kbdx')) return;
     if (!document.hasFocus()) win().then(w => w.setFocus()).catch(() => {});
   }, true);
 }

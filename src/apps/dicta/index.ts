@@ -8,7 +8,7 @@ import { errText } from '../../system/controls';
 import { horodate } from '../../system/regles';
 import { bytes } from '../../system/info';
 import { toast } from '../../shell/toast';
-import type { Win } from '../../wm/wm';
+import { close, type Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { confirmRemove } from '../remove';
 import { datePhoto } from '../photos/dates';
@@ -96,6 +96,6 @@ export function initDicta(w: Win): void {
   w.onresize = dessiner;
   const off = on('fs:changed', () => void lire()), offL = on('lock', () => void fin('Écran verrouillé'));
   w.onclose = () => { off(); offL(); taire(); void fin(); };
-  w.canClose = () => { if (!prise) return true; ask(w.el, 'Arrêter l’enregistrement et fermer ? Ce qui est enregistré est gardé.', null, () => void fin().then(() => $<HTMLElement>('.x', w.el).click())); return false; };
+  w.canClose = () => { if (!prise) return true; ask(w.el, 'Arrêter l’enregistrement et fermer ? Ce qui est enregistré est gardé.', null, () => void fin().then(() => close(w))); return false; };
   void lire(); requestAnimationFrame(dessiner); boutons();
 }

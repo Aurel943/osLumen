@@ -34,7 +34,7 @@ it('recadrage : reste dans l’image et garde les proportions', () => {
 });
 it('clavier à l’écran : lettres du clavier choisi', () => {
   expect([famille('fr:'), famille('fr:bepo'), famille('ch:fr'), famille('us:intl')]).toEqual(['azerty', 'bepo', 'qwertz', 'qwerty']);
-  expect(rangees('fr:', false).map(r => r.join(''))).toEqual(['1234567890', 'éèêëàâçùûôîïœ', 'azertyuiop', 'qsdfghjklm', 'wxcvbn,.’-']);
+  expect(rangees('fr:', false).map(r => r.join(''))).toEqual(['1234567890', 'éèêëàâçùûôîïœ', 'azertyuiop', 'qsdfghjklm', 'wxcvbn,.\'-']);
   expect(rangees('us:', false)).toHaveLength(4);
   expect(rangees('fr:', true)[1]).toContain('€');
 });

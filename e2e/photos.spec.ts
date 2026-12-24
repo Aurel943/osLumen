@@ -70,6 +70,13 @@ test('Dictaphone : enregistre, écoute, renomme', async ({ page }) => {
   await d.locator('.dlg input').fill('Idée de cadeau');
   await page.keyboard.press('Enter');
   await expect(d.locator('.dic-e b')).toHaveText('Idée de cadeau');
+  // Fermée pendant une prise : ce qui est enregistré est gardé.
+  await d.locator('.dic-r').click();
+  await expect(d.locator('[role=timer]')).toHaveText('0:01');
+  await d.locator('.tb button').last().click();
+  await d.locator('.dlg button').last().click();
+  await expect(d).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async () => { const { fs } = await import('/src/fs/index.ts'); return (await fs().list(['Documents', 'Enregistrements vocaux'])).length; })).toBe(2);
   expect(erreurs).toEqual([]);
 });
 

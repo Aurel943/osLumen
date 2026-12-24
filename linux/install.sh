@@ -55,7 +55,7 @@ dpkg-query -W -f '${Status}\n' chrony ntpsec ntp openntpd 2>/dev/null | grep -q 
 # Boutique d'applis (Flatpak) et fenêtre de mot de passe des mises à jour.
 for p in flatpak lxpolkit; do have "$p" && PKGS+=("$p"); done
 # Sécurité : antivirus, correctifs automatiques, bacs à sable, pare-feu. Matériel : luminosité, Bluetooth, imprimantes, clés USB ; codecs pour le Lecteur (MP3, H.264…). Partages réseau, scanners et VPN.
-for p in clamav clamav-freshclam unattended-upgrades apparmor bubblewrap xdg-dbus-proxy ufw brightnessctl bluez cups system-config-printer udisks2 exfatprogs ntfs-3g \
+for p in clamav clamav-freshclam unattended-upgrades apparmor bubblewrap xdg-dbus-proxy ufw brightnessctl bluez cups system-config-printer udisks2 exfatprogs dosfstools ntfs-3g \
          gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
          gvfs-daemons gvfs-backends gvfs-fuse libglib2.0-bin avahi-daemon avahi-utils libnss-mdns sane-utils sane-airscan wireguard-tools openvpn network-manager-openvpn; do have "$p" && PKGS+=("$p"); done
 # Apparence des autres applis, applis par défaut, autonomie, mémoire compressée, micrologiciels, recherche dans les PDF, vidéo de l'écran.

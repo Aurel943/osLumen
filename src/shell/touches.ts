@@ -17,5 +17,5 @@ export function rangees(k: string, symboles: boolean): string[][] {
   if (symboles) return SYMBOLES.map(r => [...r]);
   const l = k.split(':')[0], a = ACCENTS[l] ?? (['be', 'ca'].includes(l) ? ACCENTS.fr : '');
   const f = LETTRES[famille(k)];
-  return [[...'1234567890'], ...(a ? [[...a]] : []), ...f.map((r, i) => [...r, ...(i === 2 ? [',', '.', '’', '-'] : [])])];
+  return [[...'1234567890'], ...(a ? [[...a]] : []), ...f.map((r, i) => [...r, ...(i === 2 ? [',', '.', '\'', '-'] : [])])];
 }
