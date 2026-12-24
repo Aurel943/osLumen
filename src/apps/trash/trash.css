@@ -8,3 +8,4 @@
 .tr tbody tr.on{background:color-mix(in srgb,var(--ac) 20%,transparent)}
 .tr td:first-child{display:flex;align-items:center;gap:8px}
 .tr .note{margin:auto;color:var(--mut);text-align:center;padding:30px;max-width:420px}
+.tl{position:relative}

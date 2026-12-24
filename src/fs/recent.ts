@@ -10,4 +10,5 @@ export function addRecent(p: Path): void {
   recent = [p, ...cur().filter(r => r.join('/') !== p.join('/'))].slice(0, 6);
   store.set('recent', recent);
 }
+export function removeRecent(p: Path): void { recent = cur().filter(r => r.join('/') !== p.join('/')); store.set('recent', recent); }
 export function resetRecent(): void { recent = []; }

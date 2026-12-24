@@ -1,0 +1,10 @@
+/** Réglages trouvés par le menu Démarrer : titre d'une carte de Paramètres, sa catégorie, d'autres mots pour la trouver. */
+export const REGLAGES: [string, string, string?][] = [
+  ['Mode de couleur', 'apparence', 'thème sombre clair nuit noir'], ['Couleur d’accentuation', 'apparence', 'accent thème'], ['Fond d’écran', 'apparence', 'image arrière-plan wallpaper'], ['Effets visuels', 'apparence', 'animations transparence flou lent fluide'],
+  ['Luminosité', 'ecran', 'écran clair sombre'], ['Mode nuit', 'ecran', 'lumière bleue filtre'], ['Taille de l’affichage', 'ecran', 'zoom grossir échelle texte'],
+  ['Son', 'son', 'volume haut-parleur casque micro audio'], ['Réseau', 'reseau', 'wifi wi-fi internet connexion vpn ethernet'], ['Appareils', 'appareils', 'bluetooth souris pavé tactile imprimante casque'],
+  ['Alimentation', 'energie', 'batterie veille économie énergie'], ['Clavier et langue', 'region', 'azerty qwerty disposition fuseau horaire heure date'],
+  ['Contraste élevé', 'acces', 'accessibilité visibilité'], ['Accessibilité', 'acces', 'lecteur écran orca handicap'], ['Code de verrouillage', 'compte', 'mot de passe pin'], ['Verrouillage automatique', 'compte', 'inactivité'], ['Compte et sécurité', 'compte', 'utilisateur nom profil'],
+  ['Moteur de recherche', 'systeme', 'web navigateur'], ['Historique du presse-papiers', 'systeme', 'copier coller'], ['Rouvrir les fenêtres de la dernière session', 'systeme', 'restaurer'], ['Chercher dans les documents', 'systeme', 'contenu index'],
+  ['Mises à jour', 'maj', 'version update nouveau'], ['Sauvegarde', 'donnees', 'restaurer copie exporter'], ['Administration', 'admin', 'comptes services pare-feu stockage journal'],
+];

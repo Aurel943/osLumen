@@ -72,10 +72,10 @@ ${journalHTML()}
     }
     if (!w.el.classList.contains('min')) { const y = w.body.scrollTop; render(i); w.body.scrollTop = y; }
   };
-  on('sys', feed);
-  on('wm:change', () => { if (alive && w.el.isConnected) render(lastInfo()); });
-  on('journal', () => { if (alive && w.el.isConnected && !w.el.classList.contains('min')) { const y = w.body.scrollTop; render(lastInfo()); w.body.scrollTop = y; } });
-  w.onclose = () => { alive = false; };
+  const abos = [on('sys', feed), on('wm:change', () => { if (alive && w.el.isConnected && !w.el.classList.contains('min')) { const y = w.body.scrollTop; render(lastInfo()); w.body.scrollTop = y; } }),
+    on('journal', () => { if (alive && w.el.isConnected && !w.el.classList.contains('min')) { const y = w.body.scrollTop; render(lastInfo()); w.body.scrollTop = y; } })];
+  // Fenêtre fermée : plus rien ne tourne pour elle.
+  w.onclose = () => { alive = false; abos.forEach(f => f()); };
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     if ('jcopy' in t.dataset) {

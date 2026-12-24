@@ -2,13 +2,17 @@ import { $ } from '../core/dom';
 import { inTauri } from '../core/env';
 import { DEFAULTS, S, saveS } from '../settings/state';
 import { apply } from '../settings/apply';
-import { W, close, getActive } from '../wm/wm';
+import { W, close, focusInside, getActive } from '../wm/wm';
 import { handleShortcut } from './shortcuts';
 import { switcherKey } from './switcher';
 import { restoreSession } from './restore';
 import { closePanels } from './panelBase';
 import { closeTaskView } from './taskview';
 import { closeClipboard } from './clipboard';
+import { closeAssist } from './snapassist';
+import { typeInMenu } from './startmenu';
+import { deskKey } from './desktop';
+import { closeMenu } from './contextmenu';
 import { toast } from './toast';
 import { menu, type MenuItem } from './contextmenu';
 import { ask } from '../wm/dialog';
@@ -70,7 +74,7 @@ export function unlock(): void {
 }
 
 export function lock(): void {
-  closePanels(); closeTaskView(); closeClipboard();
+  closePanels(); closeTaskView(); closeClipboard(); closeAssist(); closeMenu();
   const l = $('#lock'); l.classList.remove('up', 'ask');
   $<HTMLInputElement>('#lkP').value = '';
   setInert(true);
@@ -116,6 +120,12 @@ async function realPower(a: PowerAction, sessionMode: boolean): Promise<void> {
     if (!closeAll(false)) { toast('Action annulée', 'Enregistrez ou fermez d’abord vos documents.', 'error'); return; }
     power(a).catch(e => toast('Action impossible', errText(e), 'error'));
   });
+}
+
+/** Actions proposées par la recherche du menu Démarrer. */
+export async function doPower(a: PowerAction): Promise<void> {
+  if (inTauri()) return realPower(a, await isSession());
+  if (a === 'suspend') sleep(); else if (a === 'reboot') reboot(); else shutdownSite();
 }
 
 /** Menu du bouton d'alimentation du menu Démarrer. */
@@ -191,10 +201,23 @@ export function initSession(): void {
       unlock(); return;
     }
     if (switcherKey(e)) return;
-    if (e.key === 'Escape') { closePanels(); closeTaskView(); closeClipboard(); $('#ctx').hidden = true; return; }
-    if (handleShortcut(e)) return;
-    if ((e.target as Element).matches('input,textarea')) return;
     const a = getActive();
-    a && !a.el.classList.contains('min') && a.onkey && a.onkey(e);
+    // Échap ferme d'abord ce qui est ouvert par-dessus ; sinon la touche va à l'appli.
+    if (e.key === 'Escape' && document.querySelector('.panel:not([hidden]),#tview,#clipp,#assist')) {
+      closePanels(); closeTaskView(); closeClipboard(); closeAssist();
+      if (a) focusInside(a);
+      return;
+    }
+    if (handleShortcut(e)) return;
+    // Question posée, mais le clavier est ailleurs (clic à côté) : il y retourne, et rien n'agit derrière.
+    const dlg = document.querySelector<HTMLElement>('body>.dlg') ?? a?.el.querySelector<HTMLElement>('.dlg');
+    if (dlg) {
+      if (e.key === 'Escape') dlg.querySelector<HTMLElement>('.ghost')?.click();
+      else if (!dlg.contains(document.activeElement) && !/^(Shift|Control|Alt|Meta)/.test(e.key)) dlg.querySelector<HTMLElement>('input,.pri')?.focus();
+      return;
+    }
+    if (typeInMenu(e)) return;
+    if ((e.target as Element).matches('input,textarea,select,[contenteditable]')) return;
+    if (a) { if (!a.el.classList.contains('min')) a.onkey?.(e); } else deskKey(e);
   });
 }

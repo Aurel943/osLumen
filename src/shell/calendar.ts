@@ -1,7 +1,8 @@
 import { $, esc } from '../core/dom';
 import { on } from '../core/bus';
-import { notifs } from './toast';
+import { markRead, notifs, unread } from './toast';
 import { openApp } from '../wm/wm';
+import { closePanels } from './panelBase';
 import { dayKey, eventsOn, occursOn } from '../apps/calendar/events';
 import { loadEvents } from '../apps/calendar/store';
 
@@ -22,7 +23,7 @@ export function renderCal(): void {
   const ag = eventsOn(evs, today);
   $('#cagenda').innerHTML = ag.length ? '<small>Aujourd’hui</small>' + ag.map(e => `<div><b>${e.time || 'Journée'}</b><span>${esc(e.title)}</span></div>`).join('') : '';
   $('#nlist').innerHTML = notifs.length
-    ? notifs.slice(0, 6).map(n => `<div class="nt1"><small>${n.time.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</small><b>${esc(n.t)}</b><br>${esc(n.b)}</div>`).join('')
+    ? notifs.slice(0, 12).map((n, i) => `<div class="nt1${n.act ? ' act' : ''}" data-n="${i}"${n.act ? ' role="button" tabindex="0"' : ''}><button data-nx="${i}" aria-label="Effacer cette notification">✕</button><small>${n.time.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</small><b>${esc(n.t)}</b><br>${esc(n.b)}</div>`).join('')
     : '<p class="mempty" style="padding:0">Aucune notification.</p>';
 }
 
@@ -35,5 +36,18 @@ export function initCalendar(): void {
   $('#cg').onclick = e => { const d = (e.target as Element).closest<HTMLElement>('[data-d]')?.dataset.d; if (d) openApp('calendar', d); };
   on('events', () => { if (!$('#cal').hidden) renderCal(); });
   $('#nclr').onclick = () => { notifs.length = 0; renderCal(); };
-  on('notif', () => { if (!$('#cal').hidden) renderCal(); });
+  const nl = $('#nlist');
+  nl.onclick = e => {
+    const t = e.target as Element, x = t.closest<HTMLElement>('[data-nx]'), n = t.closest<HTMLElement>('[data-n]');
+    if (x) { notifs.splice(+x.dataset.nx!, 1); renderCal(); }
+    else if (n) { const a = notifs[+n.dataset.n!]?.act; if (a) { closePanels(); a(); } }
+  };
+  nl.onkeydown = e => { if (e.key === 'Enter' && (e.target as Element).matches('.act')) (e.target as HTMLElement).click(); };
+  on('notif', () => {
+    if (!$('#cal').hidden) { renderCal(); if (unread()) markRead(); }
+    // Pastille sur l'horloge : des notifications sont arrivées depuis la dernière visite.
+    const n = $('#cal').hidden ? unread() : 0, c = $('#clk');
+    c.classList.toggle('neuf', n > 0);
+    c.setAttribute('aria-label', n ? `Date et notifications, ${n} nouvelle${n > 1 ? 's' : ''}` : 'Date et notifications');
+  });
 }

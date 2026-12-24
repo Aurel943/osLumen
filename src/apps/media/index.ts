@@ -5,14 +5,15 @@ import { fs, isAudioName, isMediaName, type Path } from '../../fs';
 import { inTauri } from '../../core/env';
 import { errText } from '../../system/controls';
 import type { Win } from '../../wm/wm';
+import { choisir } from '../choisir';
 
 /** Lecteur : vidéos et musiques, avec la liste des autres médias du même dossier. */
 export function initMedia(w: Win, arg?: unknown): void {
   let list: Path[] = [], idx = -1;
   let own: (() => void)[] = []; // adresses à libérer
   w.body.innerHTML = `<div class="mp"><div class="stage"><div class="empty">
-<svg viewBox="0 0 24 24">${G.media}</svg><p>Ouvrez une vidéo ou une musique depuis Fichiers${inTauri() ? '' : ', ou choisissez un fichier de cet appareil'}.</p>
-${inTauri() ? '' : '<label class="pick">Choisir un fichier<input type="file" accept="audio/*,video/*" hidden></label>'}</div></div>
+<svg viewBox="0 0 24 24">${G.media}</svg><p>Choisissez une vidéo ou une musique.</p><button class="pick" data-open>Ouvrir…</button>
+${inTauri() ? '' : '<label class="pick">Depuis cet appareil…<input type="file" accept="audio/*,video/*" hidden></label>'}</div></div>
 <aside class="pl" hidden></aside></div>`;
   const stage = $('.stage', w.body), pl = $('.pl', w.body);
 
@@ -53,18 +54,29 @@ ${inTauri() ? '' : '<label class="pick">Choisir un fichier<input type="file" acc
     const u = URL.createObjectURL(f); own.push(() => URL.revokeObjectURL(u)); show(u, f.name);
   });
   w.onkey = e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); void ouvrir(); return; }
     const m = stage.querySelector<HTMLMediaElement>('audio,video'); if (!m) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === ' ' && !(e.target as Element).closest('button,input')) { e.preventDefault(); if (m.paused) m.play(); else m.pause(); }
     else if (e.key === 'ArrowRight') m.currentTime += 5;
     else if (e.key === 'ArrowLeft') m.currentTime -= 5;
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); m.volume = Math.max(0, Math.min(1, m.volume + (e.key === 'ArrowUp' ? .1 : -.1))); }
+    else if (e.key.toLowerCase() === 'm') m.muted = !m.muted;
+    else if (e.key.toLowerCase() === 'f' && m instanceof HTMLVideoElement) void (document.fullscreenElement ? document.exitFullscreen() : m.requestFullscreen()).catch(() => { /* refusé */ });
+    else if (e.key.toLowerCase() === 'n' && idx < list.length - 1) void play(idx + 1);
+    else if (e.key.toLowerCase() === 'p' && idx > 0) void play(idx - 1);
   };
   w.onclose = free;
 
-  if (Array.isArray(arg)) {
-    const p = arg as Path, dir = p.slice(0, -1);
+  const demarrer = (p: Path) => {
+    const dir = p.slice(0, -1);
+    w.arg = p;
     fs().list(dir).then(es => {
       list = es.filter(e => !e.dir && isMediaName(e.name)).map(e => [...dir, e.name]).sort((a, b) => a.at(-1)!.localeCompare(b.at(-1)!, 'fr', { numeric: true }));
       if (!list.length) list = [p];
     }, () => { list = [p]; }).finally(() => play(Math.max(0, list.findIndex(x => x.at(-1) === p.at(-1)))));
-  }
+  };
+  const ouvrir = async () => { const p = await choisir(w.el, { titre: 'Ouvrir une vidéo ou une musique', depart: list[idx]?.slice(0, -1) ?? [], filtre: e => isMediaName(e.name), accept: 'audio/*,video/*' }); if (p) demarrer(p); };
+  stage.addEventListener('click', e => { if ((e.target as Element).closest('[data-open]')) void ouvrir(); });
+  if (Array.isArray(arg)) demarrer(arg as Path);
 }

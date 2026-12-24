@@ -34,12 +34,13 @@
       <svg id="tBat" viewBox="0 0 24 24"><rect x="2.5" y="7.5" width="17" height="9" rx="2"/><path d="M21.5 10.5v3"/><rect id="tBatF" x="4.5" y="9.5" width="11" height="5" rx=".8" fill="currentColor" stroke="none"/><path id="tBatC" d="M12 8.2l-2.6 4.3h3.2L10.4 16" stroke-width="1.6" hidden/></svg>
     </button>
     <button id="clk" data-panel="cal" aria-label="Date et notifications"><span id="cT"></span><small id="cD"></small></button>
+    <button id="showd" title="Afficher le bureau (Ctrl + Alt + D)" aria-label="Afficher le bureau"></button>
   </div>
 </nav>
 
 <div id="menu" class="panel" hidden>
-  <input id="q" placeholder="Rechercher des applis et des fichiers" aria-label="Rechercher" autocomplete="off">
-  <div id="home"><h4>Épinglées <button class="hb" id="allB">Toutes les applis ›</button></h4><div id="pins"></div><h4>Récents</h4><div id="recent"></div></div>
+  <input id="q" placeholder="Rechercher une appli, un fichier, un réglage…" aria-label="Rechercher" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="mres">
+  <div id="home"><h4>Applis <button class="hb" id="allB">Toutes les applis ›</button></h4><div id="pins"></div><h4>Récents</h4><div id="recent"></div></div>
   <div id="all" hidden><h4>Toutes les applis <button class="hb" id="allX">‹ Retour</button></h4><div id="alist"></div></div>
   <div id="res" hidden><h4>Résultats</h4><div id="mres"></div><div id="mdocs"></div></div>
   <footer><button class="user" id="usr"><b class="av" id="avL"></b><span id="usrN"></span></button><button id="pw" aria-label="Alimentation"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button></footer>

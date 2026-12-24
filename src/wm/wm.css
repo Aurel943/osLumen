@@ -1,9 +1,12 @@
 .win{position:absolute;display:flex;flex-direction:column;background:var(--win);border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh);overflow:hidden;animation:pop .18s ease-out}
 .win:not(.act){box-shadow:0 8px 24px rgba(0,0,0,.2)}
 .win.max{left:0!important;top:0!important;width:100%!important;height:100%!important;border-radius:0;border:0}
-.win.min{opacity:0;transform:translateY(40px) scale(.9);pointer-events:none;transition:opacity .18s,transform .18s}
+.win{transition:opacity .16s,transform .2s cubic-bezier(.2,.8,.2,1);outline:none}
+.win.min{opacity:0;transform:translate(var(--mx,0),var(--my,40px)) scale(.25);pointer-events:none;visibility:hidden;transition:opacity .18s,transform .2s ease-in,visibility 0s .2s}
 .win.closing{opacity:0;transform:scale(.95);transition:opacity .15s,transform .15s}
-.win.drag{transition:none;opacity:.96}
+.win.drag{transition:none;will-change:transform}
+.win.drag .bd,.win.size .bd{pointer-events:none}
+.win.size{transition:none}
 @keyframes pop{from{opacity:0;transform:scale(.94)}}
 .tb{display:flex;align-items:center;gap:9px;height:38px;padding-left:12px;flex:none;background:var(--win2);touch-action:none}
 .win.act .tb{background:color-mix(in srgb,var(--ac) 9%,var(--win2))}
@@ -14,16 +17,21 @@
 .tb .b-x:hover{background:#d93f3f;color:#fff}
 .bd{flex:1;position:relative;overflow:auto;min-height:0}
 .rz{position:absolute;z-index:3}
-.rz.e{right:0;top:38px;bottom:8px;width:6px;cursor:ew-resize}
-.rz.s{bottom:0;left:0;right:8px;height:6px;cursor:ns-resize}
-.rz.se{right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize}
+.rz.e,.rz.w{top:10px;bottom:10px;width:5px;cursor:ew-resize}.rz.e{right:0}.rz.w{left:0}
+.rz.n,.rz.s{left:10px;right:10px;height:5px;cursor:ns-resize}.rz.n{top:0;height:4px}.rz.s{bottom:0}
+.rz.ne,.rz.nw,.rz.se,.rz.sw{width:12px;height:12px}
+.rz.nw{left:0;top:0;cursor:nwse-resize}.rz.se{right:0;bottom:0;cursor:nwse-resize}
+.rz.ne{right:0;top:0;width:7px;height:7px;cursor:nesw-resize}.rz.sw{left:0;bottom:0;cursor:nesw-resize}
 .win.max .rz{display:none}
 .dlg{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:rgba(0,0,0,.35);animation:pop .12s}
-.dlg form{width:min(340px,90%);background:var(--win);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:18px;box-shadow:var(--sh)}
+.dlg form{width:min(380px,92%);background:var(--win);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:18px;box-shadow:var(--sh)}
 .dlg p{margin:0 0 12px;font-weight:600}
 .dlg input{width:100%;font-size:16px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win2)}
 .avec fieldset{border:0;margin:0;padding:0;max-height:220px;overflow:auto;display:grid;gap:2px}.avec label{display:flex;align-items:center;gap:10px;padding:8px;border-radius:6px}.avec label:hover{background:var(--hov)}.avec input{width:auto;accent-color:var(--ac)}.avec .tj{margin-top:8px;border-top:1px solid var(--line);border-radius:0;padding-top:12px}
-.dlg div{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.dlg div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:14px}
+.pri.danger{background:#c9372c}
+.dlg .ghost:hover{background:var(--line)}
+.dlg form{overflow-wrap:anywhere}
 .ghost{padding:7px 14px;border-radius:6px;background:var(--hov)}
 .fbar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--win2)}
 .fbar>button,.fbar label{padding:6px 10px;border-radius:6px;font-size:13px;display:flex;align-items:center;gap:6px}
@@ -36,3 +44,10 @@
 .sf-scr button{position:absolute;padding:0;border:2px solid transparent;background-clip:padding-box;border-radius:5px;background-color:color-mix(in srgb,var(--ink) 14%,transparent)}
 .sf-scr button:hover,.sf-scr button:focus-visible{background-color:var(--ac);outline:none}
 .win.away{display:none}
+/* Aperçu réduit d'une fenêtre. */
+.apc{position:relative;overflow:hidden;border-radius:6px;background:var(--win);color:var(--ink);pointer-events:none;box-shadow:0 0 0 1px var(--line)}
+.apc.vide{display:grid;place-items:center;min-width:120px;min-height:80px}
+.apc-w{display:flex;flex-direction:column;transform-origin:0 0;text-align:left;font-weight:400}
+.apc-w *{animation:none!important;transition:none!important}
+/* La fenêtre elle-même reçoit le clavier à l’ouverture : son titre coloré suffit à la montrer. */
+.win:focus-visible{outline:none}

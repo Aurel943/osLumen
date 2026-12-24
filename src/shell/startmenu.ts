@@ -1,31 +1,86 @@
-import { $, esc } from '../core/dom';
+import { $, $$, esc } from '../core/dom';
+import { G, tile } from '../core/glyphs';
+import { calculer } from '../core/calcul';
 import { fs, showPath, type Entry, type Path } from '../fs';
-import { getRecent } from '../fs/recent';
+import { getRecent, removeRecent } from '../fs/recent';
 import { getApps, ico, openApp } from '../wm/wm';
 import { openFile } from '../apps/openFile';
 import { fileIco } from '../apps/fileIcon';
 import { closePanels } from './panelBase';
-import { powerMenu } from './session';
-import { installedApps, launchInstalled, letterIco } from '../system/launcher';
+import { doPower, lock, powerMenu } from './session';
+import { installedApps, launchInstalled, letterIco, type Installed } from '../system/launcher';
 import { toast } from './toast';
+import { menu, type MenuItem } from './contextmenu';
+import { pinItems } from './epingles';
 import { inTauri } from '../core/env';
 import { plier } from '../fs/texte';
 import { S } from '../settings/state';
+import { rang } from './rang';
+import { REGLAGES } from './reglages';
+import { voisinEcran } from './fleches';
 
-const appRow = (a: string, APPS = getApps()) => `<button class="row1" data-app="${a}">${ico(a, 32)}<span><b>${APPS[a].n}</b><small>Appli Lumen</small></span></button>`;
-const instRow = (i: { id: number; name: string }) => `<button class="row1" data-inst="${i.id}">${letterIco(i.name, 32)}<span><b>${esc(i.name)}</b><small>Appli de l’ordinateur</small></span></button>`;
-const row = (p: Path, e: Entry, where: string) =>
-  `<button class="row1" data-p="${esc(JSON.stringify(p))}">${fileIco(e, 32)}<span><b>${esc(p.at(-1))}</b><small>${esc(where)}</small></span></button>`;
+const ligne = (attrs: string, icone: string, titre: string, sous: string) => `<button class="row1" ${attrs}>${icone}<span><b>${titre}</b><small>${sous}</small></span></button>`;
+const appRow = (a: string, APPS = getApps()) => ligne(`data-app="${a}"`, ico(a, 32), APPS[a].n, 'Appli Lumen');
+const instRow = (i: Installed) => ligne(`data-inst="${i.id}"`, letterIco(i.name, 32), esc(i.name), 'Appli de l’ordinateur');
+const row = (p: Path, e: Entry, where: string) => ligne(`data-p="${esc(JSON.stringify(p))}"`, fileIco(e, 32), esc(p.at(-1)), esc(where));
 /** Chemins existants, avec leur description. */
 const withStat = async (ps: Path[]): Promise<[Path, Entry][]> =>
   (await Promise.all(ps.map(async p => [p, await fs().stat(p)] as const))).filter((x): x is [Path, Entry] => !!x[1]);
 
+/** Actions proposées par la recherche. */
+const ACTIONS: [string, string, () => void][] = [
+  ['Verrouiller', 'écran session lock', lock],
+  ['Éteindre', 'arrêter ordinateur arrêt', () => void doPower('shutdown')],
+  ['Redémarrer', 'ordinateur relancer', () => void doPower('reboot')],
+  ['Mettre en veille', 'ordinateur sommeil suspendre', () => void doPower('suspend')],
+];
+
 let token = 0;
+/** Fichiers trouvés à la frappe précédente : ils restent affichés tant que les nouveaux ne sont pas là. */
+let fichiers: [Path, Entry][] = [];
+let installees: Installed[] = [];
+/** Entrée tapée avant l'arrivée des fichiers, alors que rien d'autre ne correspond : on attend le résultat. */
+let attente = false, choisi = false;
+
+/** Lignes de résultats, la meilleure d'abord : calcul, applis, actions et réglages, fichiers, web. */
+function resultats(brut: string): string {
+  const q = plier(brut), APPS = getApps(), l: [number, string][] = [];
+  const ajoute = (r: number, html: string) => { if (r < Infinity) l.push([r, html]); };
+  for (const a of Object.keys(APPS)) if (!APPS[a].hidden) ajoute(rang(brut, APPS[a].n, APPS[a].k), appRow(a, APPS));
+  let n = 0;
+  for (const i of installees) { const r = rang(brut, i.name); if (r < Infinity && n++ < 8) ajoute(r + 0.2, instRow(i)); }
+  ACTIONS.forEach(([t, k], i) => ajoute(rang(brut, t, k) + 0.4, ligne(`data-act="${i}"`, tile('#5f6e7d', G.lock, 32), t, 'Action')));
+  if (q.length > 1) REGLAGES.map(([t, c, k]) => [rang(brut, t, k) + 0.5, t, c] as const).filter(x => x[0] < Infinity).sort((a, b) => a[0] - b[0]).slice(0, 4)
+    .forEach(([r, t, c]) => ajoute(r, ligne(`data-app="settings" data-arg="${esc(`${c}#${t}`)}"`, ico('settings', 32), esc(t), 'Paramètres')));
+  l.sort((a, b) => a[0] - b[0]);
+  const v = calculer(brut), res = v === null ? '' : v.toLocaleString('fr-FR', { maximumFractionDigits: 10 });
+  return (v === null ? '' : ligne(`data-calc="${esc(String(v).replace('.', ','))}"`, ico('calc', 32), `= ${esc(res)}`, 'Entrée pour copier le résultat'))
+    + l.map(x => x[1]).join('')
+    + fichiers.map(([p, e]) => row(p, e, showPath(p.slice(0, -1)) || 'Ce PC')).join('')
+    + ligne(`data-app="web" data-arg="${esc(brut)}"`, ico('web', 32), esc(brut), 'Rechercher sur le web');
+}
+
+const lignes = () => $$('#res .row1');
+const cle = (b?: Element | null) => (b ? JSON.stringify({ ...(b as HTMLElement).dataset }) : '');
+/** Met en avant un résultat : c'est lui qu'Entrée ouvre. */
+function viser(b: HTMLElement | undefined): void {
+  lignes().forEach((x, i) => { x.id = 'mr' + i; x.classList.toggle('sel', x === b); });
+  const q = $('#q');
+  if (b) { q.setAttribute('aria-activedescendant', b.id); b.scrollIntoView({ block: 'nearest' }); } else q.removeAttribute('aria-activedescendant');
+}
+function poser(brut: string): void {
+  const avant = choisi ? cle($('#res .sel')) : '';
+  $('#mres').innerHTML = resultats(brut);
+  const l = lignes();
+  viser(l.find(x => avant && cle(x) === avant) ?? l[0]);
+}
+
 /** Menu Démarrer : applis épinglées et fichiers récents, ou résultats de recherche quand on tape. */
 export async function renderMenu(): Promise<void> {
   const t = ++token, APPS = getApps();
-  const q = plier($<HTMLInputElement>('#q').value.trim());
+  const brut = $<HTMLInputElement>('#q').value.trim(), q = plier(brut);
   const all = !q && !$('#all').hidden;
+  attente = false; choisi = false;
   $('#home').hidden = !!q || all; $('#res').hidden = !q;
   const vis = Object.keys(APPS).filter(a => !APPS[a].hidden);
   if (all) {
@@ -37,6 +92,7 @@ export async function renderMenu(): Promise<void> {
     return;
   }
   if (!q) {
+    fichiers = [];
     $('#pins').innerHTML = vis.map(a => `<button class="pin" data-app="${a}">${ico(a, 36)}<span>${APPS[a].n}</span></button>`).join('');
     const rs = await withStat(getRecent());
     if (t !== token) return;
@@ -45,44 +101,98 @@ export async function renderMenu(): Promise<void> {
       : '<p class="mempty">Les fichiers que vous ouvrez apparaîtront ici.</p>';
     return;
   }
-  const apps = vis.filter(a => plier(APPS[a].n).includes(q) || (q.length > 2 && !!APPS[a].k?.includes(q))).map(a => appRow(a, APPS));
-  const [found, inst] = await Promise.all([fs().search(q, 12).catch(() => []).then(withStat), installedApps()]);
-  if (t !== token) return;
-  const others = inst.filter(i => plier(i.name).includes(q)).slice(0, 8).map(instRow);
-  const files = found.map(([p, e]) => row(p, e, showPath(p.slice(0, -1)) || 'Ce PC'));
-  const brut = $<HTMLInputElement>('#q').value.trim();
-  const web = `<button class="row1" data-app="web" data-arg="${esc(brut)}">${ico('web', 32)}<span><b>${esc(brut)}</b><small>Rechercher sur le web</small></span></button>`;
-  $('#mres').innerHTML = [...apps, ...others, ...files, web].join('');
   const docs = $('#mdocs');
-  if (!S.contenu || q.length < 3) { docs.innerHTML = ''; return; }
+  // Applis, réglages et calculs tout de suite ; les fichiers dès qu'ils sont trouvés.
+  fichiers = fichiers.filter(([p]) => plier(p.at(-1)!).includes(q));
+  docs.innerHTML = '';
+  poser(brut);
+  const [found, inst] = await Promise.all([fs().search(brut, 12).catch(() => []).then(withStat), installedApps()]);
+  if (t !== token) return;
+  fichiers = found; installees = inst;
+  poser(brut);
+  if (attente) { attente = false; lignes()[0]?.click(); return; }
+  if (!S.contenu || q.length < 3) return;
   // Une frappe rapide ne lance qu'une recherche.
   await new Promise(r => setTimeout(r, 180));
   if (t !== token) return;
   const noms = new Set(found.map(([p]) => p.join('/')));
   const hits = (await fs().searchText(brut, 10).catch(() => [])).filter(x => !noms.has(x.path.join('/'))).slice(0, 6);
   if (t !== token) return;
-  docs.innerHTML = hits.length ? '<h4>Dans vos documents</h4>' + hits.map(x => `<button class="row1" data-p="${esc(JSON.stringify(x.path))}">${fileIco({ name: x.path.at(-1)!, dir: false, image: false }, 32)}<span><b>${esc(x.path.at(-1))}</b><small>${esc(x.before)}<mark>${esc(x.hit)}</mark>${esc(x.after)}</small></span></button>`).join('') : '';
+  docs.innerHTML = hits.length ? '<h4>Dans vos documents</h4>' + hits.map(x => ligne(`data-p="${esc(JSON.stringify(x.path))}"`, fileIco({ name: x.path.at(-1)!, dir: false, image: false }, 32), esc(x.path.at(-1)), `${esc(x.before)}<mark>${esc(x.hit)}</mark>${esc(x.after)}`)).join('') : '';
+  viser($('#res .sel') ?? undefined);
+}
+
+/** Boutons du menu qu'on parcourt aux flèches, hors recherche. */
+const parcours = () => $$('#menu .pin,#menu .row1,#menu .hb,#menu footer button').filter(b => b.offsetParent);
+
+/** Menu ouvert : ce qu'on tape va à la recherche, même si le clavier est ailleurs. Vrai si le menu est ouvert. */
+export function typeInMenu(e: KeyboardEvent): boolean {
+  if ($('#menu').hidden) return false;
+  const q = $<HTMLInputElement>('#q');
+  if (document.activeElement !== q && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'Backspace' || (e.key.length === 1 && e.key !== ' '))) q.focus();
+  return true;
+}
+
+function clavier(e: KeyboardEvent): void {
+  const q = $<HTMLInputElement>('#q'), dansQ = e.target === q, l = lignes();
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (dansQ && !$('#res').hidden) {
+    const i = l.findIndex(x => x.classList.contains('sel'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { choisi = true; viser(l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length]); }
+    else if (e.key === 'Enter') {
+      // Seule la recherche sur le web correspond : les fichiers ne sont peut-être pas encore arrivés.
+      if (l.length === 1 && !choisi && !fini) { attente = true; } else (l[i] ?? l[0])?.click();
+    } else return;
+    e.preventDefault(); return;
+  }
+  if (!/^Arrow/.test(e.key)) return;
+  const tous = parcours(), ici = document.activeElement as HTMLElement;
+  if (dansQ) { if (e.key !== 'ArrowDown') return; (tous.find(b => b.matches('.pin,.row1')) ?? tous[0])?.focus(); }
+  else if (tous.includes(ici)) { const n = voisinEcran(tous, ici, e.key); if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } else if (e.key === 'ArrowUp') q.focus(); }
+  else return;
+  e.preventDefault();
+}
+/** La recherche en cours est terminée. */
+let fini = true;
+
+function contexte(e: MouseEvent): void {
+  const b = (e.target as Element).closest<HTMLElement>('[data-app],[data-p],[data-inst]');
+  e.preventDefault(); if (!b) return;
+  const it: MenuItem[] = [['Ouvrir', () => b.click()]], a = b.dataset.app;
+  if (a && !b.dataset.arg) it.push('-', ...pinItems(a));
+  if (b.dataset.p) {
+    const p = JSON.parse(b.dataset.p) as Path;
+    it.push(['Ouvrir l’emplacement', () => openApp('files', p.slice(0, -1))]);
+    if (b.closest('#recent')) it.push('-', ['Retirer des récents', () => { removeRecent(p); void renderMenu(); }]);
+  }
+  menu(e.clientX, e.clientY, it);
 }
 
 export function initStartMenu(): void {
   const q = $<HTMLInputElement>('#q');
-  q.oninput = () => { $('#all').hidden = true; renderMenu(); };
-  q.onkeydown = e => { if (e.key === 'Enter') { const f = $('#mres [data-app],#mres [data-inst],#mres [data-p]'); f && f.click(); } };
-  $('#allB').onclick = () => { $('#all').hidden = false; renderMenu(); };
-  $('#allX').onclick = () => { $('#all').hidden = true; renderMenu(); };
+  const chercher = () => { fini = false; const p = renderMenu(), t = token; void p.finally(() => { if (t === token) fini = true; }); };
+  q.oninput = () => { $('#all').hidden = true; $('#res').scrollTop = 0; chercher(); };
+  $('#menu').addEventListener('keydown', clavier);
+  $('#menu').addEventListener('contextmenu', contexte);
+  $('#res').addEventListener('pointermove', e => { const b = (e.target as Element).closest<HTMLElement>('.row1'); if (b && !b.classList.contains('sel')) { choisi = true; lignes().forEach(x => x.classList.toggle('sel', x === b)); q.setAttribute('aria-activedescendant', b.id); } });
+  $('#allB').onclick = () => { $('#all').hidden = false; void renderMenu(); };
+  $('#allX').onclick = () => { $('#all').hidden = true; void renderMenu(); };
   $('#menu').addEventListener('click', e => {
-    const b = (e.target as Element).closest<HTMLElement>('[data-app],[data-p],[data-inst]'); if (!b) return;
+    const b = (e.target as Element).closest<HTMLElement>('[data-app],[data-p],[data-inst],[data-act],[data-calc]'); if (!b) return;
     closePanels();
-    if (b.dataset.app) openApp(b.dataset.app, b.dataset.arg);
-    else if (b.dataset.inst) {
+    const d = b.dataset;
+    if (d.app) openApp(d.app, d.arg);
+    else if (d.act) ACTIONS[+d.act][2]();
+    else if (d.calc) navigator.clipboard?.writeText(d.calc).then(() => toast('Résultat copié', d.calc, null), () => toast('Copie impossible', d.calc, 'error'));
+    else if (d.inst) {
       const name = b.querySelector('b')?.textContent ?? 'L’appli';
-      launchInstalled(+b.dataset.inst).then(() => toast(`${name} démarre…`), err => toast('Lancement impossible', String(err)));
+      launchInstalled(+d.inst).then(() => toast(`${name} démarre…`), err => toast('Lancement impossible', String(err)));
     }
-    else openFile(JSON.parse(b.dataset.p!));
+    else void openFile(JSON.parse(d.p!));
   });
-  $('#usr').onclick = () => openApp('settings');
+  $('#usr').onclick = () => openApp('settings', 'compte');
   $('#pw').onclick = e => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    powerMenu(r.left - 150, r.top - 6);
+    void powerMenu(r.left - 150, r.top - 6);
   };
 }

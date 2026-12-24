@@ -1,9 +1,10 @@
 import './paint.css';
-import { $, $$, esc } from '../../core/dom';
+import { $, $$ } from '../../core/dom';
 import { fs, freeName, FsError, showPath, type Path } from '../../fs';
 import { addRecent } from '../../fs/recent';
 import { close, type Win } from '../../wm/wm';
-import { ask } from '../../wm/dialog';
+import { ask, askSave } from '../../wm/dialog';
+import { choisir } from '../choisir';
 import { toast } from '../../shell/toast';
 import { printNode } from '../../system/print';
 import { constrain, fill, hexRgb, type Pt, type Shape } from './outils';
@@ -22,12 +23,14 @@ const MAX_IMG = 40e6;
 
 /** Dessin : pinceau, formes, remplissage, annulation, ouverture d'une image, enregistrement en PNG dans Images. */
 export function initPaint(w: Win, arg?: unknown): void {
-  w.body.innerHTML = `<div class="pt"><div class="fbar"><button data-a="open">Ouvrir…</button><button data-a="save" class="pri">Enregistrer</button><button data-a="print">Imprimer</button><button data-a="undo" title="Annuler (Ctrl + Z)" aria-label="Annuler" disabled>${I('<path d="M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2"/>')}</button><button data-a="redo" title="Rétablir (Ctrl + Y)" aria-label="Rétablir" disabled>${I('<path d="M15 7l5 5-5 5M20 12H10a5 5 0 0 0 0 10h2"/>')}</button><span class="sp"></span><button data-a="clr">Tout effacer</button></div>
+  w.body.innerHTML = `<div class="pt"><div class="fbar"><button data-a="open">Ouvrir…</button><button data-a="save" class="pri" title="Ctrl + S">Enregistrer</button><button data-a="as" title="Ctrl + Maj + S">Enregistrer sous</button><button data-a="print">Imprimer</button><button data-a="undo" title="Annuler (Ctrl + Z)" aria-label="Annuler" disabled>${I('<path d="M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2"/>')}</button><button data-a="redo" title="Rétablir (Ctrl + Y)" aria-label="Rétablir" disabled>${I('<path d="M15 7l5 5-5 5M20 12H10a5 5 0 0 0 0 10h2"/>')}</button><span class="sp"></span><button data-a="clr">Tout effacer</button></div>
 <div class="fbar"><div class="tools" role="group" aria-label="Outils">${TOOLS.map(([t, n, g]) => `<button data-t="${t}" title="${n}" aria-label="${n}" aria-pressed="${t === 'pen'}" class="${t === 'pen' ? 'on' : ''}">${I(g)}</button>`).join('')}</div><label class="full" hidden><input type="checkbox"> Plein</label><div class="sw">${COL.map((c, i) => `<button data-c="${c}" style="background:${c}" class="${i ? '' : 'on'}" aria-label="Couleur ${c}"></button>`).join('')}<input type="color" value="#1b1d21" title="Autre couleur" aria-label="Autre couleur"></div><label>Taille <input type="range" min="1" max="40" value="6" aria-label="Taille du trait"></label></div><div class="cv"><canvas></canvas></div></div>`;
   const cv = $<HTMLCanvasElement>('canvas', w.body), box = $('.cv', w.body), ctx = cv.getContext('2d', { willReadFrequently: true })!;
   const rng = $<HTMLInputElement>('input[type=range]', w.body), other = $<HTMLInputElement>('input[type=color]', w.body), full = $('.full', w.body), solid = $<HTMLInputElement>('input', full);
   const btn = (a: string) => $<HTMLButtonElement>(`[data-a=${a}]`, w.body);
   let col = COL[0], tool: Tool = 'pen', image = false, name = '', dirty = false;
+  /** Fichier écrit par Dessin dans cette fenêtre : Enregistrer le met à jour sans redemander de nom. */
+  let file: Path | null = null;
   const title = () => w.title(`${dirty ? '• ' : ''}${name || 'Dessin'}${name ? ' – Dessin' : ''}`);
 
   // ---------------------------------------------------------------- Toile
@@ -124,29 +127,14 @@ export function initPaint(w: Win, arg?: unknown): void {
     if (iw * ih > MAX_IMG) { toast('Image trop grande', `${iw} × ${ih} points : Dessin s’arrête à 40 millions.`, 'error'); return; }
     image = true; cv.width = iw; cv.height = ih; cv.style.width = cv.style.height = '';
     box.classList.add('img'); white(); ctx.drawImage(im, 0, 0, iw, ih);
-    past = []; next = []; dirty = false; name = n; buttons(); title();
+    past = []; next = []; dirty = false; name = n; file = null; buttons(); title();
   };
   const load = (p: Path) => fs().readImage(p).then(u => show(u, p.at(-1)!), e => toast('Lecture impossible', (e as Error).message, 'error'));
   /** Avant de remplacer le dessin en cours. */
-  const sure = (f: () => void) => { if (dirty) ask(w.el, 'Abandonner le dessin en cours ?', null, f); else f(); };
+  const sure = (f: () => void) => { if (dirty) askSave(w.el, 'Enregistrer le dessin en cours ?', () => void save(false, f), f); else f(); };
   const choose = async () => {
-    const pics = fs().special.pictures, l = (await fs().list(pics).catch(() => [])).filter(x => x.image);
-    const d = document.createElement('div');
-    d.className = 'pdlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Ouvrir une image');
-    d.innerHTML = `<div class="pbox"><b>Ouvrir une image</b><div class="plist">${l.map((x, i) => `<button data-i="${i}">${esc(x.name)}</button>`).join('') || '<p>Aucune image dans le dossier Images.</p>'}</div><div class="pend"><label class="ghost" tabindex="0">Autre image…<input type="file" accept="image/*" hidden></label><button class="ghost" data-x>Annuler</button></div></div>`;
-    w.el.append(d);
-    const shut = () => { d.remove(); };
-    d.onclick = e => {
-      const t = e.target as HTMLElement, i = t.closest<HTMLElement>('[data-i]')?.dataset.i;
-      if (t === d || t.closest('[data-x]')) shut();
-      if (i) { shut(); const p = [...pics, l[+i].name]; sure(() => { w.arg = p; void load(p); }); }
-    };
-    d.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } if (e.key === 'Enter' && (e.target as Element).matches('label')) $('input', d).click(); };
-    $<HTMLInputElement>('input', d).onchange = e => {
-      const f = (e.target as HTMLInputElement).files?.[0]; shut(); if (!f) return;
-      sure(() => { const u = URL.createObjectURL(f); w.arg = undefined; void show(u, f.name).finally(() => URL.revokeObjectURL(u)); });
-    };
-    $<HTMLElement>('.plist button,[data-x]', d).focus();
+    const p = await choisir(w.el, { titre: 'Ouvrir une image', depart: fs().special.pictures, filtre: e => e.image, accept: 'image/*' });
+    if (p) sure(() => { w.arg = p; void load(p); });
   };
   /** Ce qui s'enregistre : l'image entière, ou la partie visible de la toile libre. */
   const output = (): HTMLCanvasElement => {
@@ -156,21 +144,24 @@ export function initPaint(w: Win, arg?: unknown): void {
     t.getContext('2d')!.drawImage(cv, 0, 0);
     return t;
   };
-  const save = async () => {
+  const ecrire = async (p: Path, apres?: () => void) => {
+    try {
+      await fs().writeImage(p, output().toDataURL('image/png'));
+      dirty = false; name = p.at(-1)!; file = p; title(); addRecent(p);
+      toast('Dessin enregistré', showPath(p), null); apres?.();
+    } catch (e) {
+      if (e instanceof FsError && e.code === 'full') toast('Dessin gardé pour cette session', 'Le stockage du navigateur est plein.', 'error');
+      else toast('Enregistrement impossible', (e as Error).message, 'error');
+    }
+  };
+  const save = async (as = false, apres?: () => void) => {
+    if (file && !as) { void ecrire(file, apres); return; }
     const pics = fs().special.pictures, base = name ? name.replace(/\.\w+$/, '').replace(/ \(modifié\)$/, '') + ' (modifié)' : 'Dessin';
-    ask(w.el, 'Nom du dessin', await freeName(pics, base, '.png'), async v => {
-      if (!/\.png$/i.test(v)) v += '.png';
-      if (!(await fs().stat(pics))) await fs().mkdir(pics).catch(() => { /* déjà là */ });
-      const n = await fs().stat([...pics, v]) ? await freeName(pics, v.replace(/\.png$/i, ''), '.png') : v, p = [...pics, n];
-      try {
-        await fs().writeImage(p, output().toDataURL('image/png'));
-        dirty = false; name = n; title(); addRecent(p);
-        toast('Dessin enregistré', showPath(p));
-      } catch (e) {
-        if (e instanceof FsError && e.code === 'full') toast('Dessin gardé pour cette session', 'Le stockage du navigateur est plein.');
-        else toast('Enregistrement impossible', (e as Error).message);
-      }
-    });
+    if (!(await fs().stat(pics))) await fs().mkdir(pics).catch(() => { /* déjà là */ });
+    const c = await choisir(w.el, { titre: 'Enregistrer le dessin', depart: file?.slice(0, -1) ?? pics, nom: file?.at(-1) ?? await freeName(pics, base, '.png'), filtre: e => e.image });
+    if (!c) return;
+    const n = c.at(-1)!, p = [...c.slice(0, -1), /\.png$/i.test(n) ? n : n + '.png'];
+    if (await fs().stat(p)) ask(w.el, `« ${p.at(-1)} » existe déjà. Remplacer son contenu ?`, null, () => void ecrire(p, apres)); else void ecrire(p, apres);
   };
   const print = () => {
     const o = output(), d = document.createElement('div'), im = new Image();
@@ -179,17 +170,17 @@ export function initPaint(w: Win, arg?: unknown): void {
   };
   $('.fbar', w.body).onclick = e => {
     const x = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
-    if (x === 'undo') undo(); if (x === 'redo') redo(); if (x === 'open') void choose(); if (x === 'save') void save(); if (x === 'print') print();
+    if (x === 'undo') undo(); if (x === 'redo') redo(); if (x === 'open') void choose(); if (x === 'save') void save(); if (x === 'as') void save(true); if (x === 'print') print();
     if (x === 'clr') { const b = copy(); white(); remember(b); }
   };
   w.onkey = e => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || w.el.querySelector('.dlg,.pdlg')) return;
-    const k = e.key.toLowerCase(), f = k === 'z' ? (e.shiftKey ? redo : undo) : k === 'y' ? redo : k === 's' ? () => void save() : k === 'o' ? () => void choose() : k === 'p' ? print : null;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || w.el.querySelector('.dlg')) return;
+    const k = e.key.toLowerCase(), f = k === 'z' ? (e.shiftKey ? redo : undo) : k === 'y' ? redo : k === 's' ? () => void save(e.shiftKey) : k === 'o' ? () => void choose() : k === 'p' ? print : null;
     if (f) { e.preventDefault(); f(); }
   };
   w.canClose = () => {
     if (!dirty) return true;
-    ask(w.el, 'Fermer sans enregistrer le dessin ?', null, () => { dirty = false; close(w); });
+    askSave(w.el, `Enregistrer ${name ? `« ${name} »` : 'le dessin'} ?`, () => void save(false, () => close(w)), () => { dirty = false; close(w); });
     return false;
   };
   size(); title();

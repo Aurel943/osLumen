@@ -31,15 +31,22 @@ export function initClock(w: Win): void {
     $<HTMLInputElement>('[name=l]', fm).value = ''; $$<HTMLInputElement>('[name=d]', fm).forEach(i => { i.checked = false; });
     alarms();
   };
+  /** N'écrit que ce qui change : la page n'est pas recalculée pour rien. */
+  const mettre = (s: string, v: string) => { const e = $(s, B); if (e.textContent !== v) e.textContent = v; };
+  let iv = 0;
   const tick = () => {
+    clearTimeout(iv);
     alarms();
-    const n = new Date();
-    $('.big', B).textContent = n.toLocaleTimeString('fr-FR');
-    $('.dt', B).textContent = n.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    $('.chr', B).textContent = f(el());
-    $('.tml', B).textContent = timer.end ? 'Il reste ' + f(timer.end - Date.now()).slice(0, 5) : '';
+    const n = new Date(), jour = n.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    mettre('.big', n.toLocaleTimeString('fr-FR'));
+    mettre('.dt', jour[0].toUpperCase() + jour.slice(1));
+    mettre('.chr', f(el()));
+    mettre('.tml', timer.end ? 'Il reste ' + f(Math.max(0, timer.end - Date.now())).slice(0, 5) : '');
+    // Dix fois par seconde seulement pour un chronomètre visible ; sinon, au changement de seconde.
+    iv = window.setTimeout(tick, run && !w.el.classList.contains('min') ? 100 : 1005 - n.getMilliseconds());
   };
-  const iv = setInterval(tick, 100); w.onclose = () => clearInterval(iv);
+  w.onclose = () => clearTimeout(iv);
+  w.onkey = e => { if (e.key === ' ' && !(e.target as Element).closest?.('button,input')) { e.preventDefault(); $('[data-a=go]', B).click(); } };
   B.onclick = e => {
     const al = (e.target as Element).closest<HTMLElement>('[data-al],[data-ax]')?.dataset;
     if (al?.al) { saveAlarms(loadAlarms().map(x => (x.id !== al.al ? x : x.on ? { ...x, on: false } : arm(x)))); alarms(); return; }

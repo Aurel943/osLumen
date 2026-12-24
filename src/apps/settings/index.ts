@@ -21,7 +21,7 @@ import { clearClipboard } from '../../shell/clipboard';
 import { canInstall, installSite } from '../../system/offline';
 import { getAutostart, isFullscreen, setAutostart, setFullscreen, setShellMode } from '../../system/window';
 import { U, installAll, pending, refreshUpdates } from '../../system/updates';
-import { on } from '../../core/bus';
+import { emit, on } from '../../core/bus';
 import { setBrightness } from '../../system/brightness';
 import { checkNight } from '../../system/nuit';
 import { devicesSection, displaysSection, hwChange, hwClick, hwLoad } from './hardware';
@@ -71,7 +71,10 @@ export function initSettings(w: Win, arg?: unknown): void {
   const app = inTauri(), isCat = (a: unknown): a is Cat => CATS.some(([c]) => c === a);
   let full = false, session = false, auto: boolean | null = null, pinEdit = false, exe: ExeSupport | null = null, reader: boolean | null = null;
   let adminAsked = false, conseil: number | null = null;
-  let cat: Cat = isCat(arg) ? arg : 'apparence', query = '';
+  // « catégorie#Titre d'une carte » : montre la carte (recherche du menu Démarrer).
+  const [cat0, carte0] = typeof arg === 'string' ? arg.split('#') : [];
+  let cat: Cat = isCat(cat0) ? cat0 : 'apparence', query = '';
+  if (carte0) w.arg = cat;
   const sync = async () => {
     [full, auto, exe, reader, session] = await Promise.all([isFullscreen().catch(() => false), getAutostart(), exeSupport(), screenReader(), isSession()]);
     conseil = await zoomConseille();
@@ -161,7 +164,13 @@ export function initSettings(w: Win, arg?: unknown): void {
   const open = (c: Cat) => { cat = c; query = q.value = ''; w.arg = c; r(); box.scrollTop = 0; loadAdmin(); };
   // Comptes, services et taille du disque : lus seulement quand on en a besoin.
   const loadAdmin = () => { if (cat === 'admin' || query) { if (cat !== 'admin' && adminAsked) return; adminAsked = true; void adminLoad(w); } };
-  w.reopen = a => { if (isCat(a)) open(a); };
+  /** Amène la carte sous les yeux et la fait briller un instant. */
+  const montrer = (titre?: string) => {
+    const c = titre && ($$('.card', box).find(x => $('span', x)?.textContent?.startsWith(titre)) ?? $$('.sg', box).find(x => $('h3', x).textContent === titre));
+    if (!c) return;
+    c.scrollIntoView({ block: 'center' }); c.classList.add('eclat'); setTimeout(() => c.classList.remove('eclat'), 1600);
+  };
+  w.reopen = a => { if (typeof a !== 'string') return; const [c, t] = a.split('#'); if (isCat(c)) { open(c); montrer(t); } };
   q.oninput = () => { query = q.value.trim(); r(); box.scrollTop = 0; loadAdmin(); };
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
@@ -196,7 +205,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       // En mode Tauri, la réinitialisation ne touche jamais aux vrais fichiers.
       const f = fs();
       return ask(w.el, f.reset ? 'Tout réinitialiser ? Vos fichiers seront supprimés.' : 'Revenir aux réglages de départ ?', null, async () => {
-        store.clear(); resetRecent(); resetSettings(); apply();
+        store.clear(); resetRecent(); resetSettings(); apply(); emit('epingles');
         if (f.reset) await f.reset().catch(() => { /* stockage plein : l'arbre est quand même remis à zéro */ });
         toast('Lumen OS réinitialisé');
       });
@@ -233,7 +242,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     if (!sesChange(w, t) && !hwChange(w, t) && !sysChange(w, t)) adminChange(w, t);
   });
   r();
-  sync();
+  void sync().then(() => montrer(carte0));
   hwLoad(w);
   void sysLoad(w);
   void sesLoad(w);
@@ -241,7 +250,9 @@ export function initSettings(w: Win, arg?: unknown): void {
   rollbackLoad();
   void netLoad(w);
   loadAdmin();
-  on('updates', () => { if (w.el.isConnected) w.refresh!(); });
+  const fini = on('updates', () => { if (w.el.isConnected) w.refresh!(); }), plein = () => { if (w.el.isConnected) void sync(); };
   if (app && !U.info && !U.checking) refreshUpdates();
-  document.addEventListener('fullscreenchange', () => { if (w.el.isConnected) sync(); });
+  document.addEventListener('fullscreenchange', plein);
+  const avant = w.onclose;
+  w.onclose = () => { avant?.(); fini(); document.removeEventListener('fullscreenchange', plein); };
 }
