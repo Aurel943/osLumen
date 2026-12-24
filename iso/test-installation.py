@@ -180,7 +180,10 @@ FIN""")
         self.ok('openvpn' in m.sh('ls /usr/lib/NetworkManager/VPN/'), 'OpenVPN pris en charge')
 
         # Antivirus : signatures, puis le fichier d'essai standard, inoffensif, dans Téléchargements.
-        if m.attendre('ls /var/lib/clamav/daily.c?d /var/lib/clamav/main.c?d', 600 * self.lent, 15):
+        # Pendant l'attente, la souris bouge : sans personne devant lui, l'ordinateur se verrouillerait. ESSAI_SIGNATURES raccourcit l'attente
+        # (en secondes) là où les signatures ne peuvent pas être téléchargées.
+        bouger = "su ada -c 'DISPLAY=:0 xdotool mousemove_relative 1 0 mousemove_relative -- -1 0'"
+        if m.attendre(f'{bouger}; ls /var/lib/clamav/daily.c?d /var/lib/clamav/main.c?d', int(os.environ.get('ESSAI_SIGNATURES', 600 * self.lent)), 15):
             m.sh(f"printf %s {shlex.quote(EICAR)} > /tmp/f; chmod 644 /tmp/f; su ada -c 'cp /tmp/f ~/Téléchargements/facture.exe'; rm /tmp/f")
             self.ok(m.attendre('test ! -e /home/ada/Téléchargements/facture.exe && ls /home/ada/.local/share/app.lumenos.desktop/quarantaine/*.q', 120 * self.lent), 'menace mise en quarantaine')
             self.capture('antivirus')
