@@ -123,6 +123,9 @@ function glisse(g: Glisse): void {
 /** Pixels de l'écran pour un pixel de la page. */
 export const echelle = (): number => (ecrans[0]?.w ?? innerWidth) / innerWidth;
 
+/** Écran principal, celui de la fenêtre de Lumen, en pixels. */
+export const ecranPrincipal = (): Rect => ecrans[0] ?? { x: 0, y: 0, w: innerWidth, h: innerHeight };
+
 const relireEcrans = async () => { ecrans = (await invoke<{ ecrans: Rect[] }>('bureaux_get')).ecrans; };
 
 export async function initExtWindows(): Promise<void> {

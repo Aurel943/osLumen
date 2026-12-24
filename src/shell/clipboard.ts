@@ -48,7 +48,7 @@ const editable = (x: Element | null): x is HTMLElement =>
   !!x && ((x.tagName === 'TEXTAREA') || (x.tagName === 'INPUT' && !['password', 'checkbox', 'radio', 'range', 'button', 'submit', 'file', 'color'].includes((x as HTMLInputElement).type)) || (x as HTMLElement).isContentEditable);
 
 /** Colle le texte dans le champ visé, comme une frappe (annulable avec Ctrl + Z). */
-function insert(text: string): void {
+export function insert(text: string): void {
   const t = target;
   if (!t || !t.isConnected) return;
   t.focus();
@@ -57,6 +57,9 @@ function insert(text: string): void {
     t.dispatchEvent(new Event('input', { bubbles: true }));
   }
 }
+
+/** Champ où l'on écrivait, s'il existe encore. */
+export const champ = (): HTMLElement | null => (target?.isConnected ? target : null);
 
 const preview = (s: string) => esc(s.length > 300 ? s.slice(0, 300) + '…' : s);
 
@@ -108,6 +111,6 @@ export function initClipboard(): void {
   const grab = (e: Event) => { const t = selectedText(e.target); if (t) remember(t); };
   document.addEventListener('copy', grab, true);
   document.addEventListener('cut', grab, true);
-  document.addEventListener('focusin', e => { const t = e.target as Element; if (editable(t) && !t.closest('#clipp')) target = t; });
+  document.addEventListener('focusin', e => { const t = e.target as Element; if (editable(t) && !t.closest('#clipp,#emo,#kbdx')) target = t; });
   document.addEventListener('pointerdown', e => { if (el && !(e.target as Element).closest('#clipp')) closeClipboard(); }, true);
 }

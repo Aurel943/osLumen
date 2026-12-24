@@ -100,7 +100,7 @@ pub fn parse_osascript(s: &str) -> Option<(u8, bool)> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn volume_read() -> Result<Volume, String> {
+pub(crate) fn volume_read() -> Result<Volume, String> {
     if let Ok(s) = ok("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"]) {
         if let Some((level, muted)) = parse_wpctl(&s) { return Ok(Volume { level, muted, backend: "PipeWire" }); }
     }
@@ -116,7 +116,7 @@ fn volume_read() -> Result<Volume, String> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
+pub(crate) fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
     let backend = volume_read()?.backend;
     let l = level.map(|l| l.min(100));
     match backend {
@@ -137,14 +137,14 @@ fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-fn volume_read() -> Result<Volume, String> {
+pub(crate) fn volume_read() -> Result<Volume, String> {
     let s = ok("osascript", &["-e", "get volume settings"])?;
     let (level, muted) = parse_osascript(&s).ok_or("volume illisible")?;
     Ok(Volume { level, muted, backend: "macOS" })
 }
 
 #[cfg(target_os = "macos")]
-fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
+pub(crate) fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
     if let Some(l) = level { ok("osascript", &["-e", &format!("set volume output volume {}", l.min(100))])?; }
     if let Some(m) = muted { ok("osascript", &["-e", &format!("set volume output muted {m}")])?; }
     Ok(())
@@ -179,13 +179,13 @@ mod win_audio {
 }
 
 #[cfg(windows)]
-fn volume_read() -> Result<Volume, String> {
+pub(crate) fn volume_read() -> Result<Volume, String> {
     let (l, muted) = win_audio::read()?;
     Ok(Volume { level: pct(l), muted, backend: "Windows" })
 }
 
 #[cfg(windows)]
-fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
+pub(crate) fn volume_write(level: Option<u8>, muted: Option<bool>) -> Result<(), String> {
     win_audio::write(level.map(|l| l.min(100) as f32 / 100.0), muted)
 }
 

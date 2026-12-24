@@ -22,6 +22,9 @@ export interface Special {
 /** Taille (octets, 0 pour un dossier) et date de modification (ms, 0 si inconnue). */
 export interface Detail { size: number; mtime: number }
 
+/** Place prise par un élément et ce qu'il contient ; dates en ms, 0 si inconnues. */
+export interface Mesure { taille: number; fichiers: number; dossiers: number; cree: number; modifie: number; /** Trop long à compter jusqu'au bout. */ partiel: boolean }
+
 /** Élément de la corbeille. */
 export interface TrashItem {
   id: string;
@@ -82,6 +85,8 @@ export interface FileSystem {
   list(p: Path): Promise<Entry[]>;
   /** Taille et date des éléments d'un dossier, par nom. */
   details(p: Path): Promise<Record<string, Detail>>;
+  /** Taille complète, contenu et dates d'un élément. */
+  measure(p: Path): Promise<Mesure>;
   readText(p: Path): Promise<string>;
   /** URL affichable dans une balise <img>. */
   readImage(p: Path): Promise<string>;

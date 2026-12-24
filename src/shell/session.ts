@@ -1,7 +1,6 @@
 import { $ } from '../core/dom';
 import { inTauri } from '../core/env';
 import { DEFAULTS, S, saveS } from '../settings/state';
-import { apply } from '../settings/apply';
 import { W, close, focusInside, getActive } from '../wm/wm';
 import { handleShortcut } from './shortcuts';
 import { switcherKey } from './switcher';
@@ -9,6 +8,9 @@ import { restoreSession } from './restore';
 import { closePanels } from './panelBase';
 import { closeTaskView } from './taskview';
 import { closeClipboard } from './clipboard';
+import { closeEmojis } from './emojis';
+import { toucheNiveau } from './niveau';
+import { apply, peindreAvatar } from '../settings/apply';
 import { closeAssist } from './snapassist';
 import { typeInMenu } from './startmenu';
 import { deskKey } from './desktop';
@@ -64,7 +66,7 @@ export function unlock(): void {
     l.classList.add('ask');
     const a = accountLock();
     $('#lkN').textContent = a && a.login !== S.user ? `${S.user} (${a.login})` : S.user;
-    $('#lkA').textContent = (S.user.trim()[0] || 'U').toUpperCase();
+    peindreAvatar($('#lkA'));
     const p = $<HTMLInputElement>('#lkP');
     p.placeholder = a ? 'Mot de passe' : 'Code';
     p.setAttribute('aria-label', a ? 'Mot de passe du compte' : 'Code de verrouillage');
@@ -74,7 +76,7 @@ export function unlock(): void {
 }
 
 export function lock(): void {
-  closePanels(); closeTaskView(); closeClipboard(); closeAssist(); closeMenu();
+  closePanels(); closeTaskView(); closeClipboard(); closeEmojis(); closeAssist(); closeMenu();
   const l = $('#lock'); l.classList.remove('up', 'ask');
   $<HTMLInputElement>('#lkP').value = '';
   setInert(true);
@@ -193,6 +195,7 @@ export function initSession(): void {
     if (!$('#off').hidden) return;
     if (!$('#sleep').hidden) { $('#sleep').hidden = true; lock(); return; }
     if (locked()) {
+      if (toucheNiveau(e)) return;
       if (!$('#boot').hidden) return;
       if ($('#lock').classList.contains('ask')) {
         if (e.key === 'Escape') lock();
@@ -205,8 +208,8 @@ export function initSession(): void {
     if (switcherKey(e)) return;
     const a = getActive();
     // Échap ferme d'abord ce qui est ouvert par-dessus ; sinon la touche va à l'appli.
-    if (e.key === 'Escape' && document.querySelector('.panel:not([hidden]),#tview,#clipp,#assist')) {
-      closePanels(); closeTaskView(); closeClipboard(); closeAssist();
+    if (e.key === 'Escape' && document.querySelector('.panel:not([hidden]),#tview,#clipp,#emo,#assist')) {
+      closePanels(); closeTaskView(); closeClipboard(); closeEmojis(); closeAssist();
       if (a) focusInside(a);
       return;
     }

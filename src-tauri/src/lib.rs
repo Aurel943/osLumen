@@ -36,7 +36,9 @@ mod affichage;
 mod apparence;
 mod bureau_x;
 mod defaut_cmd;
+mod frappe;
 mod lecture;
+mod niveaux;
 mod materiel_cmd;
 mod pointeur;
 mod roles;
@@ -143,7 +145,8 @@ pub fn run() {
             drives_cmd::drive_mount,
             drives_cmd::drive_eject,
             files_cmd::dir_details,
-            files_cmd::fs_transfer,
+            files_cmd::fs_transfer, files_cmd::fs_mesure,
+            niveaux::niveau_touche, frappe::clavier_zone, frappe::clavier_texte, frappe::clavier_touche, frappe::coller_dans,
             backup_cmd::backup_create,
             enregistrement::enregistrer_debut, enregistrement::enregistrer_fin, contenu::contenu_indexer, contenu::contenu_chercher, materiel_cmd::energie_get, materiel_cmd::energie_set, materiel_cmd::disques_sante, materiel_cmd::micrologiciels, materiel_cmd::micrologiciel_maj, backup_cmd::backup_chiffree, backup_cmd::backup_mot_de_passe, backup_cmd::backup_settings,
             backup_cmd::backup_restore,

@@ -23,6 +23,9 @@ import { checkReminders } from './apps/calendar/store';
 import { initSession } from './shell/session';
 import { initTaskView } from './shell/taskview';
 import { initClipboard } from './shell/clipboard';
+import { initEmojis } from './shell/emojis';
+import { initNiveau } from './shell/niveau';
+import { chargerFond } from './settings/image';
 import { initOffline } from './system/offline';
 import { initWelcome, noteFirstRun } from './shell/welcome';
 import { initWidgets } from './shell/widgets';
@@ -83,6 +86,8 @@ initCalendar(); setInterval(checkReminders, 15000); checkReminders();
 initSession();
 initTaskView();
 initClipboard();
+initEmojis();
+initNiveau();
 initOffline();
 initWidgets();
 initClock();
@@ -120,4 +125,5 @@ if (inTauri()) import('./system/controls').then(m => m.isSoftRender()).then(v =>
 focusOnClick();
 if (inTauri() && S.shell) void setShellMode(true).catch(() => { /* fenêtre non modifiable */ });
 
+if (S.wall < 0) void chargerFond().then(apply);
 apply(); renderDesk(); renderBar(); clockTick();

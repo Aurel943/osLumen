@@ -11,7 +11,7 @@ import { toast } from '../../shell/toast';
 import { play } from '../../shell/sound';
 import { emit } from '../../core/bus';
 import { audioDevices, audioSelect, errText, isSession, micSet, type Audio } from '../../system/controls';
-import { KEYBOARDS, getRegion, langName, setKeyboard, setSystemRegion, type Region } from '../../system/region';
+import { KEYBOARDS, getRegion, langName, setKeyboard, setSystemRegion, type Kind, type Region } from '../../system/region';
 import { DRIVES } from '../../system/drives';
 import { lastInfo } from '../../system/live';
 import { backupNow, downloadBackup, importBackup, isEncrypted, lastAuto, listBackups, needsPassword, restoreFiles, restoreSettings, restoredText, sansExt, setBackupPassword, type Backup } from '../../system/backup';
@@ -51,6 +51,15 @@ export function energySection(): string {
     b ? card('Veille, sur batterie', 'Plus court pour garder de l’autonomie', select('num="sleepBatt"', 'Veille sur batterie', minutes([0, 5, 10, 15, 20, 30, 60]), String(S.sleepBatt)), 'mise en veille suspendre') : '') + batt;
 }
 
+/** « 2026-12-24T18:05 », heure de l'ordinateur. */
+export const heureLocale = (d = new Date()): string => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+function heureSection(g: Region): string {
+  const wait = X.busy === 'heure' || X.busy === 'heure-auto' ? '<small class="mut">Patientez…</small>' : '';
+  return group('Date et heure',
+    g.ntp === null ? '' : wait ? card('Heure automatique', '', wait) : toggle('heure-auto', g.ntp, 'Heure automatique', g.ntp ? (g.sync ? 'Réglée par Internet, à l’heure' : 'Réglée par Internet dès que l’ordinateur est connecté') : 'L’horloge n’est plus corrigée par Internet', 'internet ntp horloge synchroniser'),
+    g.ntp ? '' : card('Régler l’heure', '', wait || `<form class="pinf" data-heuref><input type="datetime-local" name="hd" value="${heureLocale()}" required aria-label="Date et heure"><button class="pri">Appliquer</button></form>`, 'horloge date manuelle'));
+}
+
 export function regionSection(): string {
   const g = X.region;
   if (!g) {
@@ -67,7 +76,7 @@ export function regionSection(): string {
     g.system ? card('Écran de connexion', 'Utiliser aussi ce clavier avant l’ouverture de la session (mot de passe demandé)', wait('clavier') || '<span class="btns"><button data-kbdsys>Appliquer</button></span>', 'clavier') : '')
     + (g.system ? group('Langue et heure',
       card('Langue des applis', 'Pour les autres applis, à la prochaine ouverture de session. Lumen OS reste en français.', wait('langue') || select('lang', 'Langue des applis', langs.some(([l]) => l === g.lang) ? langs : [[g.lang, 'Choisir…'], ...langs], g.lang), 'français anglais langage'),
-      card('Fuseau horaire', 'Pris en compte à la prochaine ouverture de session', wait('fuseau') || select('tz', 'Fuseau horaire', zones.map(z => [z, z.replace(/_/g, ' ')]), g.timezone), 'heure horloge')) : '');
+      card('Fuseau horaire', 'Pris en compte à la prochaine ouverture de session', wait('fuseau') || select('tz', 'Fuseau horaire', zones.map(z => [z, z.replace(/_/g, ' ')]), g.timezone), 'heure horloge')) + heureSection(g) : '');
 }
 
 const mdpInput = (n: string, label: string, more = '') => `<input type="password" name="${n}" placeholder="${label}" aria-label="${label}" autocomplete="off" maxlength="200" required ${more}>`;
@@ -82,6 +91,7 @@ const askForm = () => `<form class="pinf" data-bkask>${mdpInput('p', X.wrong ? '
 /** Mot de passe des sauvegardes : en choisir un, ou ouvrir une sauvegarde venue d'ailleurs. */
 export function sysSubmit(w: Win, f: HTMLFormElement): boolean {
   const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
+  if ('heuref' in f.dataset) { void system(w, 'heure', v('hd')); return true; }
   if ('bkask' in f.dataset) { restore(w, X.ask, v('p')); return true; }
   if (!('bkenc' in f.dataset)) return false;
   if (v('p1') !== v('p2')) { toast('Les deux mots de passe sont différents', undefined, 'error'); return true; }
@@ -135,6 +145,7 @@ async function relist(w: Win): Promise<void> { X.list = await listBackups().catc
 export function sysClick(w: Win, t: HTMLElement): boolean {
   const d = t.dataset;
   if ('sontest' in d) { play('notif'); return true; }
+  if (d.tg === 'heure-auto') { void system(w, 'heure-auto', X.region?.ntp ? 'non' : 'oui'); return true; }
   if ('micoff' in d && X.audio?.mic) {
     const m = !X.audio.mic[1];
     micSet(undefined, m).then(() => { X.audio!.mic![1] = m; redraw(w); }, e => toast('Micro impossible à régler', errText(e), 'error'));
@@ -171,11 +182,12 @@ export function sysClick(w: Win, t: HTMLElement): boolean {
   return false;
 }
 
-async function system(w: Win, kind: 'langue' | 'fuseau' | 'clavier', value: string, extra?: string): Promise<void> {
+async function system(w: Win, kind: Kind, value: string, extra?: string): Promise<void> {
   X.busy = kind; redraw(w);
   try {
     await setSystemRegion(kind, value, extra);
-    toast('Réglage enregistré', kind === 'clavier' ? 'Il sera utilisé sur l’écran de connexion.' : 'Il s’appliquera partout à la prochaine ouverture de session.');
+    if (kind.startsWith('heure')) X.region = await getRegion();
+    toast('Réglage enregistré', kind === 'heure' ? 'L’heure de l’ordinateur est changée.' : kind === 'heure-auto' ? undefined : kind === 'clavier' ? 'Il sera utilisé sur l’écran de connexion.' : 'Il s’appliquera partout à la prochaine ouverture de session.');
     if (X.region && kind === 'langue') X.region.lang = value;
     if (X.region && kind === 'fuseau') X.region.timezone = value;
   } catch (e) { toast('Réglage impossible', errText(e), 'error'); }

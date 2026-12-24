@@ -17,6 +17,8 @@ import { extHere } from '../../system/extwin';
 import { menu, type MenuItem } from '../../shell/contextmenu';
 import { fileIco } from '../fileIcon';
 import { confirmRemove, fsFail } from '../remove';
+import { proprietes } from '../proprietes';
+import { mettreEnFond } from '../monFond';
 import { undo, undoCreate, undoLabel, undoRename } from '../undo';
 import { on } from '../../core/bus';
 import { lasso } from '../../shell/lasso';
@@ -267,7 +269,7 @@ export function initFiles(w: Win, start?: unknown): void {
     if ($('.dlg', w.el)) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, surBouton = !!(e.target as Element).closest?.('.fbar,.fside,.fhead');
     if (e.altKey && !mod) {
-      if (k === 'arrowleft') recule(); else if (k === 'arrowright') avance(); else if (k === 'arrowup') up(); else return;
+      if (k === 'arrowleft') recule(); else if (k === 'arrowright') avance(); else if (k === 'arrowup') up(); else if (k === 'enter') void proprietes(w.el, sel.size ? picked() : [[...cur]]); else return;
       e.preventDefault(); return;
     }
     if (e.key === 'F5') void r();
@@ -313,13 +315,14 @@ export function initFiles(w: Win, start?: unknown): void {
         ...(query ? [['Ouvrir l’emplacement', () => { const d = p.slice(0, -1); go(d); sel.add(p.at(-1)!); }]] : []),
         ...(fs().kind === 'tauri' && !isDir ? [session ? ['Ouvrir avec…', () => void choisirAppli(w.el, p, !!items.find(i => i.key === k)?.e.image, openInLumen)] : ['Ouvrir avec l’appli de l’ordinateur', () => openWithSystem(p)]] : []),
         ...(/\.zip$/i.test(k) ? [['Extraire ici', () => unzipAsk(p, w.el)]] : []),
+        ...(isImageName(p.at(-1)!) && !isDir ? [['Utiliser comme fond d’écran', () => void mettreEnFond(p)]] : []),
         ['Compresser en .zip', () => zip(p)], ...(canScan() ? [['Rechercher des virus', () => { openApp('security'); void startScan('choix', p.join('/')); }]] : []), '-'] as MenuItem[]),
         ['Couper', () => prendre(true), { k: 'Ctrl + X' }], ['Copier', () => prendre(false), { k: 'Ctrl + C' }], ...(isDir && one && pasteLabel() ? [['Coller dans ce dossier', () => void coller(p).then(() => r())] as MenuItem] : []),
         ...(fs().kind === 'browser' && !isDir && one ? [['Télécharger sur cet appareil', () => void telecharger(p)] as MenuItem] : []), '-',
-        ...(one ? [['Renommer', rename, { k: 'F2' }] as MenuItem] : []), [removalKind(p) === 'deleted' ? 'Supprimer définitivement' : 'Supprimer', del, { k: 'Suppr', rouge: true }]]
+        ...(one ? [['Renommer', rename, { k: 'F2' }] as MenuItem] : []), [removalKind(p) === 'deleted' ? 'Supprimer définitivement' : 'Supprimer', del, { k: 'Suppr', rouge: true }], '-', ['Propriétés', () => void proprietes(w.el, picked()), { k: 'Alt + Entrée' }]]
       : [[pasteLabel() ?? 'Coller', () => void paste(), { k: 'Ctrl + V', off: !getClip() }], '-',
         ...(u ? [[`Annuler : ${u}`, () => void undo(), { k: 'Ctrl + Z' }] as MenuItem, '-' as const] : []),
-        ['Nouveau dossier', () => btn('dir').click(), { k: 'Ctrl + Maj + N' }], ['Nouveau texte', () => btn('txt').click()], '-', ['Tout sélectionner', () => { items.forEach(i => sel.add(i.key)); mark(); }, { k: 'Ctrl + A', off: !items.length }], ['Actualiser', () => void r(), { k: 'F5' }], '-', ...sorts()];
+        ['Nouveau dossier', () => btn('dir').click(), { k: 'Ctrl + Maj + N' }], ['Nouveau texte', () => btn('txt').click()], '-', ['Tout sélectionner', () => { items.forEach(i => sel.add(i.key)); mark(); }, { k: 'Ctrl + A', off: !items.length }], ['Actualiser', () => void r(), { k: 'F5' }], '-', ...sorts(), '-', ['Propriétés du dossier', () => void proprietes(w.el, [[...cur]])]];
     menu(e.clientX, e.clientY, it);
   };
   // Glisser-déposer : sur un dossier (grille, colonne, fil d'Ariane) ou dans le vide d'une autre fenêtre Fichiers. Ctrl : copie.

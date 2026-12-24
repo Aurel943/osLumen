@@ -1,0 +1,6 @@
+.dlg .prop{width:min(430px,92%)}
+.dlg .prop header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.dlg .prop header p{margin:0;font-size:15px;overflow-wrap:anywhere}
+.prop dl{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;margin:0;font-size:13px}
+.prop dt{color:var(--mut)}.prop dd{margin:0;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.prop dd i{color:var(--mut);font-style:normal}

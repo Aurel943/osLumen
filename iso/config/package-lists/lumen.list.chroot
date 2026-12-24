@@ -10,6 +10,8 @@ keyboard-configuration
 console-setup
 tzdata
 dbus-user-session
+# Heure réglée par Internet
+systemd-timesyncd
 libpam-systemd
 
 # Affichage et session

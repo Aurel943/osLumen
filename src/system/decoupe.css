@@ -1,0 +1,8 @@
+#decoupe{position:fixed;inset:0;z-index:9700;cursor:crosshair;overflow:hidden;outline:none;touch-action:none;background:#000}
+#decoupe>canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
+#decoupe::before{content:"";position:absolute;inset:0;z-index:1;background:rgba(0,0,0,.4)}
+#decoupe.vise::before{display:none}
+#decoupe .dc-v{position:absolute;z-index:2;outline:2px solid var(--ac);box-shadow:0 0 0 9999px rgba(0,0,0,.4)}
+#decoupe .dc-v::after{content:attr(data-t);position:absolute;left:0;bottom:calc(100% + 6px);padding:2px 7px;border-radius:5px;background:var(--ac);color:#fff;font-size:12px;white-space:nowrap}
+#decoupe .dc-v.bas::after{bottom:auto;top:6px;left:6px}
+#decoupe>p{position:absolute;z-index:3;left:50%;top:22px;transform:translateX(-50%);margin:0;padding:9px 16px;border-radius:20px;background:rgba(20,22,26,.88);color:#fff;font-size:13px;pointer-events:none;text-align:center}

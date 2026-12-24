@@ -33,7 +33,7 @@ pub fn nom_touche(sym: u32) -> Option<String> {
 }
 
 /// Lettres des raccourcis Ctrl + Alt et Super (voir src/shell/shortcuts.ts).
-const LETTRES: &str = "temdwzgvlr";
+const LETTRES: &str = "temdwzgvlrsjk";
 const FLECHES: [u32; 7] = [0xff51, 0xff52, 0xff53, 0xff54, 0xff55, 0xff56, 0xff09];
 const MULTIMEDIA: [u32; 5] = [0x1008ff14, 0x1008ff31, 0x1008ff15, 0x1008ff16, 0x1008ff17];
 
@@ -110,7 +110,8 @@ mod fil {
                 let mods: Vec<u16> = match sym {
                     // Super : quel que soit l'état des autres touches (Verr. num., Verr. maj.).
                     0xffeb | 0xffec => { self.reserver(code, u16::from(ModMask::ANY)); continue; }
-                    0xff61 => vec![0],
+                    0xff61 => vec![0, maj, alt],
+                    s if crate::niveaux::nom(s).is_some() => vec![0],
                     s if MULTIMEDIA.contains(&s) => vec![0],
                     0xff09 => vec![ca, alt, alt | maj],
                     0xffc1 => vec![alt],
@@ -130,8 +131,10 @@ mod fil {
             let _ = self.app.emit_to("main", "lumen:touche", Touche { touche: t.into(), ext: self.ext_active() });
         }
         fn enfoncee(&mut self, code: u8, etat: KeyButMask) {
+            if let Some(n) = self.codes.get(&code).and_then(|s| crate::niveaux::nom(*s)) { crate::niveaux::touche(&self.app, n); return; }
             let Some(nom) = self.codes.get(&code).and_then(|s| nom_touche(*s)) else { return };
             let (ctrl, alt, maj, sup) = (etat.contains(KeyButMask::CONTROL), etat.contains(KeyButMask::MOD1), etat.contains(KeyButMask::SHIFT), etat.contains(KeyButMask::MOD4));
+            if nom == "printscreen" && (maj || alt) { self.dire(if maj { "maj+printscreen" } else { "alt+printscreen" }); return; }
             if nom == "super" { self.super_seule = !ctrl && !alt; return; }
             if self.alt_tab {
                 match nom.as_str() { "tab" => self.dire(if maj { "alt+maj+tab" } else { "alt+tab" }), "escape" | "arrowleft" | "arrowright" | "enter" => self.dire(&format!("alt+{nom}")), _ => {} }
@@ -173,7 +176,9 @@ mod fil {
         fn clic(&mut self) {
             if crate::lock_cmd::verrouille() { return; }
             self.dernier_clic = Instant::now();
-            let Some((cadre, ..)) = self.pointeur() else { return };
+            let Some((cadre, px, py, _)) = self.pointeur() else { return };
+            // Clavier à l'écran : l'appli où l'on écrit garde le clavier.
+            if crate::frappe::dans_zone(px, py) { return; }
             // Rien pour les menus et infobulles des applis : ce ne sont pas des fenêtres gérées.
             let Some(&w) = self.cadres.get(&cadre) else { return };
             if w == self.moi { if self.active() != w { let _ = xw::act(w, "activate"); } return; }

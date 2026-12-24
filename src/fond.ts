@@ -3,13 +3,14 @@
  * mis à jour quand il change (événement « lumen:fond » envoyé par la fenêtre principale).
  */
 import { initConfigFile } from './core/config';
-import { S, loadSettings, wallURL } from './settings/state';
+import { S, loadSettings } from './settings/state';
+import { chargerFond, fondCSS } from './settings/image';
 
-const paint = (i: number) => { document.body.style.backgroundImage = wallURL(i); };
+const paint = async (i: number) => { if (i < 0) await chargerFond(); document.body.style.backgroundImage = fondCSS(i); };
 
 await initConfigFile().catch(() => { /* réglages illisibles : fond par défaut */ });
 loadSettings();
-paint(S.wall);
+await paint(S.wall);
 const { listen } = await import('@tauri-apps/api/event');
-await listen<number>('lumen:fond', e => paint(e.payload));
+await listen<number>('lumen:fond', e => void paint(e.payload));
 document.addEventListener('contextmenu', e => e.preventDefault());

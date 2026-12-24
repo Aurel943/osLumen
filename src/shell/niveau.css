@@ -1,0 +1,5 @@
+#niv{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:99000;display:flex;align-items:center;gap:12px;padding:11px 18px;border-radius:22px;background:var(--glass);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);border:1px solid var(--line);box-shadow:var(--sh);color:var(--ink);pointer-events:none}
+#niv svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:calc(1.7px / var(--z, 1));stroke-linecap:round;stroke-linejoin:round}
+#niv i{width:150px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+#niv b{display:block;height:100%;border-radius:3px;background:var(--ac);transition:width .1s}
+#niv span{min-width:44px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}

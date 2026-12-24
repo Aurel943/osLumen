@@ -57,3 +57,5 @@
 @media(max-width:620px){.setx{flex-direction:column}.snav{width:auto;flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid var(--line);padding:6px}.snav .sq{width:150px;flex:none;margin:0 4px 0 0}.snav button{flex:none}.set{padding:14px}}
 .set .etat{white-space:nowrap}.set .etat.bon{color:#2a9d6a}.set .etat.usure{color:#c98500}.set .etat.inconnu{color:var(--mut)}
 .eclat{animation:eclat 1.6s ease-out}@keyframes eclat{0%,60%{box-shadow:0 0 0 2px var(--ac)}100%{box-shadow:0 0 0 2px transparent}}
+.walls [data-wp]:not([style]){background:var(--win2);color:var(--ink);text-shadow:none;border:1px dashed var(--mut)}
+.set .avp{width:44px;height:44px;border-radius:50%;object-fit:cover}

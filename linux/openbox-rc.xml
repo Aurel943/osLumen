@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Openbox pour la session Lumen OS : gère les fenêtres des autres applis, touches de volume. -->
+<!-- Openbox pour la session Lumen OS : gère les fenêtres des autres applis. -->
 <openbox_config xmlns="http://openbox.org/3.4/rc">
   <!-- Le clavier va à la fenêtre cliquée : c'est Lumen OS qui s'en charge (bureau_x.rs), sans que rien ne capture
        les clics (une capture par Openbox gênait la vue web). -->
@@ -10,12 +10,7 @@
   <!-- Les fenêtres agrandies laissent visible la barre des tâches de Lumen OS (48 pixels en bas). -->
   <margins><top>0</top><bottom>48</bottom><left>0</left><right>0</right></margins>
   <keyboard>
-    <!-- Alt + Tab, Alt + F4, Ctrl + Alt + …, Super et Impr. écran : dans Lumen OS (bureau_x.rs). -->
-    <keybind key="XF86AudioRaiseVolume"><action name="Execute"><command>sh -c 'wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+ || pactl set-sink-volume @DEFAULT_SINK@ +5%'</command></action></keybind>
-    <keybind key="XF86AudioLowerVolume"><action name="Execute"><command>sh -c 'wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- || pactl set-sink-volume @DEFAULT_SINK@ -5%'</command></action></keybind>
-    <keybind key="XF86MonBrightnessUp"><action name="Execute"><command>brightnessctl -q set +5%</command></action></keybind>
-    <keybind key="XF86MonBrightnessDown"><action name="Execute"><command>brightnessctl -q set 5%-</command></action></keybind>
-    <keybind key="XF86AudioMute"><action name="Execute"><command>sh -c 'wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle || pactl set-sink-mute @DEFAULT_SINK@ toggle'</command></action></keybind>
+    <!-- Alt + Tab, Alt + F4, Ctrl + Alt + …, Super, Impr. écran, volume et luminosité : dans Lumen OS (bureau_x.rs, niveaux.rs). -->
   </keyboard>
   <mouse>
     <context name="Frame">

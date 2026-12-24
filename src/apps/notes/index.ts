@@ -188,7 +188,7 @@ export function initNotes(w: Win, path?: unknown): void {
     return false;
   };
   // Sauf si une question s'est déjà ouverte (Ctrl + S tapé aussitôt) : elle garde le clavier.
-  upd(); setTimeout(() => { if (!$('.dlg', w.el)) ta.focus(); }, 60);
+  upd(); setTimeout(() => { const a = document.activeElement; if (!$('.dlg', w.el) && (!a || a === document.body || w.el.contains(a))) ta.focus(); }, 60);
 }
 
 /** Après l'ouverture de la session : rouvre les textes non enregistrés qu'aucune fenêtre n'a repris. */

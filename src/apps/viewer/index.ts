@@ -7,6 +7,8 @@ import { printNode } from '../../system/print';
 import { toast } from '../../shell/toast';
 import { menu } from '../../shell/contextmenu';
 import { confirmRemove } from '../remove';
+import { proprietes } from '../proprietes';
+import { mettreEnFond } from '../monFond';
 import { on } from '../../core/bus';
 import { choisir } from '../choisir';
 
@@ -91,7 +93,7 @@ export function initViewer(w: Win, path?: unknown): void {
   vw.addEventListener('pointerup', lacher); vw.addEventListener('pointercancel', lacher);
   vw.oncontextmenu = e => {
     e.preventDefault(); if (!p) return;
-    menu(e.clientX, e.clientY, [['Ajuster à la fenêtre', () => { z = null; x = y = 0; bientot(); }, { k: '0' }], ['Taille réelle', () => { z = 1; bientot(); }, { k: '1' }], ['Tourner', tourner, { k: 'R' }], '-', ['Modifier dans Dessin', act.edit], ['Imprimer', imprimer, { k: 'Ctrl + P' }], ['Afficher dans Fichiers', () => openApp('files', p!.slice(0, -1))], '-', ['Supprimer', supprimer, { k: 'Suppr', rouge: true }]]);
+    menu(e.clientX, e.clientY, [['Ajuster à la fenêtre', () => { z = null; x = y = 0; bientot(); }, { k: '0' }], ['Taille réelle', () => { z = 1; bientot(); }, { k: '1' }], ['Tourner', tourner, { k: 'R' }], '-', ['Modifier dans Dessin', act.edit], ['Imprimer', imprimer, { k: 'Ctrl + P' }], ['Utiliser comme fond d’écran', () => void mettreEnFond(p!)], ['Propriétés', () => void proprietes(w.el, [p!])], ['Afficher dans Fichiers', () => openApp('files', p!.slice(0, -1))], '-', ['Supprimer', supprimer, { k: 'Suppr', rouge: true }]]);
   };
   w.onkey = e => {
     const c = e.ctrlKey || e.metaKey, t = e.key;
