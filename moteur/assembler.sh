@@ -12,7 +12,10 @@ libs=$(find target/release/build -path '*llama-cpp-sys-2*/out/lib*' -name 'libll
 [ -n "$libs" ] || { echo "bibliothèques introuvables" >&2; exit 1; }
 libs=$(dirname "$libs")
 install -m 755 target/release/lumen-moteur "$sortie/lumen-moteur"
-for l in libggml-base libggml libllama; do install -m 644 "$libs/$l.so.0" "$sortie/$l.so.0"; done
+# Celles que le programme demande : selon la machine, l'éditeur de liens y ajoute ou non libllama-common.
+for l in libggml-base libggml libllama $(objdump -p target/release/lumen-moteur | sed -n 's/^ *NEEDED *\(libllama-common\)\.so\.0$/\1/p'); do
+  install -m 644 "$libs/$l.so.0" "$sortie/$l.so.0"
+done
 for l in "$libs"/../backends/libggml-cpu-*.so; do install -m 644 "$l" "$sortie/$(basename "$l")"; done
 strip --strip-unneeded "$sortie"/*.so*
 licence=$(find "${CARGO_HOME:-$HOME/.cargo}/registry/src" -path '*llama-cpp-sys-2-*/llama.cpp/LICENSE' | head -n 1)
