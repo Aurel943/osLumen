@@ -41,6 +41,7 @@ export interface Settings { theme: Theme; accent: string; /** Fond d'écran ; -1
   /** Recherche dans le contenu des documents. */ contenu: boolean;
   /** Versions précédentes des documents, et place maximale en Go. */ versions: boolean; versionsGo: number;
   /** Journal de confidentialité tenu. */ confid: boolean;
+  /** Modèle de l'assistant employé (vide : aucun, les phrases courantes seulement). */ modele: string;
   /** Photo de profil (data:), vide : l'initiale du nom. */ avatar: string;
   /** Force des sons de Lumen OS (0 à 100), alarmes exceptées. */ sons: number;
   /** Applis dont les notifications ne s'affichent pas. */ muets: string[];
@@ -48,7 +49,7 @@ export interface Settings { theme: Theme; accent: string; /** Fond d'écran ; -1
   /** Agrandissement de la loupe (0 : fermée) ; clavier à l'écran ouvert. */ loupe: number; clavierEcran: boolean }
 export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false, fx: 'auto', lockAfter: 10, search: 'google', restore: true, clipHist: true, contrast: false, zoom: 100, zoomAuto: true, ecrans: {},
   screenOff: 10, sleepAc: 0, sleepBatt: 20, battAlert: true, nightAuto: false, nightFrom: '21:00', nightTo: '07:00', kbd: '', backupEvery: 'off', backupDisk: '', avWatch: true, avEvery: 'week',
-  tap: true, padNatural: true, padSpeed: 0, padTyping: true, mouseNatural: false, mouseSpeed: 0, leftHanded: false, perf: false, ecoAuto: true, contenu: true, versions: true, versionsGo: 10, confid: true, avatar: '', sons: 100, muets: [], demarrage: [], autoNon: [], loupe: 0, clavierEcran: false };
+  tap: true, padNatural: true, padSpeed: 0, padTyping: true, mouseNatural: false, mouseSpeed: 0, leftHanded: false, perf: false, ecoAuto: true, contenu: true, versions: true, versionsGo: 10, confid: true, modele: '', avatar: '', sons: 100, muets: [], demarrage: [], autoNon: [], loupe: 0, clavierEcran: false };
 
 /** Réglages persistants (clé « set » du stockage), chargés par loadSettings au démarrage. */
 export const S: Settings = { ...DEFAULTS };

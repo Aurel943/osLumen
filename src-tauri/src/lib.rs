@@ -2,6 +2,7 @@ mod a11y_cmd;
 mod admin_cmd;
 mod apps_cmd;
 mod av_cmd;
+mod assistant;
 mod confid;
 mod config_cmd;
 mod audio_cmd;
@@ -196,6 +197,7 @@ pub fn run() {
             web_cmd::web_menu_mdp,
             web_cmd::web_mdp,
             versions::versions_regler, versions::versions_etat, versions::versions_liste, versions::versions_lire, versions::versions_texte, versions::versions_revenir, versions::versions_copie, versions::versions_disparus, versions::versions_oublier,
+            assistant::assistant_etat, assistant::assistant_telecharger, assistant::assistant_suspendre, assistant::assistant_supprimer, assistant::assistant_demander, assistant::assistant_taire,
             confid::confid_regler, confid::confid_etat, confid::confid_effacer, confid::confid_couper,
             telephone::phone_start, telephone::phone_stop, telephone::phone_ip, telephone::phone_file, telephone::phone_text,
             media_srv::media_open,

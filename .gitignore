@@ -4,3 +4,4 @@ test-results/
 playwright-report/
 dist-e2e/
 __pycache__/
+moteur/sortie/

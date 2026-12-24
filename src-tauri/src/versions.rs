@@ -262,7 +262,7 @@ fn meme(a: &Path, b: &Path) -> bool {
     }
 }
 /// Place libre et taille du disque.
-fn libre(p: &Path) -> Option<(u64, u64)> {
+pub(crate) fn libre(p: &Path) -> Option<(u64, u64)> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(p.as_os_str().as_bytes()).ok()?;
     let mut s: libc::statvfs = unsafe { std::mem::zeroed() };

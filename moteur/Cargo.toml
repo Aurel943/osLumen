@@ -1,0 +1,15 @@
+[package]
+name = "lumen-moteur"
+version = "1.0.0"
+edition = "2021"
+description = "Assistant de Lumen OS : fait tourner un petit modèle de langue sur l'ordinateur, sans réseau"
+publish = false
+
+[dependencies]
+# llama.cpp (licence MIT) : une bibliothèque par famille de processeurs, la bonne est choisie au démarrage.
+llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["common", "dynamic-backends"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+strip = true

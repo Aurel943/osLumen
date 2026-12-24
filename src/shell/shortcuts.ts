@@ -36,6 +36,7 @@ function capturer(q: Quoi): void { const e = ext; void screenshot(openFile, q).t
 /** Raccourcis clavier de Lumen OS (affichés dans À propos). Ctrl + Alt + touche, plus F11. */
 export const SHORTCUTS: [string, string, string, Action][] = [
   [' ', 'Ctrl + Alt + Espace', 'Menu Démarrer (ou touche Super seule, dans Lumen OS installé)', () => togglePanel('menu')],
+  ['a', 'Ctrl + Alt + A', 'Assistant (demander en français)', () => openApp('assistant', '')],
   ['t', 'Ctrl + Alt + T', 'Terminal', () => openApp('term')],
   ['e', 'Ctrl + Alt + E', 'Fichiers', () => openApp('files')],
   ['m', 'Ctrl + Alt + M', 'Moniteur système', () => openApp('monitor')],

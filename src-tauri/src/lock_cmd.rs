@@ -83,6 +83,7 @@ pub fn engage(app: &tauri::AppHandle) {
     crate::coffre::fermer(app);
     crate::enregistrement::arreter(app);
     crate::capteurs::arreter();
+    crate::assistant::fermer();
     #[cfg(target_os = "linux")]
     guard::start(app.clone());
     #[cfg(not(target_os = "linux"))]
