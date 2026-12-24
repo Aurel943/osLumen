@@ -9,7 +9,7 @@
 .win.act .tb{background:color-mix(in srgb,var(--ac) 9%,var(--win2))}
 .tt{flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tb button{width:46px;height:100%;display:grid;place-items:center}
-.tb button svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1.2}
+.tb button svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:calc(1.2px / var(--z, 1))}
 .tb button:hover{background:var(--hov)}
 .tb .b-x:hover{background:#d93f3f;color:#fff}
 .bd{flex:1;position:relative;overflow:auto;min-height:0}

@@ -49,7 +49,7 @@ let envoye = '';
 /** Session Lumen OS : les autres applis prennent le même thème, la même couleur et la même taille. */
 async function autresApplis(sombre: boolean): Promise<void> {
   if (!inTauri()) return;
-  const a = { sombre, accent: S.accent, zoom: S.zoom, barre: Math.round(48 * S.zoom / 100) }, s = JSON.stringify(a);
+  const a = { sombre, accent: S.accent, zoom: S.zoom, barre: Math.round(48 * S.zoom / 100), contraste: S.contrast }, s = JSON.stringify(a);
   if (s === envoye) return;
   envoye = s;
   const { invoke } = await import('@tauri-apps/api/core');
