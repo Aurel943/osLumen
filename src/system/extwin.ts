@@ -6,7 +6,7 @@
 import { emit, on } from '../core/bus';
 import { inTauri } from '../core/env';
 import { $ } from '../core/dom';
-import { toast } from '../shell/toast';
+import { annonce } from '../shell/toast';
 import { isSession } from './controls';
 import { lock } from '../shell/session';
 import { blurActive, curDesk, deskCount, ensureDesks, focus, getActive, setNext, showSnap, switchDesk, topWin, type Win } from '../wm/wm';
@@ -173,7 +173,7 @@ export async function initExtWindows(): Promise<void> {
   void poll(); setInterval(poll, 5000);
   await listen<{ app: string; summary: string; body: string }>('lumen:notif', e => {
     const n = e.payload;
-    toast(n.summary || n.app, n.summary ? n.body : n.body || '');
+    annonce(n.app, n.summary || n.app, n.body);
   });
   // Mise en veille (capot fermé…) : écran verrouillé au réveil.
   await listen('lumen:sleep', () => lock());

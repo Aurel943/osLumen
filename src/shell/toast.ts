@@ -1,10 +1,11 @@
 import { $, h } from '../core/dom';
 import { emit } from '../core/bus';
-import { Q } from '../settings/state';
+import { Q, S, saveS } from '../settings/state';
+import { store } from '../core/store';
 import { play, type Sound } from './sound';
 import { logError } from '../core/journal';
 
-export interface Notif { t: string; b: string; time: Date; /** Action au clic, aussi dans la liste des notifications. */ act?: () => void }
+export interface Notif { t: string; b: string; time: Date; /** Action au clic, aussi dans la liste des notifications. */ act?: () => void; /** Appli qui l'envoie, si on peut la faire taire. */ app?: string }
 /** Historique des notifications, la plus récente en premier. */
 export const notifs: Notif[] = [];
 /** Notifications gardées, et montrées en même temps. */
@@ -19,16 +20,30 @@ export const toast = (t: string, b?: string, sound: Sound | null = 'notif', act?
 /** Notification affichée même en mode Ne pas déranger (batterie, réveil, veille), et plus longtemps. */
 export const urgent = (t: string, b?: string, sound: Sound | null = 'notif', act?: () => void): void => show(t, b, sound, act, true);
 
+/** Parties de Lumen OS qui envoient des notifications d'elles-mêmes. */
+const LUMEN = ['Calendrier', 'Mises à jour', 'Clés USB et disques', 'Sauvegarde'];
+const vues = (): string[] => store.get<string[]>('notifapps', []);
+/** Tout ce qu'on peut faire taire : Lumen OS, puis les applis qui ont déjà envoyé une notification. */
+export const emetteurs = (): string[] => [...LUMEN, ...vues().filter(a => !LUMEN.includes(a)).sort((a, b) => a.localeCompare(b, 'fr'))];
+export const muette = (app: string): boolean => S.muets.includes(app);
+export function taire(app: string, oui: boolean): void { S.muets = oui ? [...new Set([...S.muets, app])] : S.muets.filter(a => a !== app); saveS(); }
+/** Notification envoyée par une appli : rien ne s'affiche si la personne l'a fait taire. */
+export function annonce(app: string, t: string, b?: string, act?: () => void): void {
+  if (app && !LUMEN.includes(app) && !vues().includes(app)) store.set('notifapps', [app, ...vues()].slice(0, 40));
+  if (app && muette(app)) return;
+  show(t, b, 'notif', act, false, app);
+}
+
 /** Retire une notification de l'écran, avec sa petite sortie. */
 function sortir(d: HTMLElement): void {
   if (d.classList.contains('out')) return;
   d.classList.add('out'); setTimeout(() => d.remove(), 260);
 }
 
-function show(t: string, b: string | undefined, sound: Sound | null, act: (() => void) | undefined, force: boolean): void {
+function show(t: string, b: string | undefined, sound: Sound | null, act: (() => void) | undefined, force: boolean, app?: string): void {
   // Le même message coup sur coup : une seule ligne, remise à l'heure.
   if (notifs[0]?.t === t && notifs[0].b === (b || '')) notifs.shift(); else if (sound) neuves++;
-  notifs.unshift({ t, b: b || '', time: new Date(), act });
+  notifs.unshift({ t, b: b || '', time: new Date(), act, app });
   if (notifs.length > GARDER) notifs.length = GARDER;
   if (sound === 'error') logError('Notification', b ? `${t} : ${b}` : t);
   emit('notif');

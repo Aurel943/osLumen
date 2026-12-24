@@ -1,6 +1,6 @@
 import { emit } from '../../core/bus';
 import { store } from '../../core/store';
-import { toast } from '../../shell/toast';
+import { annonce } from '../../shell/toast';
 import { dayKey, dueReminders, markSent, parseDay, addDays, type CalEvent } from './events';
 
 export const loadEvents = (): CalEvent[] => {
@@ -21,7 +21,7 @@ export function checkReminders(now = new Date()): void {
     markSent(e, k);
     const today = dayKey(now);
     const day = k === today ? 'Aujourd’hui' : k === addDays(today, 1) ? 'Demain' : k === addDays(today, -1) ? 'Hier' : parseDay(k).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase());
-    toast(e.title, e.time ? `${day} à ${e.time.replace(':', ' h ')}` : day);
+    annonce('Calendrier', e.title, e.time ? `${day} à ${e.time.replace(':', ' h ')}` : day);
   }
   saveEvents(evs);
 }

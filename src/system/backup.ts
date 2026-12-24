@@ -8,7 +8,7 @@ import { readFromZip, safeParts, zipTo } from '../fs/archive';
 import { store } from '../core/store';
 import { emit } from '../core/bus';
 import { S } from '../settings/state';
-import { toast, urgent } from '../shell/toast';
+import { annonce, toast, urgent } from '../shell/toast';
 import { openApp } from '../wm/wm';
 import { DRIVES } from './drives';
 import { errText, isLive } from './controls';
@@ -141,7 +141,7 @@ let busy = false;
 async function auto(): Promise<void> {
   const a = lastAuto(), now = Date.now();
   if (busy || !backupDue(a.last, S.backupEvery, now)) return;
-  const day = 86_400_000, warn = (t: string, b: string) => { if (now - (a.warned ?? 0) > day) { store.set('backup', { ...a, warned: now }); toast(t, b, 'notif', () => openApp('settings', 'donnees')); } };
+  const day = 86_400_000, warn = (t: string, b: string) => { if (now - (a.warned ?? 0) > day) { store.set('backup', { ...a, warned: now }); annonce('Sauvegarde', t, b, () => openApp('settings', 'donnees')); } };
   // Clé USB choisie mais pas branchée : la sauvegarde se fait dès qu'elle l'est ; un rappel après deux jours de retard.
   if (S.backupDisk && !DRIVES.some(d => d.seg === S.backupDisk)) {
     if (a.last && now - a.last > (S.backupEvery === 'day' ? 3 : 9) * day) warn('Sauvegarde en retard', `Branchez « ${S.backupDisk.replace(/^disque:/, '')} » pour sauvegarder vos fichiers.`);

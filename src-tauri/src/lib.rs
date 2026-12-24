@@ -41,6 +41,7 @@ mod lecture;
 mod niveaux;
 mod materiel_cmd;
 mod pointeur;
+mod retrait;
 mod roles;
 mod xwin_cmd;
 
@@ -153,7 +154,7 @@ pub fn run() {
             audio_cmd::audio_devices,
             audio_cmd::audio_busy,
             audio_cmd::audio_select,
-            audio_cmd::mic_set,
+            audio_cmd::mic_set, audio_cmd::sons_applis, audio_cmd::son_appli,
             region_cmd::region_get,
             region_cmd::keyboard_set,
             region_cmd::system_region_set,
@@ -210,7 +211,7 @@ pub fn run() {
             pty_cmd::pty_kill,
             apps_cmd::list_apps,
             apps_cmd::launch_app,
-            apps_cmd::app_icons,
+            apps_cmd::app_icons, apps_cmd::autostart_liste, apps_cmd::autostart_lancer, retrait::appli_origine, retrait::appli_retirer,
             config_cmd::config_read,
             config_cmd::config_write,
             ctl_cmd::volume_get,
@@ -219,7 +220,7 @@ pub fn run() {
             ctl_cmd::wifi_set,
             ctl_cmd::wifi_scan,
             ctl_cmd::wifi_connect,
-            ctl_cmd::wifi_disconnect,
+            ctl_cmd::wifi_disconnect, ctl_cmd::wifi_connus, ctl_cmd::wifi_oublier, ctl_cmd::liens, ctl_cmd::changer_compte,
             ctl_cmd::bluetooth_set,
             ctl_cmd::session_info,
             ctl_cmd::reprise,

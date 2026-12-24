@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const toast = vi.fn();
-vi.mock('../../shell/toast', () => ({ toast }));
+const annonce = vi.fn();
+vi.mock('../../shell/toast', () => ({ annonce }));
 const { checkReminders, loadEvents, saveEvents } = await import('./store');
 
 describe('rappels du calendrier', () => {
-  beforeEach(() => { localStorage.clear(); toast.mockClear(); });
+  beforeEach(() => { localStorage.clear(); annonce.mockClear(); });
 
   it('envoie un rappel échu une seule fois', () => {
     saveEvents([
@@ -16,10 +16,10 @@ describe('rappels du calendrier', () => {
     ]);
     const now = new Date(2026, 11, 21, 10, 1);
     checkReminders(now);
-    expect(toast.mock.calls).toEqual([['Réunion', 'Aujourd’hui à 10 h 05'], ['Train', 'Demain à 08 h 00']]);
+    expect(annonce.mock.calls).toEqual([['Calendrier', 'Réunion', 'Aujourd’hui à 10 h 05'], ['Calendrier', 'Train', 'Demain à 08 h 00']]);
     expect(loadEvents().filter(e => e.done).map(e => e.id)).toEqual(['a', 'b']);
     checkReminders(now);
-    expect(toast).toHaveBeenCalledTimes(2);
+    expect(annonce).toHaveBeenCalledTimes(2);
   });
 
   it('ignore un stockage abîmé', () => {

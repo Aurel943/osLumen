@@ -32,3 +32,5 @@
 #off .lg{width:56px;height:56px;color:#444}
 #off b{font-size:20px;color:#ddd;font-weight:600}
 #off span{font-size:14px}
+#lkC{margin-top:6px;font-size:13px;color:inherit;opacity:.85;padding:6px 12px;border-radius:8px}
+#lkC:hover{opacity:1;background:#fff2}

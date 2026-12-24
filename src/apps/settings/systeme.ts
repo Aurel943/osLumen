@@ -10,7 +10,7 @@ import { openApp } from '../../wm/wm';
 import { toast } from '../../shell/toast';
 import { play } from '../../shell/sound';
 import { emit } from '../../core/bus';
-import { audioDevices, audioSelect, errText, isSession, micSet, type Audio } from '../../system/controls';
+import { audioDevices, audioSelect, errText, isSession, micSet, type Audio, sonAppli, sonsApplis, type SonAppli } from '../../system/controls';
 import { KEYBOARDS, getRegion, langName, setKeyboard, setSystemRegion, type Kind, type Region } from '../../system/region';
 import { DRIVES } from '../../system/drives';
 import { lastInfo } from '../../system/live';
@@ -25,13 +25,49 @@ const X: { audio: Audio | null; region: Region | null; session: boolean; busy: s
 export async function sysLoad(w: Win): Promise<void> {
   const [a, g, s, l, enc] = await Promise.all([audioDevices(), getRegion(), isSession(), listBackups().catch(() => []), isEncrypted()]);
   Object.assign(X, { audio: a, region: g, session: s, list: l, enc });
+  suivreSons(w);
   if (w.el.isConnected) w.refresh!();
 }
 
 /** Noms d'appareils audio, donnés en anglais par le système. */
 export const audioName = (n: string): string => n.replace(/Built-in Audio/i, 'Son intégré').replace(/Digital Stereo \(HDMI( \d)?\)( Output)?/i, 'HDMI$1').replace(/(Analog|Digital) Stereo( Output| Input)?/i, '').replace(/Digital Microphone/i, 'micro intégré').replace(/Controller/i, '').replace(/\s+/g, ' ').trim() || n;
 
-export function soundSection(): string {
+/** Applis qui jouent du son, relues tant que la catégorie est à l'écran. */
+let sons: SonAppli[] = [], touche = 0;
+function suivreSons(w: Win): void {
+  if (!inTauri()) return;
+  const lire = async () => {
+    if (document.hidden || Date.now() - touche < 1500 || !w.body.querySelector('[data-c="son"]')) return;
+    const l = await sonsApplis();
+    // Un curseur qu'on est en train de déplacer ne doit pas être redessiné.
+    if (Date.now() - touche < 1500 || JSON.stringify(l) === JSON.stringify(sons)) return;
+    sons = l; redraw(w);
+  };
+  void lire();
+  const t = setInterval(() => { if (w.el.isConnected) void lire(); else clearInterval(t); }, 2500);
+}
+const enRoute = new Map<string, number>();
+/** Curseurs réglés en direct, une commande à la fois par appli. */
+export function sysInput(t: HTMLInputElement): boolean {
+  const nom = t.dataset.sa; if (nom === undefined) return false;
+  touche = Date.now();
+  const v = +t.value, libre = !enRoute.has(nom); enRoute.set(nom, v);
+  const a = sons.find(x => x.nom === nom); if (a) a.niveau = v;
+  if (libre) void (async () => {
+    for (let vu = -1; vu !== enRoute.get(nom);) { vu = enRoute.get(nom)!; await sonAppli(nom, vu).catch(() => { /* appli fermée entre-temps */ }); }
+    enRoute.delete(nom);
+  })();
+  return true;
+}
+function sonsSection(): string {
+  return group('Sons de Lumen OS', card('Force des sons', 'Notifications et réglages ; les alarmes gardent toute leur force', `<input type="range" min="0" max="100" value="${S.sons}" data-r="sons" aria-label="Force des sons de Lumen OS"><span class="btns"><button data-sontest>Écouter</button></span>`, 'silence couper sons système'))
+    + group('Volume par appli', ...(sons.length
+      ? sons.map(a => card(esc(a.nom), a.muet ? 'Coupée' : `${a.niveau} %`, `<input type="range" min="0" max="100" value="${a.niveau}" data-sa="${esc(a.nom)}" aria-label="Volume de ${esc(a.nom)}"><span class="btns"><button data-sam="${esc(a.nom)}" aria-pressed="${a.muet}">${a.muet ? 'Réactiver' : 'Couper'}</button></span>`, 'mélangeur volume application'))
+      : [card('Aucune appli ne joue de son', inTauri() ? 'Dès qu’une appli joue un son, son volume se règle ici.' : 'Dans Lumen OS installé, chaque appli qui joue un son a ici son propre volume.', '', 'mélangeur volume application')]));
+}
+
+export function soundSection(): string { return sortieSection() + sonsSection(); }
+function sortieSection(): string {
   const a = X.audio, opts = (l: Audio['outputs']): [string, string][] => l.map(d => [d.id, audioName(d.name)]), cur = (l: Audio['outputs']) => l.find(d => d.current)?.id ?? '';
   const pick = (l: Audio['outputs'], label: string) => l.length ? select('audio', label, cur(l) ? opts(l) : [['', 'Choisir…'], ...opts(l)], cur(l)) : '';
   return group('Son',
@@ -145,6 +181,7 @@ async function relist(w: Win): Promise<void> { X.list = await listBackups().catc
 export function sysClick(w: Win, t: HTMLElement): boolean {
   const d = t.dataset;
   if ('sontest' in d) { play('notif'); return true; }
+  if (d.sam !== undefined) { const nom = d.sam, a = sons.find(x => x.nom === nom); void sonAppli(nom, undefined, !a?.muet).then(l => { sons = l; redraw(w); }, e => { toast('Son impossible à régler', errText(e), 'error'); }); return true; }
   if (d.tg === 'heure-auto') { void system(w, 'heure-auto', X.region?.ntp ? 'non' : 'oui'); return true; }
   if ('micoff' in d && X.audio?.mic) {
     const m = !X.audio.mic[1];

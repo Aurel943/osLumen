@@ -111,7 +111,7 @@ pub async fn admin_info() -> Option<AdminInfo> {
 fn time_limit(action: &str) -> Option<u64> {
     match action {
         "compte-ajouter" | "mot-de-passe" | "compte-admin" | "compte-supprimer" | "connexion-auto" | "nom" | "pare-feu" | "service" | "journal" | "maj-auto" => Some(420),
-        "nettoyer" | "antivirus" => Some(1800),
+        "nettoyer" | "antivirus" | "desinstaller" => Some(1800),
         _ => None,
     }
 }

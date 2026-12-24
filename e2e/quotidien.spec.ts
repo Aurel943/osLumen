@@ -86,3 +86,25 @@ test('capture d’une zone choisie à la souris', async ({ page }) => {
   expect(taille).toEqual([200, 120]);
   expect(erreurs).toEqual([]);
 });
+
+test('applis au démarrage et notifications par appli', async ({ page }) => {
+  const erreurs = await demarrer(page);
+  await page.evaluate(async () => { const { openApp } = await import('/src/wm/wm.ts'); openApp('settings', 'systeme'); });
+  const p = fenetre(page, 'Paramètres');
+  await p.locator('[data-demarre]').selectOption('calc');
+  await expect(p.locator('[data-demx="calc"]')).toBeVisible();
+  await p.locator('[data-tg="notif:Calendrier"]').click();
+  await expect(p.locator('[data-tg="notif:Calendrier"]')).toHaveAttribute('aria-pressed', 'false');
+  await page.evaluate(async () => { const t = await import('/src/shell/toast.ts'); t.annonce('Calendrier', 'Rappel muet'); t.annonce('Discord', 'Message de Zoé'); });
+  await expect(page.locator('.toast', { hasText: 'Message de Zoé' })).toBeVisible();
+  await expect(page.locator('.toast', { hasText: 'Rappel muet' })).toHaveCount(0);
+  await page.locator('#clk').click();
+  await page.locator('#nlist [data-n]', { hasText: 'Message de Zoé' }).click({ button: 'right' });
+  await page.locator('#ctx button', { hasText: 'Ne plus afficher celles de « Discord »' }).click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lumen.set')!).muets)).toEqual(['Calendrier', 'Discord']);
+  await p.locator('.tb button').last().click();
+  await page.reload();
+  await page.locator('#lock').click();
+  await expect(fenetre(page, 'Calculatrice')).toBeVisible();
+  expect(erreurs).toEqual([]);
+});

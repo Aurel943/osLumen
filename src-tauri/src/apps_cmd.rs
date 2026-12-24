@@ -20,6 +20,8 @@ struct Found {
     wm: String,
     /// Une autre appli du même nom est déjà dans la liste.
     double: bool,
+    /// Fichier .desktop.
+    fichier: PathBuf,
 }
 
 #[derive(Default)]
@@ -182,7 +184,7 @@ fn scan_dir(dir: &Path, id: &str, depth: u32, seen: &mut std::collections::HashS
             // Les programmes .exe ajoutent souvent un raccourci de désinstallation : il reste dans Paramètres.
             let low = name.to_lowercase();
             if !id.is_empty() && (low.contains("uninstall") || low.contains("désinstaller")) { continue; }
-            out.push(Found { cle: full.trim_end_matches(".desktop").to_string(), name, run, icon, wm, double: false });
+            out.push(Found { cle: full.trim_end_matches(".desktop").to_string(), name, run, icon, wm, double: false, fichier: p.clone() });
         }
     }
 }
@@ -205,7 +207,7 @@ fn scan_bundles(dirs: &[PathBuf], ext: &str, depth: u32, out: &mut Vec<Found>) {
                 let low = name.to_lowercase();
                 if low.contains("uninstall") || low.contains("désinstaller") { continue; }
                 let c = p.to_string_lossy().into_owned();
-                out.push(Found { cle: c.clone(), name, run: vec![c], icon: String::new(), wm: String::new(), double: false });
+                out.push(Found { cle: c.clone(), name, run: vec![c], icon: String::new(), wm: String::new(), double: false, fichier: p.clone() });
             } else if depth > 0 && p.is_dir() {
                 scan_bundles(&[p], ext, depth - 1, out);
             }
@@ -326,10 +328,13 @@ pub fn list_apps(state: tauri::State<AppsState>) -> Vec<InstalledApp> {
     list
 }
 
+/// Nom et fichier de lancement d'une appli de la liste.
+pub(crate) fn fichier(state: &AppsState, cle: &str) -> Option<(String, PathBuf)> { trouvees(state).into_iter().find(|f| f.cle == cle).map(|f| (f.name, f.fichier)) }
+
 #[tauri::command]
 pub fn launch_app(state: tauri::State<AppsState>, cle: String) -> Result<(), String> {
     let f = trouvees(&state).into_iter().find(|f| f.cle == cle).ok_or("application introuvable")?;
-    let mut cmd = if cfg!(target_os = "macos") {
+    let cmd = if cfg!(target_os = "macos") {
         let mut c = Command::new("open");
         c.arg(&f.run[0]);
         c
@@ -342,14 +347,76 @@ pub fn launch_app(state: tauri::State<AppsState>, cle: String) -> Result<(), Str
         c.args(&f.run[1..]);
         c
     };
+    demarrer(cmd).map_err(|e| format!("impossible de lancer {} : {e}", f.name))
+}
+
+/// Lance un programme dans le dossier personnel, sans l'attendre.
+fn demarrer(mut cmd: Command) -> std::io::Result<()> {
     if let Some(h) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) { cmd.current_dir(h); }
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    cmd.spawn().map(|_| ()).map_err(|e| format!("impossible de lancer {} : {e}", f.name))
+    cmd.spawn().map(|_| ())
+}
+
+// ---------------------------------------------------------------- Démarrage de la session
+
+/// Appli qui a demandé elle-même à s'ouvrir avec la session (Discord, Steam… : un fichier dans ~/.config/autostart).
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Auto { pub cle: String, pub name: String }
+
+/// Contenu d'un de ces fichiers : nom et commande ; None s'il est coupé, réservé à un autre bureau, ou si c'est Lumen lui-même.
+fn lire_auto(texte: &str) -> Option<(String, Vec<String>)> {
+    let val = |k: &str| texte.lines().take_while(|l| !l.starts_with('[') || l.trim() == "[Desktop Entry]").find_map(|l| l.trim().strip_prefix(k)?.trim_start().strip_prefix('=').map(|v| v.trim().to_string()));
+    let bureau = |v: Option<String>| v.is_some_and(|v| v.split(';').any(|b| b.eq_ignore_ascii_case("lumen")));
+    if val("OnlyShowIn").is_some() && !bureau(val("OnlyShowIn")) || bureau(val("NotShowIn")) { return None; }
+    if val("X-GNOME-Autostart-enabled").is_some_and(|v| v == "false") { return None; }
+    // Un programme sans fenêtre (NoDisplay) peut quand même s'ouvrir avec la session.
+    let e = parse_desktop(&texte.lines().filter(|l| !l.trim_start().starts_with("NoDisplay")).collect::<Vec<_>>().join("\n"))?;
+    if programme(&e.run) == "lumen-os" { return None; }
+    Some((e.name, e.run))
+}
+
+fn autos() -> Vec<(Auto, Vec<String>)> {
+    if !crate::lock_cmd::in_session() { return vec![]; }
+    let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
+    let mut v: Vec<_> = base.and_then(|b| std::fs::read_dir(b.join("autostart")).ok()).into_iter().flatten().flatten().filter_map(|e| {
+        let cle = e.file_name().to_str()?.strip_suffix(".desktop")?.to_string();
+        let (name, run) = lire_auto(&std::fs::read_to_string(e.path()).ok()?)?;
+        Some((Auto { cle, name }, run))
+    }).collect();
+    v.sort_by_key(|a| a.0.name.to_lowercase());
+    v
+}
+
+#[tauri::command(async)]
+pub fn autostart_liste() -> Vec<Auto> { autos().into_iter().map(|a| a.0).collect() }
+
+/// Ouvre ces applis, sauf celles que la personne a coupées. Renvoie faux si la session avait déjà commencé (page
+/// rechargée, bureau relancé après un arrêt) : rien ne doit alors s'ouvrir une deuxième fois.
+#[tauri::command(async)]
+pub fn autostart_lancer(sauf: Vec<String>) -> bool {
+    static FAIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if FAIT.swap(true, std::sync::atomic::Ordering::SeqCst) || std::env::var("LUMEN_REPRISE").is_ok_and(|v| v == "1") { return false; }
+    for (a, run) in autos().into_iter().filter(|(a, _)| !sauf.contains(&a.cle)) {
+        let mut c = Command::new(&run[0]);
+        c.args(&run[1..]);
+        if let Err(e) = demarrer(c) { eprintln!("démarrage de {} : {e}", a.name); }
+    }
+    true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn applis_du_demarrage() {
+        let f = |plus: &str| format!("[Desktop Entry]\nType=Application\nName=Discord\nExec=/usr/bin/discord --start-minimized\n{plus}\n[Desktop Action x]\nNotShowIn=Lumen;\n");
+        assert_eq!(lire_auto(&f("")).unwrap().1, ["/usr/bin/discord", "--start-minimized"]);
+        assert!(lire_auto(&f("NoDisplay=true")).is_some());
+        assert!(lire_auto(&f("OnlyShowIn=Lumen;GNOME;")).is_some());
+        for coupe in ["Hidden=true", "OnlyShowIn=GNOME;", "NotShowIn=Lumen;", "X-GNOME-Autostart-enabled=false"] { assert!(lire_auto(&f(coupe)).is_none(), "{coupe}"); }
+        assert!(lire_auto("[Desktop Entry]\nType=Application\nName=Lumen OS\nExec=/usr/bin/lumen-os --shell\n").is_none());
+    }
 
     #[test]
     fn exec_field_codes_and_quotes() {

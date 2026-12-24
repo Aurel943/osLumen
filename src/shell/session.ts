@@ -19,7 +19,7 @@ import { toast } from './toast';
 import { menu, type MenuItem } from './contextmenu';
 import { ask } from '../wm/dialog';
 import { checkPin, hasPin } from './pin';
-import { errText, idleMs, isLive, isSession, lockEngage, lockInfo, lockUnlock, power, type LockInfo, type PowerAction } from '../system/controls';
+import { changerCompte, errText, idleMs, isLive, isSession, lockEngage, lockInfo, lockUnlock, peutChanger, power, type LockInfo, type PowerAction } from '../system/controls';
 
 let greeted = false, fails = 0, waitUntil = 0, checking = false;
 let acct: LockInfo | null = null, infoReady = false, infoP: Promise<void> = Promise.resolve();
@@ -75,12 +75,17 @@ export function unlock(): void {
   setTimeout(() => $<HTMLInputElement>('#lkP').focus(), 30);
 }
 
-export function lock(): void {
+export function lock(): Promise<void> {
   closePanels(); closeTaskView(); closeClipboard(); closeEmojis(); closeAssist(); closeMenu();
   const l = $('#lock'); l.classList.remove('up', 'ask');
   $<HTMLInputElement>('#lkP').value = '';
   setInert(true);
-  void lockEngage();
+  return lockEngage();
+}
+/** Écran de connexion, pour un autre compte : cette session reste ouverte et verrouillée. */
+async function changer(): Promise<void> {
+  if (!locked()) await lock();
+  await changerCompte().catch(e => { $('#lkE').textContent = errText(e); toast('Changement de compte impossible', errText(e), 'error'); });
 }
 export function sleep(): void { closePanels(); $('#sleep').hidden = false; }
 
@@ -132,9 +137,9 @@ export async function doPower(a: PowerAction): Promise<void> {
 
 /** Menu du bouton d'alimentation du menu Démarrer. */
 export async function powerMenu(x: number, bottom: number): Promise<void> {
-  const app = inTauri(), sess = app && await isSession();
+  const app = inTauri(), sess = app && await isSession(), autre = sess && await peutChanger();
   const items: MenuItem[] = app
-    ? [['Verrouiller', lock], ['Mettre en veille', () => realPower('suspend', sess)], '-', ['Redémarrer', () => realPower('reboot', sess)], ['Éteindre', () => realPower('shutdown', sess)], '-', [sess ? 'Fermer la session' : 'Quitter Lumen OS', () => realPower('logout', sess)]]
+    ? [['Verrouiller', lock], ...(autre ? [['Changer de compte', () => void changer()] as MenuItem] : []), ['Mettre en veille', () => realPower('suspend', sess)], '-', ['Redémarrer', () => realPower('reboot', sess)], ['Éteindre', () => realPower('shutdown', sess)], '-', [sess ? 'Fermer la session' : 'Quitter Lumen OS', () => realPower('logout', sess)]]
     : [['Verrouiller', lock], ['Mettre en veille', sleep], '-', ['Redémarrer', reboot], ['Éteindre', shutdownSite]];
   menu(x, bottom - (items.length * 36), items);
 }
@@ -169,6 +174,8 @@ export function initSession(): void {
   });
   watchIdle();
   $('#lock').onclick = e => { if (!(e.target as Element).closest('#lkF')) unlock(); };
+  void peutChanger().then(v => { $('#lkC').hidden = !v; });
+  $('#lkC').onclick = () => void changer();
   $('#sleep').onclick = () => { $('#sleep').hidden = true; lock(); };
   $('#off').onclick = reboot;
   $('#lkF').onsubmit = async e => {

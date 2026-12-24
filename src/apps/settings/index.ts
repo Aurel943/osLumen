@@ -29,14 +29,14 @@ import { checkNight } from '../../system/nuit';
 import { devicesSection, displaysSection, hwChange, hwClick, hwLoad, hwRefresh, hwSubmit } from './hardware';
 import { suivreEcrans } from '../../system/ecran';
 import { MOTEURS } from '../../web/moteurs';
-import { defautsSection, pointeurSection, sesChange, sesClick, sesInput, sesLoad } from './session';
+import { defautsSection, demarrageSection, pointeurSection, sesChange, sesClick, sesInput, sesLoad } from './session';
 import { disksSection, firmwareSection, matClick, matLoad, powerSection } from './materiel';
 import { majContenu } from '../../system/contenu';
 import { card, group, minutes, select, toggle } from './cartes';
 import { adminChange, adminClick, adminInput, adminLoad, adminSection, adminSubmit } from './admin';
 import { netClick, netLoad, netSection, netSubmit } from './reseau';
 import { rollbackClick, rollbackLoad, rollbackSection } from './retour';
-import { backupSection, energySection, regionSection, soundSection, sysChange, sysClick, sysLoad, sysSubmit } from './systeme';
+import { backupSection, energySection, regionSection, soundSection, sysChange, sysClick, sysInput, sysLoad, sysSubmit } from './systeme';
 
 /** Section « Mises à jour » : version installée, nouveautés, bouton d'installation. */
 function updatesCard(app: boolean): string {
@@ -129,7 +129,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       toggle('clip', S.clipHist, 'Historique du presse-papiers', 'Ctrl + Alt + V : les derniers textes copiés, prêts à être recollés (jamais les mots de passe)', 'copier coller'),
       toggle('contenu', S.contenu, 'Chercher dans les documents', 'Le menu Démarrer trouve aussi les mots écrits dans vos textes, PDF et documents de bureau. Tout reste sur cet ordinateur.', 'recherche contenu index'),
       card('Accueil de Lumen OS', 'Internet, apparence, sécurité et sauvegarde, pas à pas', '<span class="btns"><button data-accueil>Revoir l’accueil</button></span>', 'assistant premier démarrage bienvenue'),
-      card('Moteur de recherche', 'Pour le Navigateur et la recherche sur le web', select('search', 'Moteur de recherche', Object.entries(MOTEURS).map(([k, m]) => [k, m.n]), S.search))) + defautsSection() + (session ? '' : group(app ? 'Démarrage' : 'Lumen OS sur votre appareil',
+      card('Moteur de recherche', 'Pour le Navigateur et la recherche sur le web', select('search', 'Moteur de recherche', Object.entries(MOTEURS).map(([k, m]) => [k, m.n]), S.search))) + demarrageSection() + defautsSection() + (session ? '' : group(app ? 'Démarrage' : 'Lumen OS sur votre appareil',
       toggle('full', full, 'Plein écran', 'Aussi avec la touche F11'),
       app ? toggle('shell', S.shell, 'Mode shell', 'Plein écran sans bordure à chaque démarrage, comme un vrai bureau') + (auto === null ? '' : toggle('auto', auto, 'Lancer avec la session', 'Lumen OS démarre en mode shell à l’ouverture de votre session'))
         : card('Installer Lumen OS', 'Ce site est une démo. Le vrai système s’installe sur un PC ou une machine virtuelle : vrais fichiers, applis, Wi-Fi, son…', `<a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a>`, 'télécharger iso')
@@ -231,7 +231,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   };
   w.body.oninput = e => {
     const t = e.target as HTMLInputElement;
-    if (sesInput(t)) return;
+    if (sesInput(t) || sysInput(t)) return;
     adminInput(t);
     if (t.dataset.r === 'vol') { changeVolume(+t.value); saveS(); }
     else if (t.dataset.r === 'bright') { setBrightness(+t.value); apply(); }

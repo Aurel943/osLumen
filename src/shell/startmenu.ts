@@ -10,6 +10,8 @@ import { closePanels } from './panelBase';
 import { doPower, lock, powerMenu } from './session';
 import { installedApps, type Installed } from '../system/launcher';
 import { icoAppli, ouvrirAppli } from './applis';
+import { desinstaller } from './retrait';
+import { auDemarrage, setDemarrage } from './demarrage';
 import { on } from '../core/bus';
 import { toast } from './toast';
 import { menu, type MenuItem } from './contextmenu';
@@ -157,12 +159,13 @@ function clavier(e: KeyboardEvent): void {
 /** La recherche en cours est terminée. */
 let fini = true;
 
+const demarre = (a: string): MenuItem => ['Ouvrir au démarrage', () => setDemarrage(a, !auDemarrage(a)), { on: auDemarrage(a) }];
 function contexte(e: MouseEvent): void {
   const b = (e.target as Element).closest<HTMLElement>('[data-app],[data-p],[data-inst]');
   e.preventDefault(); if (!b) return;
   const it: MenuItem[] = [['Ouvrir', () => b.click()]], a = b.dataset.app;
-  if (a && !b.dataset.arg) it.push('-', ...pinItems(a));
-  if (b.dataset.inst) it.push('-', ...pinItems('x:' + b.dataset.inst));
+  if (a && !b.dataset.arg) it.push('-', ...pinItems(a), demarre(a));
+  if (b.dataset.inst) { const c = b.dataset.inst; it.push('-', ...pinItems('x:' + c), demarre('x:' + c), '-', ['Désinstaller…', () => { closePanels(); void desinstaller(c); }, { rouge: true }]); }
   if (b.dataset.p) {
     const p = JSON.parse(b.dataset.p) as Path;
     it.push(['Ouvrir l’emplacement', () => openApp('files', p.slice(0, -1))]);

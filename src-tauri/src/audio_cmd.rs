@@ -82,6 +82,56 @@ fn read() -> Option<Audio> {
     })
 }
 
+/// Son d'une appli ouverte. Ses flux (plusieurs onglets, plusieurs fenêtres) se règlent ensemble.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct SonAppli { pub nom: String, pub ids: Vec<u64>, pub niveau: u8, pub muet: bool }
+
+/// Applis qui jouent du son d'après « pw-dump ». Les niveaux suivent la même échelle (cubique) que wpctl.
+pub fn parse_sons(json: &str) -> Vec<SonAppli> {
+    let v: Vec<Value> = serde_json::from_str(json).unwrap_or_default();
+    let mut out: Vec<SonAppli> = Vec::new();
+    for o in v.iter().filter(|o| o["type"] == NODE && o["info"]["props"]["media.class"] == "Stream/Output/Audio") {
+        let (p, Some(id)) = (&o["info"]["props"], o["id"].as_u64()) else { continue };
+        let s = |k: &str| p[k].as_str().map(str::trim).filter(|x| !x.is_empty());
+        let prog = s("application.process.binary").unwrap_or_default();
+        let nom = if prog.starts_with("lumen-os") || prog.starts_with("WebKit") { "Lumen OS" } else {
+            let Some(n) = s("application.name").or(s("node.description")).or(s("node.name")) else { continue };
+            n
+        };
+        let Some(son) = o["info"]["params"]["Props"].as_array().and_then(|l| l.iter().find(|x| x["channelVolumes"].as_array().is_some_and(|l| !l.is_empty()))) else { continue };
+        let fort = son["channelVolumes"].as_array().into_iter().flatten().filter_map(Value::as_f64).fold(0.0, f64::max);
+        let (niveau, muet) = ((fort.cbrt() * 100.0).round().clamp(0.0, 100.0) as u8, son["mute"].as_bool().unwrap_or(false));
+        match out.iter_mut().find(|a| a.nom == nom) {
+            Some(a) => { a.ids.push(id); a.niveau = a.niveau.max(niveau); a.muet &= muet; }
+            None => out.push(SonAppli { nom: nom.into(), ids: vec![id], niveau, muet }),
+        }
+    }
+    out.sort_by_key(|a| a.nom.to_lowercase());
+    out
+}
+
+fn sons() -> Vec<SonAppli> {
+    if which("pw-dump").is_none() || which("wpctl").is_none() { return vec![]; }
+    ok_for("pw-dump", &[], 6).map(|s| parse_sons(&s)).unwrap_or_default()
+}
+
+/// Applis qui jouent du son en ce moment ; liste vide ailleurs que sous Linux avec PipeWire.
+#[tauri::command]
+pub async fn sons_applis() -> Vec<SonAppli> { tauri::async_runtime::spawn_blocking(sons).await.unwrap_or_default() }
+
+/// Règle le niveau ou la coupure d'une appli, par son nom dans la liste ; renvoie la liste à jour.
+#[tauri::command]
+pub async fn son_appli(nom: String, niveau: Option<u8>, muet: Option<bool>) -> Result<Vec<SonAppli>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let a = sons().into_iter().find(|a| a.nom == nom).ok_or("cette appli ne joue plus de son")?;
+        for id in a.ids.iter().map(u64::to_string) {
+            if let Some(n) = niveau { ok_for("wpctl", &["set-volume", &id, &format!("{}%", n.min(100))], 5)?; }
+            if let Some(m) = muet { ok_for("wpctl", &["set-mute", &id, if m { "1" } else { "0" }], 5)?; }
+        }
+        Ok(sons())
+    }).await.map_err(|e| e.to_string())?
+}
+
 /// Une appli joue-t-elle du son en ce moment (film dans un autre lecteur, appel…) ?
 pub fn sound_running(json: &str) -> bool {
     serde_json::from_str::<Vec<Value>>(json).unwrap_or_default().iter()
@@ -168,6 +218,28 @@ mod tests {
         assert_eq!(a.outputs[2].name, "Built-in Audio Digital Stereo (HDMI) Output");
         assert_eq!(a.inputs, [AudioDev { id: "n:52".into(), name: "Micro".into(), current: true }]);
         assert!(parse_pw_dump("rien").is_none());
+    }
+
+    #[test]
+    fn son_par_appli() {
+        let flux = |id: u32, nom: &str, prog: &str, v: f64, m: bool| format!(r#"{{"id":{id},"type":"PipeWire:Interface:Node","info":{{"props":{{"media.class":"Stream/Output/Audio","application.name":"{nom}","application.process.binary":"{prog}"}},"params":{{"Props":[{{"volume":1.0,"mute":{m},"channelVolumes":[{v},{v}]}},{{"params":[]}}]}}}}}}"#);
+        let l = parse_sons(&format!("[{},{},{},{}]", flux(70, "Firefox", "firefox", 0.125, false), flux(71, "Firefox", "firefox", 1.0, true), flux(72, "x", "WebKitWebProcess", 0.0, true), r#"{"id":5,"type":"PipeWire:Interface:Node","info":{"props":{"media.class":"Audio/Sink"}}}"#));
+        assert_eq!(l, [SonAppli { nom: "Firefox".into(), ids: vec![70, 71], niveau: 100, muet: false }, SonAppli { nom: "Lumen OS".into(), ids: vec![72], niveau: 0, muet: true }]);
+        assert_eq!(parse_sons(&format!("[{}]", flux(70, "Firefox", "firefox", 0.125, false)))[0].niveau, 50);
+        assert!(parse_sons("rien").is_empty());
+    }
+
+    /// Vrai essai : demande PipeWire en marche et un son en cours (« pw-play »).
+    #[test]
+    #[ignore]
+    fn vrai_son_appli() {
+        let l = sons();
+        let nom = l.first().expect("aucun son en cours").nom.clone();
+        let r = tauri::async_runtime::block_on(son_appli(nom.clone(), Some(30), Some(true))).unwrap();
+        let a = r.iter().find(|a| a.nom == nom).unwrap();
+        assert_eq!((a.niveau, a.muet), (30, true), "{r:?}");
+        let r = tauri::async_runtime::block_on(son_appli(nom.clone(), Some(80), Some(false))).unwrap();
+        assert!(r.iter().any(|a| a.nom == nom && a.niveau == 80 && !a.muet), "{r:?}");
     }
 
     #[test]

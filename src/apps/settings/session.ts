@@ -2,15 +2,19 @@
 import { S, saveS } from '../../settings/state';
 import { poserPointeur, type Presents } from '../../system/pointeur';
 import { DEF, LUMEN, NOMS, chargerDefauts, choisirDefaut } from '../../system/defauts';
-import { errText } from '../../system/controls';
-import { toast } from '../../shell/toast';
-import type { Win } from '../../wm/wm';
+import { autostartListe, errText, type Auto } from '../../system/controls';
+import { emetteurs, muette, taire, toast } from '../../shell/toast';
+import { esc } from '../../core/dom';
+import { installedApps, type Installed } from '../../system/launcher';
+import { estInstallee, existe, icoAppli, nomAppli } from '../../shell/applis';
+import { setAuto, setDemarrage } from '../../shell/demarrage';
+import { getApps, type Win } from '../../wm/wm';
 import { card, group, select, toggle } from './cartes';
 
-let ici: Presents | null = null;
+let ici: Presents | null = null, autos: Auto[] = [], installees: Installed[] = [];
 
 export async function sesLoad(w: Win): Promise<void> {
-  [ici] = await Promise.all([poserPointeur(), chargerDefauts()]);
+  [ici, , autos, installees] = await Promise.all([poserPointeur(), chargerDefauts(), autostartListe(), installedApps()]);
   if (w.el.isConnected) w.refresh!();
 }
 
@@ -40,8 +44,25 @@ export function defautsSection(): string {
   })) : '';
 }
 
+/** Système : applis ouvertes avec la session, et applis qui peuvent envoyer des notifications. */
+export function demarrageSection(): string {
+  const APPS = getApps(), l = S.demarrage.filter(existe);
+  const choix: [string, string][] = [['', 'Choisir…'],
+    ...Object.keys(APPS).filter(a => !APPS[a].hidden && !l.includes(a)).map((a): [string, string] => [a, APPS[a].n]).sort((a, b) => a[1].localeCompare(b[1], 'fr')),
+    ...installees.filter(i => !l.includes('x:' + i.cle)).map((i): [string, string] => ['x:' + i.cle, i.name])];
+  return group('Applis au démarrage',
+    ...l.map(a => card(`<span class="dema">${icoAppli(a, 28)}${esc(nomAppli(a))}</span>`, '', `<span class="btns"><button data-demx="${esc(a)}" aria-label="Ne plus ouvrir ${esc(nomAppli(a))} au démarrage">Retirer</button></span>`, 'démarrage session')),
+    ...autos.filter(a => !l.some(x => estInstallee(x) && x === 'x:' + a.cle)).map(a => toggle(`auto:${esc(a.cle)}`, !S.autoNon.includes(a.cle), esc(a.name), 'S’ouvre d’elle-même avec la session', 'démarrage')),
+    card('Ouvrir une appli avec la session', 'Elle s’ouvre dès le premier déverrouillage', select('demarre', 'Appli à ouvrir au démarrage', choix, ''), 'démarrage automatique lancer'))
+    + group('Notifications', ...emetteurs().map(a => toggle(`notif:${esc(a)}`, !muette(a), esc(a), muette(a) ? 'Ne s’affichent pas' : '', 'notifications appli silence')));
+}
+
 const BASCULES = ['tap', 'padNatural', 'padTyping', 'mouseNatural', 'leftHanded'] as const;
 export function sesClick(w: Win, t: HTMLElement): boolean {
+  const g = t.dataset.tg ?? '', x = t.dataset.demx;
+  if (x) { setDemarrage(x, false); w.refresh!(); return true; }
+  if (g.startsWith('auto:')) { const c = g.slice(5); setAuto(c, S.autoNon.includes(c)); w.refresh!(); return true; }
+  if (g.startsWith('notif:')) { const a = g.slice(6); taire(a, !muette(a)); w.refresh!(); return true; }
   const k = BASCULES.find(x => x === t.dataset.tg);
   if (!k) return false;
   S[k] = !S[k]; saveS(); void poserPointeur(); w.refresh!();
@@ -54,6 +75,7 @@ export function sesInput(t: HTMLInputElement): boolean {
   return true;
 }
 export function sesChange(w: Win, t: HTMLSelectElement): boolean {
+  if ('demarre' in t.dataset) { if (t.value) { setDemarrage(t.value, true); w.refresh!(); } return true; }
   if (!t.dataset.def) return false;
   if (t.value) choisirDefaut(t.dataset.def, t.value).catch(e => toast('Réglage impossible', errText(e), 'error')).finally(() => { if (w.el.isConnected) w.refresh!(); });
   return true;

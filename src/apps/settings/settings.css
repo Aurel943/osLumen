@@ -59,3 +59,5 @@
 .eclat{animation:eclat 1.6s ease-out}@keyframes eclat{0%,60%{box-shadow:0 0 0 2px var(--ac)}100%{box-shadow:0 0 0 2px transparent}}
 .walls [data-wp]:not([style]){background:var(--win2);color:var(--ink);text-shadow:none;border:1px dashed var(--mut)}
 .set .avp{width:44px;height:44px;border-radius:50%;object-fit:cover}
+.set .card .sel{user-select:text}
+.set .dema{display:inline-flex;align-items:center;gap:10px}

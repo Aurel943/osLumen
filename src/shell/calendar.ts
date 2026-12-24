@@ -1,6 +1,7 @@
 import { $, esc } from '../core/dom';
 import { on } from '../core/bus';
-import { markRead, notifs, unread } from './toast';
+import { markRead, notifs, taire, toast, unread } from './toast';
+import { menu, type MenuItem } from './contextmenu';
 import { openApp } from '../wm/wm';
 import { closePanels } from './panelBase';
 import { dayKey, eventsOn, occursOn } from '../apps/calendar/events';
@@ -41,6 +42,14 @@ export function initCalendar(): void {
     const t = e.target as Element, x = t.closest<HTMLElement>('[data-nx]'), n = t.closest<HTMLElement>('[data-n]');
     if (x) { notifs.splice(+x.dataset.nx!, 1); renderCal(); }
     else if (n) { const a = notifs[+n.dataset.n!]?.act; if (a) { closePanels(); a(); } }
+  };
+  nl.oncontextmenu = e => {
+    const n = (e.target as Element).closest<HTMLElement>('[data-n]'); if (!n) return;
+    e.preventDefault();
+    const i = +n.dataset.n!, app = notifs[i]?.app;
+    menu(e.clientX, e.clientY, [['Effacer', () => { notifs.splice(i, 1); renderCal(); }], ...(app ? ['-', [`Ne plus afficher celles de « ${app} »`, () => {
+      taire(app, true); toast(`« ${app} » n’affichera plus de notifications`, 'Cliquez pour revoir ce choix.', null, () => openApp('settings', 'systeme#Notifications'));
+    }]] as MenuItem[] : []), '-', ['Réglages des notifications', () => openApp('settings', 'systeme#Notifications')]]);
   };
   nl.onkeydown = e => { if (e.key === 'Enter' && (e.target as Element).matches('.act')) (e.target as HTMLElement).click(); };
   on('notif', () => {

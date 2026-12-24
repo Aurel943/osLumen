@@ -11,8 +11,8 @@ import { play } from './sound';
 import { lastInfo } from '../system/live';
 import { DOWNLOAD_URL } from '../system/download';
 import {
-  connectWifi, disconnectWifi, errText, getRadios, getVolume, scanWifi, setBluetooth, setVolume, setWifi,
-  type Network, type Radios
+  connectWifi, disconnectWifi, errText, getLiens, getRadios, wifiOublier, getVolume, scanWifi, setBluetooth, setVolume, setWifi,
+  type Lien, type Network, type Radios
 } from '../system/controls';
 
 type TileKey = Exclude<QuickKey, 'mute'> | 'night';
@@ -20,7 +20,7 @@ const TILES: [TileKey, string, string][] = [['wifi', 'Wi-Fi', G.wifi], ['bt', 'B
 
 /** État réel lu dans l'appli de bureau (null dans un navigateur ou si indisponible). */
 let radios: Radios | null = null;
-let netView = false, nets: Network[] | null = null, netErr = '', busy = '', openSsid = '';
+let netView = false, nets: Network[] | null = null, netErr = '', busy = '', openSsid = '', cache = false, lien: Lien | undefined;
 
 const app = inTauri();
 const online = () => lastInfo()?.online ?? navigator.onLine;
@@ -87,30 +87,33 @@ function renderNet(): void {
   else if (!nets.length) body = '<p class="nmsg">Aucun réseau trouvé.</p>';
   else body = `<div class="nl">${nets.map(n => {
     const open = openSsid === n.ssid, wait = busy === n.ssid;
-    const state = n.active ? 'Connecté' + (n.secure ? ', sécurisé' : '') : n.secure ? 'Sécurisé' : 'Ouvert';
+    const state = n.active ? 'Connecté' + (n.secure ? ', sécurisé' : '') : (n.secure ? 'Sécurisé' : 'Ouvert') + (n.known ? ', enregistré' : '');
+    const oubli = n.known ? `<button type="button" data-oubli="${esc(n.ssid)}" ${wait ? 'disabled' : ''}>Oublier</button>` : '';
     const act = !open ? '' : n.active
-      ? `<div class="na"><button data-disc ${wait ? 'disabled' : ''}>Se déconnecter</button></div>`
-      : `<form class="na" data-ssid="${esc(n.ssid)}">${n.secure ? '<input type="password" name="pw" placeholder="Mot de passe (vide si déjà enregistré)" autocomplete="off">' : ''}<button class="pri" ${wait ? 'disabled' : ''}>${wait ? 'Connexion…' : 'Se connecter'}</button></form>`;
+      ? `<div class="na">${lien?.ip ? `<small class="nip">Adresse IP : ${esc(lien.ip)}</small>` : ''}${oubli}<button data-disc ${wait ? 'disabled' : ''}>Se déconnecter</button></div>`
+      : `<form class="na" data-ssid="${esc(n.ssid)}">${n.secure && !n.known ? '<input type="password" name="pw" placeholder="Mot de passe" aria-label="Mot de passe du réseau" autocomplete="off">' : ''}${oubli}<button class="pri" ${wait ? 'disabled' : ''}>${wait ? 'Connexion…' : 'Se connecter'}</button></form>`;
     return `<div class="net ${n.active ? 'act' : ''} ${open ? 'open' : ''}"><button class="nh" data-net="${esc(n.ssid)}">${bars(n.signal)}<span><b>${esc(n.ssid)}</b><small>${state}</small></span>${n.secure ? '<svg class="lk" viewBox="0 0 24 24"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>' : ''}</button>${act}</div>`;
   }).join('')}</div><button class="rescan" data-scan>Actualiser</button>`;
-  // Le rafraîchissement périodique ne doit pas effacer un mot de passe en cours de saisie.
-  const old = box.querySelector<HTMLInputElement>('input[name=pw]');
-  const typed = old?.value ?? '', focused = !!old && document.activeElement === old;
+  if (on && radios?.canScan) body += cache
+    ? `<form class="na masq" data-masque><input name="nom" placeholder="Nom exact du réseau" aria-label="Nom du réseau masqué" maxlength="32" required autocomplete="off" spellcheck="false"><input type="password" name="pw" placeholder="Mot de passe (vide si ouvert)" aria-label="Mot de passe du réseau masqué" autocomplete="off"><button type="button" data-masque-non>Annuler</button><button class="pri" ${busy ? 'disabled' : ''}>${busy ? 'Connexion…' : 'Se connecter'}</button></form>`
+    : '<button class="rescan" data-masque-oui>Réseau masqué…</button>';
+  // Le rafraîchissement périodique ne doit pas effacer une saisie en cours.
+  const avant = [...box.querySelectorAll<HTMLInputElement>('input[name]')].map(i => ({ n: i.name, v: i.value, f: document.activeElement === i }));
   box.innerHTML = head(tg) + body;
-  const pw = box.querySelector<HTMLInputElement>('input[name=pw]');
-  if (pw && old) { pw.value = typed; if (focused) pw.focus(); }
+  for (const a of avant) { const i = box.querySelector<HTMLInputElement>(`input[name=${a.n}]`); if (i) { i.value = a.v; if (a.f) i.focus(); } }
 }
 
 async function loadNets(): Promise<void> {
   if (!app || !radios?.wifi || !radios.canScan) { renderNet(); return; }
   netErr = '';
+  void getLiens().then(l => { lien = l.find(x => x.genre === 'wifi'); });
   try { nets = await scanWifi(); } catch (e) { netErr = errText(e); nets = []; }
   if (netView) renderNet();
 }
 
 function showNet(v: boolean): void {
   netView = v; $('#qmain').hidden = v; $('#qnet').hidden = !v;
-  if (v) { nets = null; openSsid = ''; renderNet(); loadNets(); }
+  if (v) { nets = null; openSsid = ''; cache = false; renderNet(); loadNets(); }
 }
 
 /** Paramètres rapides : tuiles réelles dans l'appli (Wi-Fi, Bluetooth, mode avion), luminosité et volume. */
@@ -189,18 +192,26 @@ export function initQuick(): void {
       try { radios = await disconnectWifi(); } catch (err) { toast('Déconnexion impossible', errText(err), 'error'); }
       busy = ''; openSsid = ''; sync(); renderTray(); loadNets(); return;
     }
+    if (t.closest('[data-masque-oui],[data-masque-non]')) { cache = !cache; openSsid = ''; renderNet(); if (cache) $<HTMLInputElement>('#qnet input[name=nom]').focus(); return; }
+    const o = t.closest<HTMLElement>('[data-oubli]')?.dataset.oubli;
+    if (o) {
+      busy = o; renderNet();
+      try { radios = await wifiOublier(o); toast('Réseau oublié', `« ${o} » : son mot de passe est effacé de cet ordinateur.`, null); } catch (err) { toast('Impossible d’oublier ce réseau', errText(err), 'error'); }
+      busy = ''; openSsid = ''; sync(); renderTray(); loadNets(); return;
+    }
     const n = t.closest<HTMLElement>('[data-net]');
-    if (n) { openSsid = openSsid === n.dataset.net ? '' : n.dataset.net!; renderNet(); $<HTMLInputElement>('#qnet input[name=pw]')?.focus(); }
+    if (n) { openSsid = openSsid === n.dataset.net ? '' : n.dataset.net!; cache = false; renderNet(); $<HTMLInputElement>('#qnet input[name=pw]')?.focus(); }
   });
   $('#qnet').addEventListener('submit', async e => {
     e.preventDefault();
-    const f = e.target as HTMLFormElement, ssid = f.dataset.ssid!, pw = (f.elements.namedItem('pw') as HTMLInputElement | null)?.value;
+    const f = e.target as HTMLFormElement, val = (n: string) => (f.elements.namedItem(n) as HTMLInputElement | null)?.value, masque = 'masque' in f.dataset, ssid = masque ? val('nom')! : f.dataset.ssid!, pw = val('pw');
+    const connu = nets?.some(n => n.ssid === ssid && n.known);
     busy = ssid; renderNet();
     try {
-      radios = await connectWifi(ssid, pw);
-      toast('Wi-Fi connecté', ssid); openSsid = '';
+      radios = await connectWifi(ssid, pw, masque);
+      toast('Wi-Fi connecté', ssid); openSsid = ''; cache = false;
     } catch (err) {
-      toast('Connexion impossible', pw ? errText(err) : 'Un mot de passe est sans doute nécessaire.', 'error');
+      toast('Connexion impossible', connu ? 'Son mot de passe a peut-être changé : oubliez ce réseau, puis reconnectez-vous.' : pw || masque ? errText(err) : 'Un mot de passe est sans doute nécessaire.', 'error');
     }
     busy = ''; sync(); renderTray(); loadNets();
   });

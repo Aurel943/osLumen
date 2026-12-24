@@ -5,7 +5,7 @@
 import { emit, on } from '../core/bus';
 import { inTauri } from '../core/env';
 import { nets, roots } from '../fs/disks';
-import { toast } from '../shell/toast';
+import { annonce, toast } from '../shell/toast';
 import { isLocked } from '../shell/session';
 import { openApp } from '../wm/wm';
 import { errText, isSession } from './controls';
@@ -45,11 +45,11 @@ async function poll(): Promise<void> {
   const fresh = v.filter(d => !d.net && !seen.has(d.id));
   fresh.forEach(d => seen.add(d.id));
   for (const d of fresh) {
-    if (d.encrypted) { if (!first) toast('Disque chiffré', `« ${d.name} » ne peut pas être ouvert ici.`); continue; }
+    if (d.encrypted) { if (!first) annonce('Clés USB et disques', 'Disque chiffré', `« ${d.name} » ne peut pas être ouvert ici.`); continue; }
     // Hors de la session Lumen OS, le bureau de l'ordinateur ouvre lui-même les disques.
     const seg = d.seg ?? (session ? await openDrive(d).catch(() => null) : null);
     if (seg && !first && session) void scanDrive(seg);
-    if (seg && !first) toast('Disque branché', `« ${d.name} » : cliquez pour voir ses fichiers.`, 'notif', () => openApp('files', [seg]));
+    if (seg && !first) annonce('Clés USB et disques', 'Disque branché', `« ${d.name} » : cliquez pour voir ses fichiers.`, () => openApp('files', [seg]));
   }
   first = false;
 }
