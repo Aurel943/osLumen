@@ -33,7 +33,7 @@ pub fn nom_touche(sym: u32) -> Option<String> {
 }
 
 /// Lettres des raccourcis Ctrl + Alt et Super (voir src/shell/shortcuts.ts).
-const LETTRES: &str = "temdwzgvlrsjk";
+const LETTRES: &str = "temdwzgvlrsjku";
 const FLECHES: [u32; 7] = [0xff51, 0xff52, 0xff53, 0xff54, 0xff55, 0xff56, 0xff09];
 const MULTIMEDIA: [u32; 5] = [0x1008ff14, 0x1008ff31, 0x1008ff15, 0x1008ff16, 0x1008ff17];
 

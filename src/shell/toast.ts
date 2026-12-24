@@ -1,6 +1,7 @@
 import { $, h } from '../core/dom';
 import { emit } from '../core/bus';
 import { Q, S, saveS } from '../settings/state';
+import { courant } from '../settings/espaces';
 import { store } from '../core/store';
 import { play, type Sound } from './sound';
 import { logError } from '../core/journal';
@@ -30,7 +31,7 @@ export function taire(app: string, oui: boolean): void { S.muets = oui ? [...new
 /** Notification envoyée par une appli : rien ne s'affiche si la personne l'a fait taire. */
 export function annonce(app: string, t: string, b?: string, act?: () => void): void {
   if (app && !LUMEN.includes(app) && !vues().includes(app)) store.set('notifapps', [app, ...vues()].slice(0, 40));
-  if (app && muette(app)) return;
+  if (app && (muette(app) || courant()?.muets.includes(app))) return;
   show(t, b, 'notif', act, false, app);
 }
 

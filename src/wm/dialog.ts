@@ -28,7 +28,7 @@ export function poser(o: HTMLElement, host: HTMLElement, fermer: () => void): vo
   o.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fermer(); return; }
     if (e.key === 'Tab') {
-      const l = $$<HTMLElement>('input:not([hidden]),button:not([tabindex="-1"]),[tabindex="0"]', o), i = l.indexOf(document.activeElement as HTMLElement), n = (i + (e.shiftKey ? -1 : 1) + l.length) % l.length;
+      const l = $$<HTMLElement>('input:not([hidden]),button:not([tabindex="-1"]),select,summary,[tabindex="0"]', o), i = l.indexOf(document.activeElement as HTMLElement), n = (i + (e.shiftKey ? -1 : 1) + l.length) % l.length;
       e.preventDefault(); l[n]?.focus();
     }
     // Les raccourcis de la fenêtre (Suppr, Ctrl + V…) ne doivent pas agir derrière la question.

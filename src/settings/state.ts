@@ -55,7 +55,10 @@ export function loadSettings(): void {
   Object.assign(S, DEFAULTS, v);
   if (Object.keys(v).length && v.zoomAuto === undefined) S.zoomAuto = null;
 }
-export const saveS = (): boolean => store.set('set', S);
+let vu: () => void = () => {};
+/** Appelée avant chaque enregistrement (historique des réglages, voir suivi.ts). */
+export const avantSaveS = (f: () => void): void => { vu = f; };
+export const saveS = (): boolean => { vu(); return store.set('set', S); };
 export function resetSettings(): void { Object.assign(S, DEFAULTS); saveS(); }
 
 /** Bascules des paramètres rapides (non persistées). Wi-Fi, Bluetooth et sourdine reflètent le système dans l'appli. */

@@ -3,7 +3,8 @@ import { G, tile } from '../core/glyphs';
 import { calculer } from '../core/calcul';
 import { fs, showPath, type Entry, type Path } from '../fs';
 import { getRecent, removeRecent } from '../fs/recent';
-import { getApps, ico, openApp } from '../wm/wm';
+import { espaces } from '../settings/espaces';
+import { curDesk, getApps, ico, openApp, switchDesk } from '../wm/wm';
 import { openFile } from '../apps/openFile';
 import { fileIco } from '../apps/fileIcon';
 import { closePanels } from './panelBase';
@@ -53,6 +54,7 @@ function resultats(brut: string): string {
   for (const a of Object.keys(APPS)) if (!APPS[a].hidden) ajoute(rang(brut, APPS[a].n, APPS[a].k), appRow(a, APPS));
   let n = 0;
   for (const i of installees) { const r = rang(brut, i.name); if (r < Infinity && n++ < 8) ajoute(r + 0.2, instRow(i)); }
+  if (q.length > 1) espaces().forEach((e, i) => { if (e) ajoute(rang(brut, e.nom, 'espace bureau passer') + 0.3, ligne(`data-esp="${i}"`, tile(e.couleur, G.apps, 32), `Espace ${esc(e.nom)}`, i === curDesk() ? 'Affiché' : 'Passer à cet espace')); });
   ACTIONS.forEach(([t, k], i) => ajoute(rang(brut, t, k) + 0.4, ligne(`data-act="${i}"`, tile('#5f6e7d', G.lock, 32), t, 'Action')));
   if (q.length > 1) REGLAGES.map(([t, c, k]) => [rang(brut, t, k) + 0.5, t, c] as const).filter(x => x[0] < Infinity).sort((a, b) => a[0] - b[0]).slice(0, 4)
     .forEach(([r, t, c]) => ajoute(r, ligne(`data-app="settings" data-arg="${esc(`${c}#${t}`)}"`, ico('settings', 32), esc(t), 'Paramètres')));
@@ -184,10 +186,11 @@ export function initStartMenu(): void {
   $('#allB').onclick = () => { $('#all').hidden = false; void renderMenu(); };
   $('#allX').onclick = () => { $('#all').hidden = true; void renderMenu(); };
   $('#menu').addEventListener('click', e => {
-    const b = (e.target as Element).closest<HTMLElement>('[data-app],[data-p],[data-inst],[data-act],[data-calc]'); if (!b) return;
+    const b = (e.target as Element).closest<HTMLElement>('[data-app],[data-p],[data-inst],[data-act],[data-calc],[data-esp]'); if (!b) return;
     closePanels();
     const d = b.dataset;
     if (d.app) openApp(d.app, d.arg);
+    else if (d.esp) switchDesk(+d.esp);
     else if (d.act) ACTIONS[+d.act][2]();
     else if (d.calc) navigator.clipboard?.writeText(d.calc).then(() => toast('Résultat copié', d.calc, null), () => toast('Copie impossible', d.calc, 'error'));
     else if (d.inst) ouvrirAppli('x:' + d.inst);

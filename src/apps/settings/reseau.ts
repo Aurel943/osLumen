@@ -2,20 +2,16 @@
 import { esc } from '../../core/dom';
 import { inTauri } from '../../core/env';
 import { errText, getLiens, wifiConnus, wifiOublier, type Lien } from '../../system/controls';
+import { vpnCall as call, type Vpn } from '../../system/vpn';
 import { lastInfo } from '../../system/live';
 import { toast } from '../../shell/toast';
 import { openApp, type Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { card, group } from './cartes';
 
-interface Vpn { id: string; name: string; kind: string; active: boolean }
 const V: { list: Vpn[] | null; error: string; busy: string; asking: string; wrong: boolean } = { list: null, error: '', busy: '', asking: '', wrong: false };
 let liens: Lien[] = [], connus: string[] = [];
 
-async function call(cmd: string, args?: Record<string, unknown>): Promise<Vpn[]> {
-  const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<Vpn[]>(cmd, args);
-}
 export async function netLoad(w: Win): Promise<void> {
   if (!inTauri()) return;
   void Promise.all([getLiens(), wifiConnus()]).then(r => { [liens, connus] = r; if (w.el.isConnected) w.refresh!(); });

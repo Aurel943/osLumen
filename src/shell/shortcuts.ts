@@ -51,6 +51,7 @@ export const SHORTCUTS: [string, string, string, Action][] = [
   ['pagedown', 'Ctrl + Alt + Page suiv.', 'Bureau virtuel suivant', () => switchDesk(curDesk() + 1)],
   ['g', 'Ctrl + Alt + G', 'Widgets (météo, agenda, note rapide)', () => togglePanel('wdg')],
   ['s', 'Ctrl + Alt + S', 'Capturer une zone ou une fenêtre (ou Maj + Impr. écran ; Alt + Impr. écran : la fenêtre active)', () => capturer('choix')],
+  ['u', 'Ctrl + Alt + U', 'Annuler un geste récent (réglage, fenêtre fermée, fichier…)', () => openApp('historique')],
   ['j', 'Ctrl + Alt + J', 'Émojis', () => toggleEmojis(ext && !ext.label ? ext.id : 0)],
   ['k', 'Ctrl + Alt + K', 'Clavier à l’écran', () => toggleClavier()],
   ['v', 'Ctrl + Alt + V', 'Historique du presse-papiers', () => toggleClipboard()],

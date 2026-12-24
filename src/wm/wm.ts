@@ -55,6 +55,12 @@ export function addDesk(): number { deskN++; emit('desk'); return deskN - 1; }
 /** Garantit au moins n bureaux (session rouverte). */
 export function ensureDesks(n: number): void { if (n > deskN) { deskN = n; emit('desk'); } }
 
+/** Ajoute un bureau à la place n ; ceux d'après, et leurs fenêtres, reculent d'un rang. */
+export function insertDesk(n: number): void {
+  for (const w of Object.values(W)) if ((w.desk ?? 0) >= n) w.desk = (w.desk ?? 0) + 1;
+  deskN++; if (desk >= n) desk++;
+  emit('desk:added', n); showDesk(); emit('desk');
+}
 /** Supprime le bureau n : ses fenêtres rejoignent le bureau voisin (celui d'avant, ou le suivant pour le premier). */
 export function removeDesk(n: number): void {
   if (deskN <= 1 || n < 0 || n >= deskN) return;
@@ -208,6 +214,7 @@ export function close(w: Win): void {
   // L'appli pose une question (texte non enregistré) : on la montre, même si la fenêtre était réduite.
   if (w.canClose && !w.canClose()) { if (isMin(w) || !onDesk(w)) restore(w); return; }
   hideFlyout(); retenir(w);
+  emit('wm:closing', w);
   w.onclose && w.onclose();
   w.el.classList.add('closing'); setTimeout(() => w.el.remove(), 160);
   delete W[w.id]; if (active === w) { active = null; focusNext(); }

@@ -73,6 +73,6 @@ describe('classement de la recherche', () => {
     expect(rang('ca', 'Sécurité', 'cascade')).toBe(Infinity);
   });
   it('chaque réglage a sa catégorie', () => {
-    for (const [t, c] of REGLAGES) { expect(t).toBeTruthy(); expect(c).toMatch(/^(apparence|ecran|son|reseau|appareils|energie|region|acces|compte|systeme|admin|maj|donnees)$/); }
+    for (const [t, c] of REGLAGES) { expect(t).toBeTruthy(); expect(c).toMatch(/^(apparence|espaces|ecran|son|reseau|appareils|energie|region|acces|compte|systeme|admin|maj|donnees)$/); }
   });
 });

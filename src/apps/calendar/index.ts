@@ -8,7 +8,7 @@ import { toast } from '../../shell/toast';
 import type { Win } from '../../wm/types';
 import { REMINDERS, addDays, dayKey, eventsOn, monthGrid, newId, parseDay, remindText, repeatText, skipPast, startsOn, type CalEvent } from './events';
 import { mergeEvents, parseIcs, toIcs } from './ics';
-import { loadEvents, saveEvents } from './store';
+import { changeEvents, loadEvents } from './store';
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const isDay = (a: unknown): a is string => typeof a === 'string' && /^\d{4}-\d\d-\d\d$/.test(a);
@@ -77,7 +77,7 @@ export function initCal(w: Win, arg?: unknown): void {
       if (!got.events.length) { toast('Aucun événement', `« ${name} » est vide.`); return; }
       ask(w.el, `Ajouter ${got.events.length} événement${got.events.length > 1 ? 's' : ''} de « ${name} » au calendrier ?`, null, () => {
         const now = new Date(), m = mergeEvents(loadEvents(), got.events.map(e => skipPast(e, now)));
-        saveEvents(m.events);
+        changeEvents(m.events, `Import de « ${name} » dans le calendrier`);
         toast('Calendrier importé', [m.added && `${m.added} ajouté${m.added > 1 ? 's' : ''}`, m.updated && `${m.updated} mis à jour`].filter(Boolean).join(', ') + '.'
           + (got.partial ? ` ${got.partial} répétition${got.partial > 1 ? 's' : ''} trop particulière${got.partial > 1 ? 's' : ''} : seule la première date est gardée.` : ''));
       });
@@ -133,7 +133,7 @@ export function initCal(w: Win, arg?: unknown): void {
     let day = sel; while (one && day > ev.date && !startsOn(ev, day)) day = addDays(day, -1);
     ask(w.el, one ? `Supprimer « ${ev.title} » du ${frDay(day)} seulement ? Pour toute la série, ouvrez l’événement.` : `Supprimer ${ev.repeat ? 'toute la série' : 'l’événement'} « ${ev.title} » ?`, null, () => {
       if (editing === id && !one) edit(null);
-      saveEvents(one ? loadEvents().map(x => (x.id === id ? { ...x, skip: [...(x.skip ?? []), day] } : x)) : loadEvents().filter(x => x.id !== id));
+      changeEvents(one ? loadEvents().map(x => (x.id === id ? { ...x, skip: [...(x.skip ?? []), day] } : x)) : loadEvents().filter(x => x.id !== id), `Événement « ${ev.title} » supprimé`);
     });
   };
   form.onsubmit = e => {
@@ -154,7 +154,7 @@ export function initCal(w: Win, arg?: unknown): void {
     if (!ev.repeat) delete ev.skip;
     const next = skipPast(ev);
     if (old) sel = ev.date;
-    saveEvents(old ? loadEvents().map(x => (x.id === old.id ? next : x)) : [...loadEvents(), next]);
+    changeEvents(old ? loadEvents().map(x => (x.id === old.id ? next : x)) : [...loadEvents(), next], `Événement « ${title} » ${old ? 'modifié' : 'ajouté'}`);
     edit(null);
     if (old) pick(sel);
   };

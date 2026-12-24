@@ -1,21 +1,18 @@
 /** « Annuler » des opérations sur les fichiers, commun à toutes les fenêtres Fichiers et au bureau. */
+import { defaire, dernier, noter, oublier } from '../core/historique';
+import { errText } from '../system/controls';
 import { fs, showPath, type Path } from '../fs';
 import { toast } from '../shell/toast';
 
-interface Op { label: string; run: () => Promise<void> }
-const MAX = 30;
-let ops: Op[] = [];
+export const undoLabel = (): string | null => { const t = dernier('fichier')?.texte; return t ? t[0].toLowerCase() + t.slice(1) : null; };
+export const pushUndo = (label: string, run: () => Promise<void>): void => noter('fichier', label[0].toUpperCase() + label.slice(1), run);
+export const clearUndo = (): void => oublier('fichier');
 
-export const undoLabel = (): string | null => ops.at(-1)?.label ?? null;
-export const pushUndo = (label: string, run: () => Promise<void>): void => { ops.push({ label, run }); ops = ops.slice(-MAX); };
-export const clearUndo = (): void => { ops = []; };
-
-/** Annule la dernière opération. */
-export async function undo(): Promise<void> {
-  const o = ops.pop();
-  if (!o) return;
-  try { await o.run(); toast('Annulé', o.label, null); }
-  catch (e) { toast('Annulation impossible', (e as Error).message, 'error'); }
+/** Annule la dernière opération sur les fichiers, ou le geste `id` de l'historique. */
+export async function undo(id = dernier('fichier')?.id): Promise<void> {
+  if (id === undefined) return;
+  try { const t = await defaire(id); if (t) toast('Annulé', t, null); }
+  catch (e) { toast('Annulation impossible', errText(e), 'error'); }
 }
 
 const parent = (p: Path): Path => p.slice(0, -1);
