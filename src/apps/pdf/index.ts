@@ -6,16 +6,17 @@ import { pageRange, printNode } from '../../system/print';
 import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
 import { inTauri } from '../../core/env';
+import { choisir } from '../choisir';
 import type { Win } from '../../wm/wm';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
 
 /** Lecteur PDF (pdf.js) : défilement des pages, zoom, page courante. */
 export function initPdf(w: Win, arg?: unknown): void {
   let task: PDFDocumentLoadingTask | null = null, doc: PDFDocumentProxy | null = null, zoom = 1, fit = true, gen = 0;
-  w.body.innerHTML = `<div class="pdfv"><div class="bar"><span class="pg">—</span><span class="sp"></span><button data-print hidden>Imprimer</button>
+  w.body.innerHTML = `<div class="pdfv"><div class="bar"><button data-open title="Ctrl + O">Ouvrir…</button><span class="pg"></span><span class="sp"></span><button data-print hidden>Imprimer</button>
 <button data-z="-" aria-label="Zoom arrière">−</button><button data-z="fit" class="zv">Ajusté</button><button data-z="+" aria-label="Zoom avant">+</button></div>
-<div class="pages"><div class="empty"><svg viewBox="0 0 24 24">${G.pdf}</svg><p>Ouvrez un PDF depuis Fichiers${inTauri() ? '' : ', ou choisissez-en un sur cet appareil'}.</p>
-${inTauri() ? '' : '<label class="pick">Choisir un PDF<input type="file" accept="application/pdf,.pdf" hidden></label>'}</div></div></div>`;
+<div class="pages" tabindex="0"><div class="empty"><svg viewBox="0 0 24 24">${G.pdf}</svg><p>Choisissez un document PDF.</p><button class="pick" data-open>Ouvrir…</button>
+${inTauri() ? '' : '<label class="pick">Depuis cet appareil…<input type="file" accept="application/pdf,.pdf" hidden></label>'}</div></div></div>`;
   const pages = $('.pages', w.body), pg = $('.pg', w.body), zv = $('.zv', w.body), prn = $<HTMLButtonElement>('[data-print]', w.body);
 
   const scale = async () => {
@@ -27,6 +28,9 @@ ${inTauri() ? '' : '<label class="pick">Choisir un PDF<input type="file" accept=
     if (!doc) return;
     const g = ++gen, s = await scale();
     zv.textContent = fit ? 'Ajusté' : Math.round(s * 100) + ' %';
+    // Après un zoom, on reste au même endroit du document.
+    const av = [...pages.querySelectorAll<HTMLCanvasElement>('canvas')], y = pages.scrollTop, c0 = av.find(x => x.offsetTop + x.offsetHeight > y);
+    const place = c0 ? { n: c0.dataset.n, part: (y - c0.offsetTop) / c0.offsetHeight } : null;
     pages.innerHTML = '';
     for (let i = 1; i <= doc.numPages; i++) {
       const vp = (await doc.getPage(i)).getViewport({ scale: s });
@@ -34,7 +38,9 @@ ${inTauri() ? '' : '<label class="pick">Choisir un PDF<input type="file" accept=
       const c = document.createElement('canvas');
       c.dataset.n = String(i); c.style.width = vp.width + 'px'; c.style.height = vp.height + 'px';
       pages.append(c); io.observe(c);
+      if (place && c.dataset.n === place.n) pages.scrollTop = c.offsetTop + place.part * vp.height;
     }
+    const but = place && pages.querySelector<HTMLElement>(`canvas[data-n="${place.n}"]`); if (but) pages.scrollTop = but.offsetTop + place!.part * but.offsetHeight;
   };
   // Rendu à la demande : seules les pages visibles sont dessinées.
   const io = new IntersectionObserver(es => es.forEach(async en => {
@@ -105,10 +111,39 @@ ${inTauri() ? '' : '<label class="pick">Choisir un PDF<input type="file" accept=
   };
   w.body.querySelector('.bar')!.addEventListener('click', e => {
     const z = (e.target as HTMLElement).closest<HTMLElement>('[data-z]')?.dataset.z; if (!z || !doc) return;
-    if (z === 'fit') fit = true;
-    else { scale().then(s => { zoom = Math.min(4, Math.max(.25, (fit ? s : zoom) * (z === '+' ? 1.2 : 1 / 1.2))); fit = false; layout(); }); return; }
-    layout();
+    if (z === 'fit') { fit = true; void layout(); } else zoomer(z === '+' ? 1.2 : 1 / 1.2);
   });
+  const zoomer = (f: number) => { if (doc) void scale().then(s => { zoom = Math.min(4, Math.max(.25, s * f)); fit = false; void layout(); }); };
+  // Ctrl + molette ou pincement : un seul nouveau dessin quand le geste s'arrête.
+  let geste = 1, gt = 0;
+  pages.addEventListener('wheel', e => {
+    if (!e.ctrlKey || !doc) return;
+    e.preventDefault(); geste *= Math.exp(-e.deltaY * .002);
+    clearTimeout(gt); gt = window.setTimeout(() => { const g = geste; geste = 1; zoomer(g); }, 90);
+  }, { passive: false });
+  const ouvrir = async () => {
+    const p = await choisir(w.el, { titre: 'Ouvrir un PDF', depart: Array.isArray(w.arg) ? (w.arg as Path).slice(0, -1) : fs().special.documents, filtre: e => /\.pdf$/i.test(e.name), accept: 'application/pdf,.pdf' });
+    if (p) lire(p);
+  };
+  w.body.addEventListener('click', e => { if ((e.target as Element).closest('[data-open]')) void ouvrir(); });
+  w.onkey = e => {
+    const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
+    if (e.altKey) return;
+    if (c && k === 'o') void ouvrir();
+    else if (!doc) return;
+    else if (c && k === 'p') prn.click();
+    else if (k === '+' || k === '=') zoomer(1.2);
+    else if (k === '-') zoomer(1 / 1.2);
+    else if (k === '0') { fit = true; void layout(); }
+    else if (k === 'home') pages.scrollTop = 0;
+    else if (k === 'end') pages.scrollTop = pages.scrollHeight;
+    else if (k === 'pagedown' || (k === ' ' && !e.shiftKey && !(e.target as Element).closest('button'))) pages.scrollBy({ top: pages.clientHeight * .9, behavior: 'smooth' });
+    else if (k === 'pageup') pages.scrollBy({ top: -pages.clientHeight * .9, behavior: 'smooth' });
+    else if (k === 'arrowdown') pages.scrollBy({ top: 60 });
+    else if (k === 'arrowup') pages.scrollBy({ top: -60 });
+    else return;
+    e.preventDefault();
+  };
   w.body.addEventListener('change', async e => {
     const f = (e.target as HTMLInputElement).files?.[0]; if (f) load(new Uint8Array(await f.arrayBuffer()), f.name);
   });
@@ -116,8 +151,9 @@ ${inTauri() ? '' : '<label class="pick">Choisir un PDF<input type="file" accept=
   w.onresize = () => { if (fit) { clearTimeout(rt); rt = window.setTimeout(layout, 200); } };
   w.onclose = () => { io.disconnect(); task?.destroy(); };
 
-  if (Array.isArray(arg)) {
-    const p = arg as Path;
+  const lire = (p: Path) => {
+    w.arg = p;
     fs().readBytes(p).then(b => load(b, p.at(-1)!), () => { pages.innerHTML = `<p class="msg">Impossible de lire « ${esc(p.at(-1))} ».</p>`; });
-  }
+  };
+  if (Array.isArray(arg)) lire(arg as Path);
 }

@@ -14,7 +14,7 @@ initWM(document.getElementById('wins')!);
 let changes = 0;
 on('wm:change', () => changes++);
 
-beforeEach(() => { vi.useFakeTimers(); resetWM(); init.mockClear(); changes = 0; });
+beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); resetWM(); init.mockClear(); changes = 0; });
 
 describe('gestionnaire de fenêtres', () => {
   it('ouvre une fenêtre avec titre, contenu et focus', () => {

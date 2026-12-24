@@ -45,3 +45,9 @@
 @media(max-width:620px){.fhead,.list .fi{grid-template-columns:minmax(0,1fr) 76px}.fhead button:nth-child(2),.fhead button:nth-child(3),.list .fi>span:nth-child(2),.list .fi>span:nth-child(3){display:none}.fq{width:110px}}
 .fth{width:64px;height:48px;object-fit:contain;border-radius:4px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
 .list .fth{width:26px;height:22px;flex:none}
+.fgrid{position:relative}
+.fgrid.drop{outline:2px solid var(--ac);outline-offset:-3px;border-radius:6px}
+/* Grands dossiers : seuls les éléments visibles sont dessinés. */
+.fi{content-visibility:auto;contain-intrinsic-size:auto 96px}.list .fi{contain-intrinsic-size:auto 32px}
+.fnav .ib:disabled{opacity:.35}
+.fglisse{position:fixed;top:-100px;left:0;padding:7px 12px;border-radius:8px;background:var(--ac);color:#fff;font-size:13px;font-weight:600}

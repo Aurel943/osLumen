@@ -3,7 +3,10 @@ import { $, esc } from '../../core/dom';
 import { fs, showPath, type Path } from '../../fs';
 import { addRecent } from '../../fs/recent';
 import { close, openApp, type Win } from '../../wm/wm';
-import { ask } from '../../wm/dialog';
+import { ask, askSave } from '../../wm/dialog';
+import { store } from '../../core/store';
+import { isTextName } from '../../fs/textNames';
+import { choisir } from '../choisir';
 import { toast } from '../../shell/toast';
 import { printNode } from '../../system/print';
 import { findAll, nextHit, replaceAll, type Hit } from './find';
@@ -15,7 +18,7 @@ const MARKS = 3000;
 /** Bloc-notes : fichier texte, recherche et remplacement, impression ; le texte non enregistré survit à un plantage. */
 export function initNotes(w: Win, path?: unknown): void {
   let p: Path | null = Array.isArray(path) ? [...path] : null, dirty = false;
-  w.body.innerHTML = `<div class="nt"><div class="fbar"><button data-a="new">Nouveau</button><button data-a="save">Enregistrer</button><button data-a="as">Enregistrer sous</button><button data-a="find" title="Ctrl + F">Rechercher</button><button data-a="print" title="Ctrl + P">Imprimer</button><span class="sp"></span><label><input type="checkbox" checked> Retour à la ligne</label></div>
+  w.body.innerHTML = `<div class="nt"><div class="fbar"><button data-a="new" title="Ctrl + N">Nouveau</button><button data-a="open" title="Ctrl + O">Ouvrir…</button><button data-a="save" title="Ctrl + S">Enregistrer</button><button data-a="as">Enregistrer sous</button><button data-a="find" title="Ctrl + F">Rechercher</button><button data-a="print" title="Ctrl + P">Imprimer</button><span class="sp"></span><label><input type="checkbox" checked> Retour à la ligne</label></div>
 <div class="nfind" role="search" hidden><div><input class="nq" placeholder="Rechercher" aria-label="Rechercher"><span class="nn" aria-live="polite"></span><button data-f="prev" title="Précédent (Maj + Entrée)" aria-label="Précédent">↑</button><button data-f="next" title="Suivant (Entrée)" aria-label="Suivant">↓</button><button data-f="case" title="Respecter les majuscules" aria-label="Respecter les majuscules" aria-pressed="false">Aa</button><button data-f="close" aria-label="Fermer la recherche">✕</button></div>
 <div><input class="nr" placeholder="Remplacer par" aria-label="Remplacer par"><button data-f="one">Remplacer</button><button data-f="all">Tout remplacer</button></div></div>
 <div class="nrec" hidden><span>Modifications non enregistrées retrouvées.</span><button data-a="drop">Abandonner</button><button data-a="ok">Garder</button></div>
@@ -42,25 +45,33 @@ export function initNotes(w: Win, path?: unknown): void {
   if (old) { ta.value = old[1].text; dirty = true; rec.hidden = false; }
   else if (p) read(p);
 
-  const write = async (): Promise<void> => {
+  const write = async (apres?: () => void): Promise<void> => {
     const target = p!, parent = await fs().stat(target.slice(0, -1)), text = ta.value;
-    if (!parent || !parent.dir) { p = null; return save(true); }
+    if (!parent || !parent.dir) { p = null; return save(true, apres); }
     try {
       await fs().writeText(target, text);
       w.arg = target; addRecent(target);
       // Du texte tapé pendant l'enregistrement reste à enregistrer.
       if (ta.value === text) clean();
-      toast('Enregistré', showPath(target));
-    } catch (e) { toast('Enregistrement impossible', (e as Error).message); }
+      toast('Enregistré', showPath(target), null);
+      if (!dirty) apres?.();
+    } catch (e) { toast('Enregistrement impossible', (e as Error).message, 'error'); }
   };
-  const save = (as?: boolean): void => {
-    if (p && !as) { write(); return; }
-    ask(w.el, 'Enregistrer dans Documents sous le nom', p ? p.at(-1)! : 'Note.txt', async v => {
-      if (!/\.\w+$/.test(v)) v += '.txt';
-      const to = [...(p ? p.slice(0, -1) : fs().special.documents), v];
-      const go = () => { p = to; void write(); };
+  const save = async (as?: boolean, apres?: () => void): Promise<void> => {
+    if (p && !as) { void write(apres); return; }
+    const c = await choisir(w.el, { titre: 'Enregistrer le texte', depart: p?.slice(0, -1) ?? fs().special.documents, nom: p?.at(-1) ?? 'Note.txt', filtre: e => isTextName(e.name) });
+    if (!c) return;
+    let v = c.at(-1)!;
+    if (!/\.\w+$/.test(v)) v += '.txt';
+    const to = [...c.slice(0, -1), v], go = () => { p = to; void write(apres); };
       if (to.join('/') !== p?.join('/') && await fs().stat(to)) ask(w.el, `« ${v} » existe déjà. Remplacer son contenu ?`, null, go); else go();
-    });
+  };
+  /** Dans cette fenêtre si elle est vide, sinon dans une nouvelle : le texte en cours reste ouvert. */
+  const ouvrir = async () => {
+    const n = await choisir(w.el, { titre: 'Ouvrir un texte', depart: p?.slice(0, -1) ?? fs().special.documents, filtre: e => isTextName(e.name), accept: 'text/*,.md,.csv,.json,.log' });
+    if (!n) return;
+    if (p || dirty || ta.value) { openApp('notes', n); return; }
+    p = n; w.arg = n; addRecent(n); void read(n);
   };
   const print = () => {
     const d = document.createElement('pre'); d.textContent = ta.value;
@@ -137,28 +148,47 @@ export function initNotes(w: Win, path?: unknown): void {
 
   $('.nt', w.body).addEventListener('click', e => {
     const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
-    if (a === 'save') save(); if (a === 'as') save(true); if (a === 'new') openApp('notes');
+    if (a === 'save') void save(); if (a === 'as') void save(true); if (a === 'new') openApp('notes'); if (a === 'open') void ouvrir();
     if (a === 'find') { if (bar.hidden) findOpen(); else findClose(); }
     if (a === 'print') print();
     if (a === 'ok') { rec.hidden = true; ta.focus(); }
     if (a === 'drop') ask(w.el, p ? 'Abandonner ces modifications et revenir au fichier enregistré ?' : 'Abandonner ce texte ?', null, () => { ta.value = ''; clean(); if (p) read(p); });
   });
-  $<HTMLInputElement>('.fbar input', w.body).onchange = e => { ta.wrap = (e.target as HTMLInputElement).checked ? 'soft' : 'off'; marks(); };
-  $('.nt', w.body).addEventListener('keydown', e => {
+  // Retour à la ligne et taille du texte : gardés pour la fois suivante.
+  const vue = { retour: true, taille: 15, ...store.get<{ retour?: boolean; taille?: number }>('notes', {}) }, retour = $<HTMLInputElement>('.fbar input', w.body);
+  const appliquer = (garder = true) => {
+    ta.wrap = vue.retour ? 'soft' : 'off'; retour.checked = vue.retour; $('.nx', w.body).style.setProperty('--nt', vue.taille + 'px'); marks();
+    if (garder) store.set('notes', vue);
+  };
+  const taille = (n: number) => { vue.taille = n ? Math.max(10, Math.min(40, vue.taille + n)) : 15; appliquer(); };
+  retour.onchange = () => { vue.retour = retour.checked; appliquer(); };
+  $('.nx', w.body).addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); taille(e.deltaY < 0 ? 1 : -1); } }, { passive: false });
+  appliquer(false);
+  w.el.addEventListener('keydown', e => {
+    if ($('.dlg', w.el)) return;
     const k = e.key.toLowerCase(), ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
-    const run = ctrl && k === 's' ? () => save(e.shiftKey) : ctrl && (k === 'f' || k === 'h') ? () => { findOpen(); if (k === 'h' && q.value) by.focus(); } : ctrl && k === 'p' ? print
+    const run = ctrl && k === 's' ? () => void save(e.shiftKey) : ctrl && k === 'o' ? () => void ouvrir() : ctrl && k === 'n' ? () => { openApp('notes'); } : ctrl && (k === '+' || k === '=') ? () => taille(1) : ctrl && k === '-' ? () => taille(-1) : ctrl && k === '0' ? () => taille(0) : ctrl && (k === 'f' || k === 'h') ? () => { findOpen(); if (k === 'h' && q.value) by.focus(); } : ctrl && k === 'p' ? print
       : e.key === 'F3' ? () => { if (bar.hidden) findOpen(); else step(e.shiftKey); } : null;
     if (run) { e.preventDefault(); e.stopPropagation(); run(); }
   });
   ta.onkeydown = e => {
-    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) { e.preventDefault(); ta.setRangeText('    ', ta.selectionStart, ta.selectionEnd, 'end'); onInput(); }
+    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) {
+      e.preventDefault(); if ($('.dlg', w.el)) return;
+      const a = ta.selectionStart, b = ta.selectionEnd, v = ta.value, d = v.lastIndexOf('\n', a - 1) + 1;
+      // Plusieurs lignes choisies : tout le bloc se décale ; Maj le ramène.
+      if (e.shiftKey || v.slice(a, b).includes('\n')) {
+        const bloc = v.slice(d, b), n = e.shiftKey ? bloc.replace(/^( {1,4}|\t)/gm, '') : bloc.replace(/^(?=.)/gm, '    ');
+        if (n !== bloc) { put(d, b, n); if (a !== b) ta.setSelectionRange(d, d + n.length); }
+      } else put(a, b, '    ');
+    }
   };
   w.canClose = () => {
     if (!dirty) return true;
-    ask(w.el, 'Fermer sans enregistrer les modifications ?', null, () => { clean(); close(w); });
+    askSave(w.el, `Enregistrer les modifications${p ? ` de « ${p.at(-1)} »` : ''} ?`, () => void save(false, () => close(w)), () => { clean(); close(w); });
     return false;
   };
-  upd(); setTimeout(() => ta.focus(), 60);
+  // Sauf si une question s'est déjà ouverte (Ctrl + S tapé aussitôt) : elle garde le clavier.
+  upd(); setTimeout(() => { if (!$('.dlg', w.el)) ta.focus(); }, 60);
 }
 
 /** Après l'ouverture de la session : rouvre les textes non enregistrés qu'aucune fenêtre n'a repris. */

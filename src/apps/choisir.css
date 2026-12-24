@@ -1,0 +1,19 @@
+.dlg form.chx{width:min(560px,94%);height:min(440px,94%);display:grid;grid-template-columns:130px minmax(0,1fr);grid-template-rows:auto auto minmax(50px,1fr) auto auto;gap:8px 12px}
+.chx>p,.chx>input,.chx>div:last-child{grid-column:1/-1}
+.chx>p{margin:0}
+.dlg .chx .chp{grid-row:2/4;overflow:auto;display:flex;flex-direction:column;gap:1px;border-right:1px solid var(--line);padding-right:8px}
+.chp button{text-align:left;padding:6px 9px;border-radius:6px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+.chp button:hover,.chc button:hover{background:var(--hov)}
+.chp button.on{background:color-mix(in srgb,var(--ac) 16%,transparent)}
+.dlg .chc{display:flex;flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:2px;margin:0;font-size:13px;overflow:hidden;white-space:nowrap}
+.chc button{padding:3px 6px;border-radius:5px}
+.chc span{color:var(--mut)}
+.dlg .plist{display:block;margin:0;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:4px;background:var(--win2)}
+.plist button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:5px 8px;border-radius:5px;font-size:13.5px}
+.plist button span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist button:hover{background:var(--hov)}
+.plist button.on{background:color-mix(in srgb,var(--ac) 20%,transparent)}
+.dlg .plist p{margin:14px;font-weight:400;color:var(--mut);text-align:center}
+.dlg .chx>div:last-child{margin-top:4px;align-items:center}
+.chx label.ghost{cursor:pointer}
+@media(max-width:620px){.dlg form.chx{grid-template-columns:minmax(0,1fr)}.dlg .chx .chp{display:none}}

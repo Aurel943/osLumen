@@ -49,7 +49,7 @@ export function restoreSession(host: HTMLElement = document.querySelector<HTMLEl
     const ww = Math.max(280, Math.min(s.rect.w, dw)), wh = Math.max(200, Math.min(s.rect.h, dh));
     Object.assign(w.el.style, { left: Math.max(0, Math.min(dw - ww, s.rect.x)) + 'px', top: Math.max(0, Math.min(dh - wh, s.rect.y)) + 'px', width: ww + 'px', height: wh + 'px' });
     if (s.snap) { snapTo(w, s.snap); w.prev = s.prev; }
-    if (s.max && !w.max) toggleMax(w);
+    if (s.max !== w.max && (s.max || innerWidth >= 700)) toggleMax(w);
     if (s.min) minimize(w);
     if (s.desk) moveToDesk(w, Math.min(8, s.desk));
     w.onresize && w.onresize();

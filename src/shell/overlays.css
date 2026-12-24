@@ -1,11 +1,21 @@
 #ctx{position:fixed;z-index:9300;min-width:210px;padding:5px;background:var(--glass);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);border:1px solid var(--line);border-radius:8px;box-shadow:var(--sh);color:var(--ink);animation:pop .1s}
 #ctx[hidden]{display:none}
-#ctx button{display:block;width:100%;text-align:left;padding:8px 12px;border-radius:5px;font-size:13px}
-#ctx button:hover{background:var(--hov)}
+#ctx{max-height:calc(100vh - 12px);overflow:auto;outline:none}
+#ctx button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 12px;border-radius:5px;font-size:13px}
+#ctx button>span{flex:1;white-space:nowrap}
+#ctx button i{width:14px;font-style:normal;color:var(--ac);font-weight:700}
+#ctx kbd{font:inherit;font-size:12px;color:var(--mut);margin-left:22px;white-space:nowrap}
+#ctx button:focus{background:var(--hov);outline:none}
+#ctx button:disabled{opacity:.45;cursor:default}
+#ctx .rouge{color:var(--dgr)}
 #ctx hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
 #toasts{position:fixed;right:12px;bottom:60px;z-index:9200;display:grid;gap:8px;width:min(340px,calc(100vw - 24px));pointer-events:none}
 .toast{pointer-events:auto;background:var(--glass);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);border:1px solid var(--line);border-radius:10px;padding:12px 14px;box-shadow:var(--sh);color:var(--ink);animation:slide .25s ease-out;font-size:13px}
-.toast b{display:block;font-size:14px;margin-bottom:2px}
+.toast b{display:block;font-size:14px;margin-bottom:2px;padding-right:22px}
+.toast{position:relative;overflow-wrap:anywhere}
+.toast .tx{position:absolute;top:7px;right:7px;width:24px;height:24px;border-radius:6px;font-size:12px;color:var(--mut);opacity:0;transition:opacity .12s}
+.toast:hover .tx,.toast .tx:focus-visible{opacity:1}
+.toast .tx:hover{background:var(--hov);color:inherit}
 .toast.act{cursor:pointer}.toast.act:hover{border-color:var(--ac)}
 .toast.out{opacity:0;transform:translateX(30px);transition:all .25s}
 @keyframes slide{from{opacity:0;transform:translateX(40px)}}
@@ -27,12 +37,19 @@
 .shot button:hover{background:var(--hov)}
 .shot .pri{background:var(--ac);color:#fff;border-color:transparent}
 .switcher{position:fixed;inset:0;z-index:9400;display:grid;place-items:center;background:rgba(0,0,0,.18)}
-.sw-list{display:flex;gap:8px;max-width:calc(100vw - 40px);overflow-x:auto;padding:14px;background:var(--glass);backdrop-filter:blur(30px) saturate(1.4);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);color:var(--ink);animation:pop .12s}
-.sw-it{flex:none;width:150px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 8px 10px;border-radius:10px;border:2px solid transparent;font-size:13px;text-align:center}
-.sw-it span{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sw-list{display:flex;flex-wrap:wrap;justify-content:center;max-height:calc(100vh - 80px);gap:8px;max-width:calc(100vw - 40px);overflow:auto;padding:14px;background:var(--glass);backdrop-filter:blur(30px) saturate(1.4);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);color:var(--ink);animation:pop .12s}
+.sw-it{flex:none;min-width:150px;max-width:214px;display:flex;flex-direction:column;align-items:center;gap:9px;padding:9px 10px 11px;border-radius:10px;border:2px solid transparent;font-size:13px;text-align:center}
+.sw-t{display:flex;align-items:center;gap:8px;width:100%;text-align:left}.sw-t>span:last-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sw-i{margin:auto}
 .sw-it small{color:var(--mut);font-size:12px;margin-top:-6px}
 .sw-it:hover{background:var(--hov)}
 .sw-it.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
 .shot .video{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px;justify-items:center;width:100%}
 .shot .video[hidden]{display:none}
 .shot label{display:flex;align-items:center;gap:6px;font-size:14px}.shot input{accent-color:var(--ac)}
+/* Proposition de fenêtres pour l'autre moitié de l'écran, après un ancrage. */
+#assist{position:fixed;z-index:8900;display:grid;place-items:center;padding:24px;overflow:auto;background:rgba(0,0,0,.28);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);animation:tvIn .15s ease-out}
+.as-l{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;max-width:560px}
+.as-l>button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;padding:10px;border-radius:12px;background:var(--glass);color:var(--ink);border:1px solid var(--line);box-shadow:0 8px 26px rgba(0,0,0,.25);transition:transform .12s}
+.as-l>button:hover,.as-l>button:focus-visible{outline:2px solid var(--ac);transform:scale(1.02)}
+.as-i{display:grid;place-items:center;min-height:60px}
+.as-t{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500}

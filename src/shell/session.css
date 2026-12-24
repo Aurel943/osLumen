@@ -1,7 +1,7 @@
 #lock,#boot,#sleep{position:fixed;inset:0;z-index:9600}
 #lock{background-size:cover;background-position:center;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12vh 20px 8vh;transition:transform .55s cubic-bezier(.7,0,.3,1);text-shadow:0 2px 12px rgba(0,0,0,.4);cursor:pointer}
 #lock::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.15),rgba(0,0,0,.35));z-index:-1}
-#lock.up{transform:translateY(-102%)}
+#lock.up{transform:translateY(-102%);pointer-events:none}
 #lkT{font-size:clamp(64px,14vw,120px);font-weight:600;line-height:1}
 #lkD{display:block;text-align:center;font-size:clamp(18px,3vw,24px);margin-top:8px;font-weight:500}
 #lock p{margin:0;font-size:15px;opacity:.9;text-align:center}

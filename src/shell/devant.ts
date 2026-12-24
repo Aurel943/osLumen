@@ -25,8 +25,9 @@ function zones(): Zone[] {
   for (const w of deskWins()) {
     if (isMin(w)) continue;
     const r = $('#wins').getBoundingClientRect(), e = w.el, o = ordre(w.id);
-    // Position voulue plutôt que mesurée : l'animation d'ouverture part d'une taille réduite.
-    out.push({ x: r.x + e.offsetLeft, y: r.y + e.offsetTop, w: e.offsetWidth, h: e.offsetHeight, rayon: w.max ? 0 : 10, sous: vues.filter(v => ordre(v.id) > o).map(v => v.id) });
+    // Position voulue plutôt que mesurée : l'animation d'ouverture part d'une taille réduite. Sauf pendant un glisser, fait par transformation.
+    const d = e.classList.contains('drag') ? e.getBoundingClientRect() : { x: r.x + e.offsetLeft, y: r.y + e.offsetTop };
+    out.push({ x: d.x, y: d.y, w: e.offsetWidth, h: e.offsetHeight, rayon: w.max ? 0 : 10, sous: vues.filter(v => ordre(v.id) > o).map(v => v.id) });
   }
   const s = $('#snap'); if (!s.hidden) add(s);
   $$('#toasts > *').forEach(t => add(t));

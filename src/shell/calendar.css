@@ -16,3 +16,11 @@
 #cg span[data-d]{cursor:pointer}
 #cg span[data-d]:hover:not(.t){background:var(--hov)}
 #cagenda small{color:var(--mut);font-size:12px}
+
+.nt1{position:relative}
+.nt1.act{cursor:pointer}.nt1.act:hover{border-color:var(--ac)}
+.nt1>button{position:absolute;right:6px;top:6px;width:22px;height:22px;padding:0;border-radius:5px;font-size:11px;background:var(--win);color:var(--mut);opacity:0}
+.nt1:hover>button,.nt1>button:focus-visible{opacity:1}
+.nt1>button:hover{background:var(--hov)}
+#clk{position:relative}
+#clk.neuf::after{content:"";position:absolute;top:4px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 2px var(--glass)}

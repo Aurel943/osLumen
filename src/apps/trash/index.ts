@@ -6,6 +6,8 @@ import { fs, type TrashItem } from '../../fs';
 import { bytes } from '../../system/info';
 import { fileIco } from '../fileIcon';
 import { toast } from '../../shell/toast';
+import { menu } from '../../shell/contextmenu';
+import { lasso } from '../../shell/lasso';
 
 const when = (t: number): string => t ? new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 const n = (k: number): string => `${k} élément${k > 1 ? 's' : ''}`;
@@ -40,9 +42,28 @@ export function initTrash(w: Win): void {
   };
   w.refresh = () => void r();
 
+  let ancre = '';
+  list.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' || (e.target as Element).closest('tr[data-id]')) return;
+    let garde: string[] = [];
+    lasso(list, e, { items: () => $$('tr[data-id]', list), debut: a => { garde = a ? [...sel] : []; }, choisir: l => { sel.clear(); garde.forEach(x => sel.add(x)); l.forEach(x => sel.add(x.dataset.id!)); paint(); } });
+  });
+  list.oncontextmenu = e => {
+    e.preventDefault();
+    const id = (e.target as Element).closest<HTMLElement>('tr[data-id]')?.dataset.id;
+    if (id && !sel.has(id)) { sel.clear(); sel.add(id); ancre = id; paint(); } else if (!id) { sel.clear(); paint(); }
+    menu(e.clientX, e.clientY, id ? [['Restaurer', () => act('restore'), { k: 'Entrée' }], '-', ['Supprimer définitivement', () => act('purge'), { k: 'Suppr', rouge: true }]]
+      : [['Tout sélectionner', () => { items.forEach(i => sel.add(i.id)); paint(); }, { k: 'Ctrl + A', off: !items.length }], '-', ['Vider la corbeille', () => act('empty'), { off: !items.length, rouge: true }]]);
+  };
   list.onclick = e => {
     const row = (e.target as Element).closest<HTMLElement>('tr[data-id]');
+    if (e.shiftKey && row && ancre) {
+      const i = items.findIndex(x => x.id === ancre), j = items.findIndex(x => x.id === row.dataset.id);
+      if (!e.ctrlKey) sel.clear();
+      if (i >= 0 && j >= 0) { items.slice(Math.min(i, j), Math.max(i, j) + 1).forEach(x => sel.add(x.id)); paint(); return; }
+    }
     if (!(e.ctrlKey || e.metaKey)) sel.clear();
+    ancre = row?.dataset.id ?? '';
     if (row) { const id = row.dataset.id!; if (sel.has(id)) sel.delete(id); else sel.add(id); }
     paint();
   };

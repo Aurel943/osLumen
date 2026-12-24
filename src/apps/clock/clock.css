@@ -1,6 +1,6 @@
 .ck{padding:20px 22px;text-align:center}
 .ck .big{font-size:52px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
-.ck .dt{color:var(--mut);margin-top:6px;text-transform:capitalize}
+.ck .dt{color:var(--mut);margin-top:6px}
 .ck h3{margin:24px 0 8px;font-size:15px}
 .chr{font-size:34px;font-variant-numeric:tabular-nums;font-weight:500}
 .ck .row{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}

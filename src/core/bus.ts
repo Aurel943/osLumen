@@ -1,4 +1,5 @@
 import type { SysInfo } from '../system/info';
+import type { Zone } from '../wm/snap';
 
 /** Bus d'événements minimal entre modules, pour éviter les imports circulaires. */
 export interface Events {
@@ -6,12 +7,20 @@ export interface Events {
   'sys': [SysInfo];
   /** Le système de fichiers a changé et vient d'être enregistré. */
   'fs:changed': [];
+  /** Presse-papiers des fichiers : éléments coupés, copiés ou collés. */
+  'clip': [];
+  /** Applis épinglées à la barre des tâches ou posées sur le bureau. */
+  'epingles': [];
+  /** Applis installées sur l'ordinateur : liste, icônes ou démarrage en cours. */
+  'applis': [];
   /** Vue des tâches fermée. */
   'taches:fin': [];
   /** Enregistrement de l'écran commencé ou fini. */
   'enregistrement': [];
   /** Les fenêtres ont changé (ouverture, focus, réduction, fermeture). */
   'wm:change': [];
+  /** Fenêtre ancrée par la personne : son identifiant et sa zone. */
+  'wm:snapped': [string, Zone];
   /** Une appli va s'ouvrir : les panneaux du shell se ferment. */
   'wm:opening': [];
   /** Une notification vient d'être ajoutée. */

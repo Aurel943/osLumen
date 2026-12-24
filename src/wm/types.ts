@@ -36,6 +36,8 @@ export interface Win {
   desk?: number;
   /** Argument d'ouverture (ex. chemin du fichier), gardé pour rouvrir la session. */
   arg?: unknown;
+  /** Dernier élément qui avait le clavier dans la fenêtre. */
+  foc?: HTMLElement | null;
   title(t: string): void;
   refresh?: () => void;
   /** Appli à fenêtre unique rouverte avec un argument (ex. un jour du calendrier). */

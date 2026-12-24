@@ -11,7 +11,7 @@
 #start .logo{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--ac);color:#fff}
 #start .logo svg,#boot svg,#lock .lg svg{width:70%;height:70%}
 #srch svg,#tvb svg,.tray svg,#qs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1));stroke-linecap:round;stroke-linejoin:round}
-.tray{display:flex;align-items:center;gap:2px;padding-right:6px;flex:none}
+.tray{display:flex;align-items:center;gap:2px;flex:none;align-self:stretch}
 .tray>button{height:40px;border-radius:6px;padding:0 9px;display:flex;align-items:center;gap:8px}
 .tray>button:hover{background:var(--hov)}
 #clk{flex-direction:column;align-items:flex-end;justify-content:center;gap:0;font-size:13px;line-height:1.25;text-align:right}
@@ -20,9 +20,35 @@
 /* Fenêtres des autres applis (session Lumen OS) : séparées des applis de Lumen par un trait. */
 .tsep{flex:none;width:1px;height:24px;margin:0 4px;background:var(--line)}
 .ico.ext{background:none;box-shadow:none}
-.ico.ext img{width:26px;height:26px;display:block}
+.ico.ext img{width:100%;height:100%;object-fit:contain;display:block;-webkit-user-drag:none}
 .tbtn.hid .ico{opacity:.75}
 #rec{display:flex;align-items:center;gap:7px;padding:0 10px;height:34px;border-radius:17px;background:#d93f3f;color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 #rec[hidden]{display:none}
 #rec i{width:9px;height:9px;border-radius:2px;background:#fff}
 #rec:hover{background:#c23434}
+
+.tbtn .ico{transition:transform .12s}
+.tbtn.multi i{width:6px;box-shadow:9px 0 0 var(--mut);margin-left:-4.5px}
+.tbtn.multi.act i{width:14px;box-shadow:11px 0 0 -0px var(--mut);margin-left:-4px}
+#apps.ordre .tbtn{transition:transform .15s}#apps.ordre .tire{transition:none;z-index:2;background:var(--hov);cursor:grabbing}
+#mid.drop,#apps .drop{outline:2px solid var(--ac);outline-offset:-3px;border-radius:8px}
+/* Coin droit : afficher le bureau. */
+#showd{align-self:stretch;width:12px;padding:0;margin-left:4px;border-left:1px solid var(--line);flex:none}
+.tray #showd{height:auto;border-radius:0;padding:0}
+#showd:hover{background:var(--hov)}
+/* Aperçus au survol d'une appli ouverte. */
+#apv{position:fixed;bottom:56px;z-index:9150;display:flex;gap:6px;padding:8px;background:var(--glass);-webkit-backdrop-filter:blur(30px) saturate(1.4);backdrop-filter:blur(30px) saturate(1.4);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);color:var(--ink);animation:rise .14s ease-out}
+.ap{display:grid;gap:7px;justify-items:center;align-content:start;padding:7px;border-radius:8px;cursor:pointer;width:min-content;min-width:140px}
+.ap:hover{background:var(--hov)}
+.ap header{display:flex;align-items:center;gap:7px;width:100%;font-size:12.5px}
+.ap-t{flex:1;text-align:left;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ap-x{width:24px;height:24px;border-radius:6px;font-size:12px;padding:0;flex:none;opacity:.7}
+.ap-x:hover{background:#d93f3f;color:#fff;opacity:1}
+#apv.liste{flex-direction:column;gap:2px;max-height:70vh;overflow:auto}#apv.liste .ap{width:280px}
+#volb{position:fixed;right:90px;bottom:60px;z-index:9250;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:10px;background:var(--glass);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);border:1px solid var(--line);box-shadow:var(--sh);color:var(--ink);font-size:13px}
+#volb i{width:120px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}#volb u{display:block;height:100%;background:var(--ac)}
+#volb b{min-width:44px;text-align:right}
+/* Appli de l'ordinateur en train de s'ouvrir. */
+.tbtn.lance .ico{animation:lance 1s ease-in-out infinite alternate}
+@keyframes lance{to{opacity:.45;transform:translateY(-2px)}}
+body.eco .tbtn.lance .ico{animation:none;opacity:.6}
