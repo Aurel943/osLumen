@@ -1,0 +1,17 @@
+.pv{height:100%;overflow:auto;padding:20px 26px 26px}.pv>*{max-width:680px}
+.pv svg{fill:none;stroke:currentColor;stroke-width:calc(1.7px / var(--z,1));stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pv header{--tone:#2a9d8f;display:flex;align-items:center;gap:18px;padding:16px 20px;border-radius:10px;background:color-mix(in srgb,var(--tone) 13%,var(--win2));border:1px solid color-mix(in srgb,var(--tone) 40%,transparent)}
+.pv header.vif{--tone:#d98a00}.pv header svg{color:var(--tone)}.pv header h2{margin:0;font-size:20px}.pv header p{margin:4px 0 0;color:var(--mut)}
+.pv h3{display:flex;align-items:center;gap:12px;margin:22px 0 8px;font-size:15px}.pv h4{margin:12px 0 6px;font-size:13px;font-weight:600;color:var(--mut)}
+.pv .mut,.pv small{color:var(--mut)}.pv .note{margin:12px 0 0;padding:10px 14px;border-radius:8px;background:var(--win2);border:1px solid var(--line);font-size:13px}
+.pv ul{list-style:none;margin:0;padding:0;background:var(--win2);border:1px solid var(--line);border-radius:8px}
+.pv li{display:flex;align-items:center;gap:10px;padding:9px 14px}.pv li+li{border-top:1px solid var(--line)}
+.pv li>span:not(.ico){flex:1;min-width:0;overflow-wrap:anywhere}.pv li b{font-weight:500;display:block}.pv li small{font-size:12.5px}
+.pvj li{padding:7px 14px}.pvj .pvt{min-width:170px;text-align:right;font-variant-numeric:tabular-nums}
+.pvb{width:36px;height:34px;display:grid;place-items:center;border-radius:8px;border:1px solid var(--line);background:var(--win);position:relative}
+.pvb:hover{background:var(--hov)}.pvb.non{color:#fff;background:#d93f3f;border-color:transparent}
+.pvb.non::after{content:"";position:absolute;left:6px;right:6px;top:50%;height:2px;background:#fff;transform:rotate(-42deg);border-radius:1px}
+.pv button:disabled{opacity:.6}
+.pv .seg{margin-left:auto;display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}.pv .seg button{padding:4px 11px;font-size:12.5px}.pv .seg [aria-pressed=true]{background:var(--ac);color:#fff}
+.pvx{margin:10px 0 0}.pvx button,.pvx select{padding:6px 14px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit}
+.pv .foot{margin:18px 0 0;font-size:12.5px;line-height:1.5}

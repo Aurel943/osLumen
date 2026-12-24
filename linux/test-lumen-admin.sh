@@ -106,6 +106,10 @@ ok "redémarrer un service" adm service cups.service
 ok "service redémarré" grep -qx 'systemctl restart cups.service' "$T/appels"
 for x in lightdm.service dbus.service systemd-logind.service user@1000.service; do ok "service protégé $x" refus 'fermerait votre session' service "$x"; done
 ok "service piégé" refus 'refusé' service 'cups.service;id'
+ok "caméra coupée" adm camera non
+ok "règle écrite" grep -q 'MODE="0000"' /etc/udev/rules.d/72-lumen-camera.rules
+ok "caméra rendue" adm camera oui
+ok "règle retirée" test ! -e /etc/udev/rules.d/72-lumen-camera.rules
 ok "correctifs automatiques" adm maj-auto oui
 ok "réglage écrit" grep -q 'Unattended-Upgrade "1"' /etc/apt/apt.conf.d/90lumen-maj-auto
 ok "correctifs coupés" adm maj-auto non

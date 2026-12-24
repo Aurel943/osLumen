@@ -23,7 +23,10 @@
 .ico.ext img{width:100%;height:100%;object-fit:contain;display:block;-webkit-user-drag:none}
 .tbtn.hid .ico{opacity:.75}
 #rec{display:flex;align-items:center;gap:7px;padding:0 10px;height:34px;border-radius:17px;background:#d93f3f;color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
-#rec[hidden]{display:none}
+#rec[hidden],#temoin[hidden]{display:none}
+#temoin{display:flex;align-items:center;gap:4px;padding:0 9px;height:30px;border-radius:15px;background:#d98a00;color:#fff}
+#temoin svg{width:18px;height:18px}
+#temoin:hover{background:#b87500}
 #rec i{width:9px;height:9px;border-radius:2px;background:#fff}
 #rec:hover{background:#c23434}
 

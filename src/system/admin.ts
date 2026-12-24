@@ -11,7 +11,7 @@ export interface AdminInfo { accounts: Account[]; autologin: string | null; host
 export interface Service { unit: string; description: string; failed: boolean }
 export interface Storage { total: number; free: number; home: number | null; cache: number; logs: number; unused: string[] }
 export interface LogEntry { time: number; source: string; text: string; count: number }
-export type AdminAction = 'compte-ajouter' | 'mot-de-passe' | 'compte-admin' | 'compte-supprimer' | 'connexion-auto' | 'nom' | 'pare-feu' | 'service' | 'nettoyer' | 'maj-auto' | 'antivirus';
+export type AdminAction = 'compte-ajouter' | 'mot-de-passe' | 'compte-admin' | 'compte-supprimer' | 'connexion-auto' | 'nom' | 'pare-feu' | 'service' | 'nettoyer' | 'maj-auto' | 'antivirus' | 'camera';
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core');

@@ -26,6 +26,7 @@ export const G = {
   photos: '<rect x="7" y="3.5" width="13.5" height="13.5" rx="2"/><path d="M17 20.5H5.5a2 2 0 0 1-2-2V7M7 14l3.5-3.5 3 3 2-2 5 4.5"/><circle cx="16" cy="7.5" r="1.3"/>',
   cam: '<rect x="3" y="6.5" width="12.5" height="11" rx="2"/><path d="M15.5 10.5 21 7.5v9l-5.5-3"/>',
   micro: '<rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',
+  oeil: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   usb: '<rect x="6" y="9" width="12" height="12" rx="2"/><path d="M8.5 9V3.5h7V9M10.8 6v.6M13.2 6v.6"/>',
   zip: '<path d="M5 4h14v16H5zM12 4v2M12 7.5v1.5M12 10.5v1.5"/><rect x="10.5" y="13" width="3" height="3.5" rx=".8"/>',
   shot: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.3"/>',

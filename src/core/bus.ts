@@ -8,6 +8,8 @@ export interface Events {
   'sys': [SysInfo];
   /** Le système de fichiers a changé et vient d'être enregistré. */
   'fs:changed': [];
+  /** Caméra, micro ou Internet utilisés, ou coupés à une appli. */
+  'confid': [];
   /** Presse-papiers des fichiers : éléments coupés, copiés ou collés. */
   'clip': [];
   /** Applis épinglées à la barre des tâches ou posées sur le bureau. */

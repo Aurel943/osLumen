@@ -1,6 +1,10 @@
 import { $ } from '../core/dom';
 import { on } from '../core/bus';
 import { Q } from '../settings/state';
+import { G } from '../core/glyphs';
+import { CONFID, enCours, nomConfid } from '../system/confid';
+import { openApp } from '../wm/wm';
+import { urgent } from './toast';
 import { lastInfo } from '../system/live';
 
 /** Texte de pied des paramètres rapides : état réel de la batterie. */
@@ -25,4 +29,19 @@ export function renderTray(): void {
   const bt = $('#batt'); if (bt) bt.textContent = battText();
 }
 
-export function initTray(): void { on('sys', renderTray); }
+/** Témoin de la caméra et du micro : un clic dit quelle appli s'en sert. */
+function temoin(): void {
+  const b = $('#temoin'), l = enCours(), q = [...new Set(l.map(u => u.quoi))].sort();
+  b.hidden = !l.length;
+  b.innerHTML = q.map(x => `<svg viewBox="0 0 24 24" aria-hidden="true">${x === 'camera' ? G.cam : G.micro}</svg>`).join('');
+  b.title = l.map(u => `${nomConfid(u.app)} utilise ${u.quoi === 'camera' ? 'la caméra' : 'le micro'}`).join('\n');
+  b.setAttribute('aria-label', b.title);
+  // Coupée au lancement par Lumen, l'appli a pu être ouverte autrement : la personne doit le savoir.
+  for (const u of l) if (u.quoi === 'camera' && CONFID?.coupes[u.app]?.includes('camera') && !dit.has(u.app)) { dit.add(u.app); urgent('Caméra utilisée malgré la coupure', `${nomConfid(u.app)} était déjà ouverte, ou ne vient pas de Lumen OS. Fermez-la pour l’arrêter.`, null, () => openApp('privacy')); }
+}
+const dit = new Set<string>();
+
+export function initTray(): void {
+  on('sys', renderTray); on('confid', temoin); on('applis', temoin);
+  $('#temoin').onclick = () => openApp('privacy');
+}
