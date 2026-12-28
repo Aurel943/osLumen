@@ -142,11 +142,13 @@ class Machine:
 
 
 def bureau_visible(png: str) -> bool:
-    """Vrai si l'image montre le bureau : bande du bas claire et unie (barre des tâches),
-    nettement plus claire que le fond d'écran juste au-dessus."""
+    """Vrai si l'image montre le bureau : bande du bas claire (barre des tâches), nettement plus claire que le fond
+    d'écran juste au-dessus, et d'une même couleur sur plus de la moitié, quel que soit le nombre d'icônes posées dessus."""
     from PIL import Image, ImageStat
     im = Image.open(png).convert('L')
     w, h = im.size
-    barre = ImageStat.Stat(im.crop((0, h - 40, w, h)))
+    bande = im.crop((0, h - 40, w, h))
+    clair = ImageStat.Stat(bande).median[0]
+    unis = sum(bande.histogram()[max(0, clair - 12):clair + 13]) / (w * 40)
     fond = ImageStat.Stat(im.crop((0, h - 140, w, h - 60)))
-    return barre.mean[0] > 170 and barre.stddev[0] < 35 and barre.mean[0] - fond.mean[0] > 50
+    return clair > 170 and unis > 0.6 and clair - fond.mean[0] > 50
