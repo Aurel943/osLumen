@@ -95,10 +95,10 @@ export async function preparer(d: Demande): Promise<Action | null> {
     case 'theme': { const n = { dark: 'sombre', light: 'clair', auto: 'automatique' }[d.v]; return { titre: `Mode ${n}`, ico: 'settings', faire: () => fait(`Mode ${n} activé.`, () => { S.theme = d.v; saveS(); apply(); refreshApp('settings'); }) }; }
     case 'volume': {
       if (d.muet !== undefined) { const m = d.muet; return { titre: m ? 'Couper le son' : 'Remettre le son', ico: 'settings', faire: () => fait(m ? 'Son coupé.' : 'Son remis.', () => regler('mute', m)) }; }
-      const v = borne(d.v ?? S.vol + (d.delta ?? 0));
+      const v = borne(d.v ?? S.vol * (d.fois ?? 1) + (d.delta ?? 0));
       return { titre: `Volume à ${v} %`, ico: 'settings', faire: () => fait(`Volume à ${v} %.`, () => { changeVolume(v); saveS(); renderQuick(); }) };
     }
-    case 'lum': { const v = borne(d.v ?? S.bright + (d.delta ?? 0), 30); return { titre: `Luminosité à ${v} %`, ico: 'settings', faire: () => fait(`Luminosité à ${v} %.`, () => { setBrightness(v); apply(); renderQuick(); }) }; }
+    case 'lum': { const v = borne(d.v ?? S.bright * (d.fois ?? 1) + (d.delta ?? 0), 30); return { titre: `Luminosité à ${v} %`, ico: 'settings', faire: () => fait(`Luminosité à ${v} %.`, () => { setBrightness(v); apply(); renderQuick(); }) }; }
     case 'bascule': { const { k, on } = d; return { titre: `${NOMS[k]} : ${on ? 'activer' : 'couper'}`, ico: 'settings', faire: () => fait(`${NOMS[k]} : ${on ? 'activé' : 'coupé'}.`, () => regler(k, on)) }; }
     case 'ouvrir': {
       if (/^[\w-]+(\.[\w-]+)*\.(fr|com|org|net|eu|be|ch|ca|io|info)(\/\S*)?$/i.test(d.nom)) return { titre: `Ouvrir ${d.nom}`, ico: 'web', faire: async () => { openApp('web', d.nom); return { texte: `J’ouvre ${d.nom}.` }; } };
@@ -120,7 +120,7 @@ export async function preparer(d: Demande): Promise<Action | null> {
     }
     case 'chercher': return { titre: `Chercher ${objet(d)}`, ico: 'files', lire: true, faire: async () => {
       const { l, large } = await trouver(d);
-      if (!l.length) return { texte: `Je n’ai rien trouvé pour ${objet(d)}.`, erreur: true };
+      if (!l.length) return { texte: `Aucun fichier trouvé : ${objet(d)}.`, erreur: true };
       return { texte: large ? `Rien ne correspond exactement à ${objet(d)}. Ce qui s’en approche :` : `${l.length > 1 ? `${l.length} résultats` : 'Trouvé'} pour ${objet(d)} :`, fichiers: l };
     } };
     case 'minuteur': {

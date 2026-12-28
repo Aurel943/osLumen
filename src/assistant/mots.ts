@@ -3,7 +3,7 @@ import { addDays, dayKey, parseDay } from '../apps/calendar/events';
 import { plier } from '../fs/texte';
 
 const UNITES = ['zero', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize'];
-const NOMBRES: Record<string, number> = { une: 1, quarante: 40, cinquante: 50, soixante: 60, cent: 100, 'dix-sept': 17, 'dix-huit': 18, 'dix-neuf': 19, vingt: 20, trente: 30 };
+export const NOMBRES: Record<string, number> = { une: 1, quarante: 40, cinquante: 50, soixante: 60, cent: 100, 'dix-sept': 17, 'dix-huit': 18, 'dix-neuf': 19, vingt: 20, trente: 30 };
 UNITES.forEach((m, i) => { NOMBRES[m] = i; });
 for (const [d, v] of [['vingt', 20], ['trente', 30], ['quarante', 40], ['cinquante', 50]] as const) for (let i = 2; i < 10; i++) NOMBRES[`${d}-${UNITES[i]}`] = v + i;
 export const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];

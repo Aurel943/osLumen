@@ -70,6 +70,8 @@
           "fwupd",
           "fwupd-signed",
           "poppler-utils",
+          "mesa-vulkan-drivers",
+          "libvulkan1",
           "gstreamer1.0-tools",
           "gstreamer1.0-plugins-base",
           "gstreamer1.0-x",

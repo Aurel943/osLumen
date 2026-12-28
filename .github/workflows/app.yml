@@ -64,10 +64,10 @@ jobs:
           CC: gcc-14
           CXX: g++-14
         run: |
-          sudo apt-get update && sudo apt-get install -y cmake gcc-14 g++-14 libclang-dev
+          sudo apt-get update && sudo apt-get install -y cmake gcc-14 g++-14 libclang-dev glslc libvulkan-dev spirv-headers
           sh moteur/assembler.sh moteur/sortie
           cd moteur && cargo test --release --locked
-      - run: moteur/sortie/lumen-moteur --essai && ls -l moteur/sortie
+      - run: moteur/sortie/lumen-moteur --essai && moteur/sortie/lumen-moteur --cartes && ls -lR moteur/sortie
       - uses: actions/upload-artifact@v7
         with:
           name: moteur-${{ matrix.name }}
@@ -117,6 +117,7 @@ jobs:
           npx tauri build --bundles deb --config "{\"version\":\"1.1.${LUMEN_BUILD}\",\"bundle\":{\"linux\":{\"deb\":{\"files\":{\"/usr/lib/lumen-os/moteur\":\"../moteur/sortie\"}}}}}"
           # Le moteur de l'assistant est bien dans le paquet, prêt à être lancé.
           dpkg-deb -c src-tauri/target/release/bundle/deb/*.deb | grep -E '^-rwx.* (\./)?usr/lib/lumen-os/moteur/lumen-moteur$'
+          dpkg-deb -c src-tauri/target/release/bundle/deb/*.deb | grep -E 'usr/lib/lumen-os/moteur/carte/libggml-vulkan\.so$'
           # Paquets .deb signés avec la même clé : Lumen OS vérifie la signature et la version avant de les installer.
           if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
             for deb in src-tauri/target/release/bundle/deb/*.deb; do
@@ -219,9 +220,10 @@ jobs:
           name: essai-iso-${{ matrix.arch }}
           path: captures
 
-  # Publie l'ISO et les paquets dans une version GitHub : la page « releases/latest » pointe toujours sur la dernière.
+  # Publie l'ISO et les paquets dans une version GitHub. « releases/latest », lue par le site, install.sh et les mises à
+  # jour, ne pointe que sur une version complète : sans ses deux ISO essayées, elle reste une préversion.
   release:
-    # Chaque ISO est ajoutée si elle s'est installée et a passé ses essais ; sinon la version sort sans elle.
+    # Chaque ISO est ajoutée si elle s'est installée et a passé ses essais ; sinon la version sort sans elle, en préversion.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !cancelled() && needs.build.result == 'success'
     needs: [build, iso, iso-test]
     runs-on: ubuntu-latest
@@ -242,15 +244,19 @@ jobs:
           pattern: verifie-*
           merge-multiple: true
       - name: Écarter les ISO qui n'ont pas passé leurs essais
+        id: iso
         run: |
+          complete=true
           for a in amd64 arm64; do
-            [ -e "verifie/verifie-$a" ] || { echo "::warning::ISO $a absente ou en échec : non publiée."; rm -f "dist/lumen-os_$a.iso" "dist/lumen-os_$a.iso.sha256"; }
+            [ -e "verifie/verifie-$a" ] && [ -e "dist/lumen-os_$a.iso" ] || { complete=false; echo "::warning::ISO $a absente ou en échec : non publiée."; rm -f "dist/lumen-os_$a.iso" "dist/lumen-os_$a.iso.sha256"; }
           done
+          echo "complete=$complete" >> "$GITHUB_OUTPUT"
       - name: Créer la version
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           N: ${{ github.run_number }}
+          COMPLETE: ${{ steps.iso.outputs.complete }}
         run: |
           # Noms fixes pour le script d'installation : …/releases/latest/download/lumen-os_amd64.deb
           mkdir -p fixed
@@ -279,10 +285,16 @@ jobs:
           Les fichiers `.deb` et `.deb.sig` servent aux mises à jour, que Lumen OS installe seul depuis Paramètres → Mises à jour.
           Pour un aperçu sans rien installer : https://aurel943.github.io/osLumen/
           NOTES
+          if [ "$COMPLETE" = true ]; then ETAT=(--latest --prerelease=false); else
+            ETAT=(--latest=false --prerelease)
+            printf '%s\n' '**Version incomplète** : une image ISO a échoué à ses essais. Prenez la dernière version complète : https://github.com/Aurel943/osLumen/releases/latest' '' "$(cat notes.md)" > notes.md.new && mv notes.md.new notes.md
+          fi
           # Relançable : si la version existe déjà (essai précédent interrompu), on remplace ses fichiers.
           if gh release view "build-$N" >/dev/null 2>&1; then
             gh release upload "build-$N" "${FILES[@]}" --clobber
-            gh release edit "build-$N" --draft=false --latest
+            gh release edit "build-$N" --draft=false --notes-file notes.md "${ETAT[@]}"
           else
-            gh release create "build-$N" "${FILES[@]}" --target "$GITHUB_SHA" --title "Lumen OS 1.1 (build $N)" --notes-file notes.md --latest
+            gh release create "build-$N" "${FILES[@]}" --target "$GITHUB_SHA" --title "Lumen OS 1.1 (build $N)" --notes-file notes.md "${ETAT[@]}"
           fi
+          # La version précédente reste « la dernière » : que cela se voie.
+          [ "$COMPLETE" = true ] || { echo "::error::Version build-$N publiée en préversion : il lui manque une ISO essayée."; exit 1; }
