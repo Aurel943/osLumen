@@ -22,10 +22,11 @@ import { proprietes } from '../proprietes';
 import { mettreEnFond } from '../monFond';
 import { undo, undoCreate, undoLabel, undoRename } from '../undo';
 import { on } from '../../core/bus';
-import { lasso } from '../../shell/lasso';
+import { lasso, mesures } from '../../shell/lasso';
 import { DEPOT, fromOutside, getClip, getDragged, importFiles, isCut, many, paste as coller, pasteLabel, put, same, setDragged, take, type Depot } from './echange';
 import { memeNom, nomRefuse, plier } from '../../fs/texte';
-import { accorder, type Piece } from './accorder';
+import type { Piece } from './accorder';
+import { visibles, type Ancre } from './visibles';
 import { thumbKey, thumbOf, watchThumbs } from './vignettes';
 import { kindOf, sortItems, type Item, type SortKey } from './sort';
 
@@ -60,7 +61,7 @@ export function initFiles(w: Win, start?: unknown): void {
   const picked = (): Path[] => items.filter(i => sel.has(i.key)).map(i => path(i.key));
   let places: Place[] = [], token = 0;
   /** Dossiers déjà vus, pour Précédent et Suivant, avec la place et l'élément choisi. */
-  interface Vue { p: Path; y: number; sel: string[] }
+  interface Vue { p: Path; y: number; ou: Ancre | null; sel: string[] }
   const avant: Vue[] = [], apres: Vue[] = [];
   let remettre: Vue | null = null;
 
@@ -103,8 +104,7 @@ export function initFiles(w: Win, start?: unknown): void {
       + (inTauri() ? `<h4>Réseau</h4>${nets}<button data-net>${tile('#3d8f9e', G.net, 20)}<span>Partages réseau…</span></button>` : '');
     w.arg = [...cur];
     crumb.innerHTML = cur.map((p, i) => `<button data-i="${i}">${esc(segLabel(p))}</button>`).join('<span>›</span>');
-    paint();
-    if (remettre) { grid.scrollTop = remettre.y; remettre = null; }
+    paint(remettre?.ou ?? remettre?.y); remettre = null;
     btn('prec').disabled = !avant.length; btn('suiv').disabled = !apres.length;
     btn('up').disabled = cur.length <= 1 && !(fs().kind === 'tauri' && cur.length === 1);
     w.title((cur.length ? segLabel(cur.at(-1)!) : here?.label ?? 'Fichiers') + ' – Fichiers');
@@ -115,11 +115,14 @@ export function initFiles(w: Win, start?: unknown): void {
   const pic = (i: Item, s: number) => { const u = i.e.image ? thumbOf(key(i)) : ''; return u ? thumb(u) : fileIco(i.e, s); };
   const thumbs = watchThumbs(grid, el => { const i = items.find(x => x.key === el.dataset.n); return i ? { path: path(i.key), key: key(i), size: i.size } : null; },
     (el, url) => { const ico = (el.querySelector('.nm') ?? el).firstElementChild; if (ico) ico.outerHTML = thumb(url); });
-  const pose = accorder(grid);
-  /** Grille ou liste : seuls les éléments ajoutés, modifiés ou retirés sont touchés. */
-  const paint = () => {
+  // Tout est neuf : les images d'avant ne sont plus suivies. Pendant un glissé, l'élément tenu doit rester dans la page.
+  const vis = visibles(grid, l => (l ? thumbs.scan(l) : thumbs.scan()), () => !!getDragged());
+  /** Amène un élément à l'écran, avec le clavier si demandé. */
+  const amener = (i: number, clavier = true) => { const el = vis.voir(i); if (clavier) el?.focus(); el?.scrollIntoView({ block: 'nearest' }); };
+  /** Grille ou liste : seuls les éléments ajoutés, modifiés ou retirés sont touchés. `ou` : voir `Visibles.poser`. */
+  const paint = (ou?: Ancre | number) => {
     // Des résultats de recherche ont besoin de leur dossier : toujours en liste.
-    const list = V().list || !!query, top = grid.scrollTop;
+    const list = V().list || !!query;
     grid.classList.toggle('list', list);
     grid.classList.toggle('found', !!query);
     const tete = () => `<div class="fhead">${SORTS.map(([k, n]) => `<button data-s="${k}"${V().sort === k ? ` aria-pressed="true"` : ''}>${n}${V().sort === k ? (V().desc ? ' ↓' : ' ↑') : ''}</button>`).join('')}</div>`;
@@ -131,12 +134,9 @@ export function initFiles(w: Win, start?: unknown): void {
     };
     // « / » en tête : aucun fichier ne porte ces clés. Le dossier compte dans la marque : deux dossiers peuvent avoir le même nom de fichier.
     const ici = `${list}|${cur.join('/')}`, vide = query ? 'Aucun résultat dans ce dossier.' : 'Ce dossier est vide.';
-    const l: Piece[] = items.map(i => ({ cle: i.key, marque: `${ici}|${i.e.dir}|${i.mtime}|${i.size}|${i.where}`, html: () => el(i) }));
-    if (!l.length) l.push({ cle: '/vide', marque: vide, html: () => `<p class="empty">${vide}</p>` });
-    else if (list) l.unshift({ cle: '/tete', marque: `${V().sort}|${V().desc}`, html: tete });
-    const neufs = pose(l);
-    // Tout est neuf : le défilement est à remettre, et les images d'avant ne sont plus suivies. Sinon, le navigateur garde en place ce qu'on regarde.
-    if (neufs.length === l.length) { grid.scrollTop = top; thumbs.scan(); } else thumbs.scan(neufs);
+    const montres = items, piece = (n: number): Piece => { const i = montres[n]; return { cle: i.key, marque: `${ici}|${i.e.dir}|${i.mtime}|${i.size}|${i.where}`, html: () => el(i) }; };
+    vis.poser({ cles: items.map(i => i.key), genre: ici, liste: list, piece, tete: list ? { cle: '/tete', marque: `${V().sort}|${V().desc}`, html: tete } : undefined,
+      vide: { cle: '/vide', marque: vide, html: () => `<p class="empty">${vide}</p>` } }, ou);
     // La sélection est partie ailleurs (élément créé, collé, renommé) : les flèches repartent d'elle, pas de l'ancien élément.
     const f = document.activeElement as HTMLElement | null;
     if (f?.dataset.n !== undefined && sel.size && !sel.has(f.dataset.n) && grid.contains(f)) f.blur();
@@ -179,7 +179,7 @@ export function initFiles(w: Win, start?: unknown): void {
     mark();
   };
   w.refresh = () => { r(); };
-  const vue = (): Vue => ({ p: cur, y: grid.scrollTop, sel: [...sel] });
+  const vue = (): Vue => ({ p: cur, y: grid.scrollTop, ou: vis.ancre(), sel: [...sel] });
   const poser = (p: Path, s: string[] = []) => { cur = p; sel.clear(); s.forEach(k => sel.add(k)); anchor = s[0] ?? null; query = q.value = ''; grid.scrollTop = 0; return r(); };
   const go = (p: Path, s: string[] = []) => {
     if (same(p, cur) && !query) { s.forEach(k => sel.add(k)); return r(); }
@@ -223,12 +223,13 @@ export function initFiles(w: Win, start?: unknown): void {
       ...(net ? [] : ['-', ['Formater…', () => { if (cur[0] === d.seg) void go([...fs().special.documents]); void import('../formater').then(m => m.formater(w.el, d)); }, { rouge: true }]] as MenuItem[])]);
   };
   crumb.onclick = e => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b) go(cur.slice(0, +b.dataset.i! + 1)); };
-  const setView = (v: Partial<View>) => { Object.assign(V(), v); store.set('files', V()); items = sortItems(items, V().sort, V().desc); paint(); };
+  // Icônes ou liste : le même fichier reste en haut. Nouveau tri : la même hauteur.
+  const setView = (v: Partial<View>) => { const x = 'list' in v ? vis.ancre() : null, ou = x ? { ...x, ecart: Math.max(x.ecart, v.list ? 34 : 0) } : grid.scrollTop; Object.assign(V(), v); store.set('files', V()); items = sortItems(items, V().sort, V().desc); paint(ou); };
   // Clic dans le vide : rectangle de sélection.
   grid.addEventListener('pointerdown', e => {
     if (e.pointerType === 'touch' || (e.target as Element).closest('.fi,.fhead')) return;
     let garde: string[] = [];
-    lasso(grid, e, { items: () => $$('.fi', grid), debut: a => { garde = a ? [...sel] : []; }, choisir: l => { sel.clear(); garde.forEach(k => sel.add(k)); l.forEach(x => sel.add(x.dataset.n!)); anchor = l[0]?.dataset.n ?? null; mark(); } });
+    lasso(grid, e, { viser: () => { const m = vis.touches ? null : mesures(grid, $$('.fi', grid)); return b => (m ? m(b).map(x => x.dataset.n!) : vis.touches?.(b).map(i => items[i].key) ?? []); }, debut: a => { garde = a ? [...sel] : []; }, choisir: l => { sel.clear(); garde.forEach(k => sel.add(k)); l.forEach(k => sel.add(k)); anchor = l[0] ?? null; mark(); } });
   });
   // Boutons latéraux de la souris : précédent et suivant. Clic du milieu : dossier dans une nouvelle fenêtre.
   B.addEventListener('mouseup', e => { if (e.button === 3) { e.preventDefault(); recule(); } else if (e.button === 4) { e.preventDefault(); avance(); } });
@@ -243,7 +244,7 @@ export function initFiles(w: Win, start?: unknown): void {
   q.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { query = q.value.trim(); sel.clear(); r(); }, 250); };
   q.onkeydown = e => {
     if (e.key === 'Escape' && q.value) { e.stopPropagation(); q.value = query = ''; r(); }
-    if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); $<HTMLElement>('.fi', grid)?.focus(); }
+    if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); amener(0); }
     // Les touches de la saisie ne pilotent pas la liste (Suppr, Ctrl + V…).
     if (e.key !== 'Escape' && !e.altKey) e.stopPropagation();
   };
@@ -265,7 +266,7 @@ export function initFiles(w: Win, start?: unknown): void {
   const prendre = (cut: boolean) => take(picked(), cut);
   /** Choisit les éléments qui viennent d'arriver dans ce dossier. */
   const montrer = (l: Path[]) => { const ici = l.filter(p => same(p.slice(0, -1), cur)); if (ici.length) { sel.clear(); ici.forEach(p => sel.add(p.at(-1)!)); anchor = ici[0].at(-1)!; } return r(); };
-  const paste = async () => { await montrer(await coller([...cur])); $('.fi.on', grid)?.scrollIntoView({ block: 'nearest' }); };
+  const paste = async () => { await montrer(await coller([...cur])); amener(items.findIndex(i => sel.has(i.key)), false); };
   const open = async (k: string) => { const p = path(k), st = await fs().stat(p); if (st?.dir) go(p); else openFile(p); };
   /** Ouvre toute la sélection : un dossier seul ici, plusieurs dans de nouvelles fenêtres. */
   const openAll = () => {
@@ -275,16 +276,17 @@ export function initFiles(w: Win, start?: unknown): void {
     if (l.length > 8) ask(w.el, `Ouvrir ${l.length} éléments ?`, null, tout); else tout();
   };
   const up = () => { if (cur.length > 1 || (fs().kind === 'tauri' && cur.length)) { const de = cur.at(-1)!; void go(cur.slice(0, -1), [de]); } };
-  /** Flèches : élément voisin, d'après la position à l'écran. */
+  /** Flèches : élément voisin, dans l'ordre affiché. */
   const step = (key: string, e: KeyboardEvent) => {
-    const all = $$('.fi', grid); if (!all.length) return;
+    const f = $('.fi', grid); if (!f) return;
     // Le dernier élément choisi compte avant celui qui a le clavier.
-    const at = Math.max(all.findIndex(x => x === document.activeElement), document.activeElement?.classList.contains('fi') ? -1 : all.findIndex(x => x.dataset.n === anchor)), cols = Math.max(1, all.filter(x => x.offsetTop === all[0].offsetTop).length);
-    const page = cols * Math.max(1, Math.floor(grid.clientHeight / all[0].offsetHeight) - 1);
-    const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols, PageUp: -page, PageDown: page, Home: -1e9, End: 1e9 }[key]!, i = at < 0 ? 0 : Math.max(0, Math.min(all.length - 1, at + d)), n = all[i];
-    n.focus(); n.scrollIntoView({ block: 'nearest' });
-    if (e.shiftKey) { const a = anchor ?? n.dataset.n!; sel.clear(); range(a, n.dataset.n!); mark(); n.focus(); return; }
-    pick(n.dataset.n!, { ctrlKey: false, metaKey: false, shiftKey: false });
+    const act = document.activeElement as HTMLElement | null, num = (k?: string | null) => items.findIndex(i => i.key === k);
+    const at = act?.classList.contains('fi') && grid.contains(act) ? num(act.dataset.n) : vis.clavier() >= 0 ? vis.clavier() : num(anchor), cols = vis.colonnes(), n = items.length - 1;
+    const page = cols * Math.max(1, Math.floor(grid.clientHeight / f.offsetHeight) - 1);
+    const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols, PageUp: -page, PageDown: page, Home: -1e9, End: 1e9 }[key]!, i = at < 0 ? 0 : Math.max(0, Math.min(n, at + d)), k = items[i].key;
+    amener(i);
+    if (e.shiftKey) { const a = anchor ?? k; sel.clear(); range(a, k); return mark(); }
+    pick(k, { ctrlKey: false, metaKey: false, shiftKey: false });
   };
   /** Lettres tapées à la suite : choisit le premier nom qui commence ainsi. */
   let tape = '', tapeT = 0;
@@ -295,7 +297,7 @@ export function initFiles(w: Win, start?: unknown): void {
     const s = plier(rep ? c : tape), de = items.findIndex(i => i.key === anchor), n = items.length;
     for (let j = 0; j < n; j++) {
       const i = items[(de + (rep ? 1 : 0) + j + (de < 0 ? 1 : 0) + n) % n];
-      if (plier(i.e.name).startsWith(s)) { pick(i.key, { ctrlKey: false, metaKey: false, shiftKey: false }); const el = $$('.fi', grid).find(x => x.dataset.n === i.key); el?.focus(); el?.scrollIntoView({ block: 'nearest' }); return; }
+      if (plier(i.e.name).startsWith(s)) { pick(i.key, { ctrlKey: false, metaKey: false, shiftKey: false }); amener(items.indexOf(i)); return; }
     }
   };
   w.onkey = e => {
@@ -448,6 +450,6 @@ export function initFiles(w: Win, start?: unknown): void {
     if (a === 'del') del();
   });
   const fin = on('clip', mark), finH = on('historique', status);
-  w.onclose = () => { thumbs.stop(); fin(); finH(); clearTimeout(survolT); };
+  w.onclose = () => { thumbs.stop(); vis.stop(); fin(); finH(); clearTimeout(survolT); };
   r();
 }

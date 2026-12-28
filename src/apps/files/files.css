@@ -47,7 +47,7 @@
 .list .fth{width:26px;height:22px;flex:none}
 .fgrid{position:relative}
 .fgrid.drop{outline:2px solid var(--ac);outline-offset:-3px;border-radius:6px}
-/* Grands dossiers : seuls les éléments visibles sont dessinés. */
-.fi{content-visibility:auto;contain-intrinsic-size:auto 96px}.list .fi{contain-intrinsic-size:auto 32px}
+/* Grands dossiers (visibles.ts) : une cale tient la place des éléments qui ne sont pas créés ; le défilement est gardé en place par le code. */
+.cale{display:block;grid-column:1/-1}.fgrid.grand{overflow-anchor:none}
 .fnav .ib:disabled{opacity:.35}
 .fglisse{position:fixed;top:-100px;left:0;padding:7px 12px;border-radius:8px;background:var(--ac);color:#fff;font-size:13px;font-weight:600}

@@ -7,7 +7,7 @@ import { bytes } from '../../system/info';
 import { fileIco } from '../fileIcon';
 import { toast } from '../../shell/toast';
 import { menu } from '../../shell/contextmenu';
-import { lasso } from '../../shell/lasso';
+import { lasso, mesures } from '../../shell/lasso';
 
 const when = (t: number): string => t ? new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 const n = (k: number): string => `${k} élément${k > 1 ? 's' : ''}`;
@@ -46,7 +46,7 @@ export function initTrash(w: Win): void {
   list.addEventListener('pointerdown', e => {
     if (e.pointerType === 'touch' || (e.target as Element).closest('tr[data-id]')) return;
     let garde: string[] = [];
-    lasso(list, e, { items: () => $$('tr[data-id]', list), debut: a => { garde = a ? [...sel] : []; }, choisir: l => { sel.clear(); garde.forEach(x => sel.add(x)); l.forEach(x => sel.add(x.dataset.id!)); paint(); } });
+    lasso(list, e, { viser: () => mesures(list, $$('tr[data-id]', list)), debut: a => { garde = a ? [...sel] : []; }, choisir: l => { sel.clear(); garde.forEach(x => sel.add(x)); l.forEach(x => sel.add(x.dataset.id!)); paint(); } });
   });
   list.oncontextmenu = e => {
     e.preventDefault();

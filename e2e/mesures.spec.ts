@@ -163,7 +163,9 @@ test('fluidité : dossier de 2 000 fichiers', async ({ page }) => {
   for (let i = 0; i < ESSAIS; i++) {
     const c = await centre(dossier);
     l.push(await mesurer(page, cdp, () => page.mouse.dblclick(...c), { evenement: 'dblclick', pret: premier, suite: 100 }));
-    await expect(w.locator('.fi')).toHaveCount(NB);
+    await expect(w.locator('.fstat')).toHaveText(`${NB} éléments`);
+    // Ce qui rend l'ouverture rapide et se compte sans chronomètre : seuls les éléments proches de l'écran existent.
+    expect(await w.locator('.fi').count()).toBeLessThan(300);
     if (i < ESSAIS - 1) { await page.keyboard.press('Alt+ArrowLeft'); await expect(dossier).toBeVisible(); }
   }
   await rapporter('ouvrir un dossier de 2 000 fichiers', l);

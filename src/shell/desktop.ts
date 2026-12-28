@@ -24,7 +24,7 @@ import { estInstallee, existe, icoAppli, nomAppli, ouvrirAppli } from './applis'
 import { menu, type MenuItem } from './contextmenu';
 import { deskApps, deskPos, deskSize, isPinned, pin, pinItems, setDeskApps, setDeskPos, setDeskSize } from './epingles';
 import { deplacer, placer, voisine, type Case } from './grille';
-import { lasso } from './lasso';
+import { lasso, mesures } from './lasso';
 import { G, tile } from '../core/glyphs';
 import { errText, installSystem, isLive } from '../system/controls';
 import { toast } from './toast';
@@ -302,7 +302,7 @@ export function initDesktop(): void {
     (document.activeElement as HTMLElement | null)?.blur();
     let base: string[] = [];
     if (!ajout && !e.shiftKey) choisir([]);
-    lasso(desk, e, { items: () => $$('.di', icons), debut: a => { base = a ? [...sel] : []; }, choisir: l => choisir([...base, ...l.map(x => x.dataset.k!)]) });
+    lasso(desk, e, { viser: () => mesures(desk, $$('.di', icons)), debut: a => { base = a ? [...sel] : []; }, choisir: l => choisir([...base, ...l.map(x => x.dataset.k!)]) });
   });
   // Clic simple sur une icône d'une sélection multiple : elle seule reste choisie.
   icons.addEventListener('click', e => { const k = (e.target as Element).closest<HTMLElement>('.di')?.dataset.k; if (k && !e.ctrlKey && !e.metaKey && !e.shiftKey) choisir([k]); });
