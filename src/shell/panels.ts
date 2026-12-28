@@ -14,7 +14,7 @@ export function togglePanel(id: string): void {
   closePanels(); closeMenu();
   if (was) return;
   p.hidden = false;
-  if (id === 'menu') { $<HTMLInputElement>('#q').value = ''; $('#all').hidden = true; renderMenu(); setTimeout(() => $('#q').focus(), 30); }
+  if (id === 'menu') { $<HTMLInputElement>('#q').value = ''; $('#all').hidden = true; void renderMenu(); $('#pins').scrollTop = $('#home').scrollTop = 0; setTimeout(() => $('#q').focus(), 30); }
   if (id === 'quick') openQuick();
   if (id === 'cal') { openCal(); markRead(); }
   if (id === 'wdg') openWidgets();

@@ -21,7 +21,8 @@ import { on } from '../core/bus';
 import { toast } from './toast';
 import { menu, type MenuItem } from './contextmenu';
 import { agir } from './demande';
-import { pinItems } from './epingles';
+import { menuItems, pinItems, placerMenu } from './epingles';
+import { initPins, rangerAuClavier, renderPins } from './menupins';
 import { inTauri } from '../core/env';
 import { plier } from '../fs/texte';
 import { S } from '../settings/state';
@@ -109,7 +110,9 @@ export async function renderMenu(): Promise<void> {
   }
   if (!q) {
     fichiers = [];
-    $('#pins').innerHTML = vis.map(a => `<button class="pin" data-app="${a}">${ico(a, 36)}<span>${APPS[a].n}</span></button>`).join('');
+    renderPins();
+    // Applis de l'ordinateur ajoutées ou retirées depuis : l'événement « applis » met le menu à jour.
+    void installedApps();
     const rs = await withStat(getRecent());
     if (t !== token) return;
     $('#recent').innerHTML = rs.length
@@ -156,6 +159,7 @@ export function typeInMenu(e: KeyboardEvent): boolean {
 
 function clavier(e: KeyboardEvent): void {
   const q = $<HTMLInputElement>('#q'), dansQ = e.target === q, l = lignes();
+  if (rangerAuClavier(e)) { e.preventDefault(); return; }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (dansQ && !$('#res').hidden) {
     const i = l.findIndex(x => x.classList.contains('sel'));
@@ -179,8 +183,11 @@ let fini = true;
 const demarre = (a: string): MenuItem => ['Ouvrir au démarrage', () => setDemarrage(a, !auDemarrage(a)), { on: auDemarrage(a) }];
 function contexte(e: MouseEvent): void {
   const b = (e.target as Element).closest<HTMLElement>('[data-app],[data-p],[data-inst]');
-  e.preventDefault(); if (!b) return;
+  e.preventDefault();
+  if (!b) { if ((e.target as Element).closest('#home')) menu(e.clientX, e.clientY, menuItems()); return; }
   const it: MenuItem[] = [['Ouvrir', () => b.click()]], a = b.dataset.app;
+  const id = a ?? (b.dataset.inst ? 'x:' + b.dataset.inst : '');
+  if (b.matches('.pin')) it.push(['Mettre en premier', () => placerMenu(id, 0), { off: b === b.parentElement!.firstElementChild }]);
   if (a && !b.dataset.arg) it.push('-', ...pinItems(a), demarre(a));
   if (b.dataset.inst) { const c = b.dataset.inst; it.push('-', ...pinItems('x:' + c), demarre('x:' + c), '-', ['Désinstaller…', () => { closePanels(); void desinstaller(c); }, { rouge: true }]); }
   if (b.dataset.p) {
@@ -213,7 +220,8 @@ export function initStartMenu(): void {
     else void openFile(JSON.parse(d.p!));
   });
   // Les vraies icônes remplacent les initiales dès qu'elles sont lues, sans refaire la liste.
-  on('applis', () => $$('#menu [data-inst]').forEach(b => { const v = h('div', '', icoAppli('x:' + b.dataset.inst, 32)).firstElementChild!, a = b.firstElementChild!; if (a.outerHTML !== v.outerHTML) a.replaceWith(v); }));
+  on('applis', () => $$('#menu .row1[data-inst]').forEach(b => { const v = h('div', '', icoAppli('x:' + b.dataset.inst, 32)).firstElementChild!, a = b.firstElementChild!; if (a.outerHTML !== v.outerHTML) a.replaceWith(v); }));
+  initPins();
   $('#usr').onclick = () => openApp('settings', 'compte');
   $('#pw').onclick = e => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
