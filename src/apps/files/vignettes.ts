@@ -40,7 +40,8 @@ export function watchThumbs(root: HTMLElement, find: (el: HTMLElement) => { path
   if (!('IntersectionObserver' in window)) return { scan: () => {}, stop: () => {} };
   const io = new IntersectionObserver(l => {
     for (const { isIntersecting, target } of l) {
-      if (!isIntersecting) continue;
+      // Retiré de la page par le défilement : il n'est plus à suivre.
+      if (!isIntersecting) { if (!target.isConnected) io.unobserve(target); continue; }
       const el = target as HTMLElement, f = find(el);
       io.unobserve(el);
       if (!f || f.size > MAX_BYTES) continue;

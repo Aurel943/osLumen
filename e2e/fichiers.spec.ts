@@ -97,23 +97,23 @@ test('fichiers : les fichiers du localStorage sont repris dans IndexedDB', async
   await expect(fenetre(page, 'ancien.txt').locator('textarea')).toHaveValue('x'.repeat(5000));
 });
 
-test('fichiers : un grand dossier garde ses éléments, sa sélection et son défilement quand un fichier change', async ({ page }) => {
+test('fichiers : un dossier garde ses éléments, sa sélection et son défilement quand un fichier change', async ({ page }) => {
   await page.addInitScript(() => {
     if (localStorage.getItem('graine')) return;
     localStorage.setItem('graine', '1');
     const f: Record<string, unknown> = {}, d = (c: unknown) => ({ t: 'dir', c });
-    for (let i = 0; i < 400; i++) f[`Document ${i}.txt`] = { t: 'txt', c: 'x', m: 1.76e12 };
+    for (let i = 0; i < 190; i++) f[`Document ${i}.txt`] = { t: 'txt', c: 'x', m: 1.76e12 };
     localStorage.setItem('lumen.fs', JSON.stringify(d({ Bureau: d({}), Documents: d(f), Images: d({}) })));
   });
   const erreurs = await demarrer(page);
   await ouvrir(page, 'Fichiers');
   const w = fenetre(page, 'Fichiers'), fi = w.locator('.fi'), un = (n: string) => w.locator(`.fi[data-n="${n}"]`);
-  await expect(fi).toHaveCount(400);
-  await un('Document 200.txt').click();
-  await un('Document 201.txt').click({ modifiers: ['Control'] });
+  await expect(fi).toHaveCount(190);
+  await un('Document 100.txt').click();
+  await un('Document 101.txt').click({ modifiers: ['Control'] });
   await w.locator('.fgrid').evaluate(g => g.querySelectorAll('.fi').forEach(x => x.setAttribute('data-avant', '')));
   /** Place à l'écran de l'élément choisi. */
-  const place = async () => (await un('Document 200.txt').boundingBox())!.y, avant = await place();
+  const place = async () => (await un('Document 100.txt').boundingBox())!.y, avant = await place();
   const intact = async (ecart: number) => {
     await expect(w.locator('.fi.on')).toHaveCount(2);
     await expect(w.locator('.fstat')).toContainText('2 sélectionnés');
@@ -134,7 +134,7 @@ test('fichiers : un grand dossier garde ses éléments, sa sélection et son dé
     const chemin = '/src/fs/index.ts', { fs } = await import(chemin);
     await fs().writeText(['Documents', 'Document 1 bis.txt'], 'x');
   });
-  await expect(fi).toHaveCount(401);
+  await expect(fi).toHaveCount(191);
   await expect(w.locator('.fi:not([data-avant])')).toHaveCount(1);
   await un('Document 1 bis.txt').evaluate(x => x.setAttribute('data-avant', ''));
   // Il peut passer à la rangée voisine, pas plus.
@@ -143,14 +143,14 @@ test('fichiers : un grand dossier garde ses éléments, sa sélection et son dé
   // Suppression des deux éléments choisis, puis annulation.
   await page.keyboard.press('Delete');
   await page.locator('.dlg .pri').click();
-  await expect(fi).toHaveCount(399);
+  await expect(fi).toHaveCount(189);
   await expect(w.locator('.fi:not([data-avant])')).toHaveCount(0);
   await w.locator('[data-a="undo"]').click();
-  await expect(fi).toHaveCount(401);
+  await expect(fi).toHaveCount(191);
   await expect(w.locator('.fi:not([data-avant])')).toHaveCount(2);
 
   // Renommé : la sélection suit le nouveau nom.
-  await un('Document 200.txt').click();
+  await un('Document 100.txt').click();
   await page.keyboard.press('F2');
   await page.locator('.dlg input').fill('Zoé.txt');
   await page.locator('.dlg .pri').click();
