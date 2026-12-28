@@ -12,7 +12,8 @@
     "tauri": "tauri",
     "app:dev": "tauri dev",
     "app:build": "tauri build",
-    "e2e": "playwright test --trace off"
+    "e2e": "playwright test --trace off",
+    "mesures": "playwright test mesures --trace off --workers 1"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
