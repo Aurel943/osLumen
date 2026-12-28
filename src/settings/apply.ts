@@ -19,6 +19,10 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let soft = false;
 /** Affichage sans carte graphique : les effets automatiques sont allégés. */
 export function setSoftRender(v: boolean): void { soft = v; apply(); }
+let lent = false;
+/** L'affichage saccade : les effets automatiques perdent leurs flous et gardent leurs animations, jusqu'à la fermeture de Lumen OS. */
+export function retirerFlous(): void { lent = true; apply(); }
+export const flousRetires = (): boolean => S.fx === 'auto' && lent;
 /** Effets allégés : pas de flou, pas d'animation (plus fluide sur un petit PC ou une machine virtuelle). */
 export const lightFx = (): boolean => S.fx === 'light' || (S.fx === 'auto' && (soft || calm.matches));
 
@@ -41,6 +45,9 @@ export function apply(): void {
   $('#tVol .w2').style.display = !silent && S.vol > 50 ? '' : 'none';
   $('#tVol .x').style.display = silent ? '' : 'none';
   document.body.classList.toggle('eco', Q.eco || lightFx() || S.contrast);
+  // Un choix fait dans Paramètres efface la mesure : revenir à « Automatique » redonne leur chance aux flous.
+  if (S.fx !== 'auto') lent = false;
+  document.body.classList.toggle('sansflou', flousRetires());
   document.body.classList.toggle('contrast', S.contrast);
   // Appli de bureau : vrai zoom de la page (textes, icônes, fenêtres), les coordonnées restent justes.
   if (S.zoom !== zoomed) { zoomed = S.zoom; setZoom(S.zoom / 100).catch(() => { /* zoom refusé */ }); }

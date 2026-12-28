@@ -167,7 +167,7 @@ Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verroui
 - **Plusieurs comptes** : « Changer de compte », dans le menu d'alimentation ou sur l'écran de verrouillage, garde vos applis ouvertes. Au retour, votre mot de passe est demandé deux fois : à l'écran de connexion, puis par Lumen OS.
 - **Impression** : bouton « Imprimer » dans Bloc-notes, Dessin, Visionneuse et Lecteur PDF.
 - **Mémoire** : une partie de la mémoire est compressée automatiquement, ce qui laisse plus d'applis ouvertes sur un ordinateur de 4 Go ou moins.
-- **Fluidité** : sans carte graphique (machine virtuelle), Lumen OS allège seul ses effets (flou, animations). Paramètres → Apparence → « Effets visuels » pour choisir.
+- **Fluidité** : sans carte graphique (machine virtuelle), Lumen OS allège seul ses effets (flou, animations). Sur un petit PC, il retire seulement les flous si l’affichage ralentit. Paramètres → Apparence → « Effets visuels » pour choisir.
 
 Raccourcis utiles : **Alt + Tab** passe d'une appli à l'autre, **Alt + F4** ferme l'appli active, **Ctrl + Alt + Espace** ramène le bureau Lumen OS devant.
 

@@ -4,7 +4,7 @@ import { G, tile } from '../../core/glyphs';
 import { store } from '../../core/store';
 import { oublier } from '../../core/historique';
 import { S, ACC, WALLS, wallURL, saveS, resetSettings, type Fx, type Theme } from '../../settings/state';
-import { apply } from '../../settings/apply';
+import { apply, flousRetires } from '../../settings/apply';
 import { fs } from '../../fs';
 import { aFond, fondCSS } from '../../settings/image';
 import { parcourirAvatar, parcourirFond } from '../monFond';
@@ -107,7 +107,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       card('Mode de couleur', '', `<div class="seg">${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<button data-th="${k}" class="${S.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'thème sombre clair'),
       card('Couleur d’accentuation', '', `<div class="acc">${ACC.map(c => `<button data-ac="${c}" style="background:${c}" class="${accentActuel() === c ? 'on' : ''}" aria-label="Accent ${c}"></button>`).join('')}</div>`))
       + group('Fond d’écran', `<div class="walls card-l" data-w="fond d’écran image">${WALLS.map((x, i) => `<button data-wl="${i}" class="${fondActuel() === i ? 'on' : ''}" style="background-image:${wallURL(i).replace(/"/g, "'")}">${x.n}</button>`).join('')}<button data-wp class="${fondActuel() < 0 ? 'on' : ''}" ${aFond() ? `style="background-image:${fondCSS(-1).replace(/"/g, "'")}"` : ''}>Ma photo…</button></div>`)
-      + group('Effets', card('Effets visuels', 'Allégés : sans flou ni animation, plus fluide sur un petit PC ou une machine virtuelle', `<div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'animations flou')),
+      + group('Effets', card('Effets visuels', flousRetires() ? 'Flous retirés : l’affichage ralentissait. Choisissez « Complets » pour les garder.' : 'Automatique : les flous sont retirés si l’affichage ralentit. Allégés : sans flou ni animation', `<div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'animations flou petit pc machine virtuelle fluide')),
     espaces: espacesSection,
     ecran: () => group('Affichage',
       range('bright', 'Luminosité', 30, S.bright),
