@@ -36,17 +36,20 @@ function next(): void {
 }
 
 /** Suit les images d'une grille : `find` donne le chemin et la clé d'un élément, `show` reçoit l'aperçu. */
-export function watchThumbs(root: HTMLElement, find: (el: HTMLElement) => { path: Path; key: string; size: number } | null, show: (el: HTMLElement, url: string) => void, quoi = '.fi[data-img]'): { scan(): void; stop(): void } {
+export function watchThumbs(root: HTMLElement, find: (el: HTMLElement) => { path: Path; key: string; size: number } | null, show: (el: HTMLElement, url: string) => void, quoi = '.fi[data-img]'): { /** Suit toutes les images, ou en plus celles de `neufs`. */ scan(neufs?: HTMLElement[]): void; stop(): void } {
   if (!('IntersectionObserver' in window)) return { scan: () => {}, stop: () => {} };
   const io = new IntersectionObserver(l => {
     for (const { isIntersecting, target } of l) {
       if (!isIntersecting) continue;
       const el = target as HTMLElement, f = find(el);
       io.unobserve(el);
-      if (!f || cache.has(f.key) || f.size > MAX_BYTES) continue;
+      if (!f || f.size > MAX_BYTES) continue;
+      // Préparé entre-temps, par exemple pour une autre fenêtre.
+      const pret = () => { const u = cache.get(f.key); if (u && el.isConnected && !el.querySelector('img')) show(el, u); return u !== undefined; };
+      if (pret()) continue;
       queue.push(async () => {
         // Dossier quitté entre-temps : inutile de lire l'image.
-        if (!el.isConnected || cache.has(f.key)) return;
+        if (!el.isConnected || pret()) return;
         const url = await make(f.path).catch(() => '');
         cache.set(f.key, url);
         if (cache.size > KEEP) cache.delete(cache.keys().next().value!);
@@ -55,5 +58,5 @@ export function watchThumbs(root: HTMLElement, find: (el: HTMLElement) => { path
     }
     next();
   }, { root, rootMargin: '120px' });
-  return { scan: () => { io.disconnect(); root.querySelectorAll<HTMLElement>(quoi).forEach(x => io.observe(x)); }, stop: () => io.disconnect() };
+  return { scan: neufs => { if (!neufs) io.disconnect(); (neufs?.filter(x => x.matches(quoi)) ?? root.querySelectorAll<HTMLElement>(quoi)).forEach(x => io.observe(x)); }, stop: () => io.disconnect() };
 }

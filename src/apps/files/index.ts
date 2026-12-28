@@ -25,13 +25,16 @@ import { on } from '../../core/bus';
 import { lasso } from '../../shell/lasso';
 import { DEPOT, fromOutside, getClip, getDragged, importFiles, isCut, many, paste as coller, pasteLabel, put, same, setDragged, take, type Depot } from './echange';
 import { memeNom, nomRefuse, plier } from '../../fs/texte';
+import { accorder, type Piece } from './accorder';
 import { thumbKey, thumbOf, watchThumbs } from './vignettes';
 import { kindOf, sortItems, type Item, type SortKey } from './sort';
 
 /** Nom refusé (/, :, ?…) : l'explique et renvoie true. Les accents et emojis sont acceptés. */
 const refuse = (nom: string) => { const r = nomRefuse(nom); if (r) toast('Nom non autorisé', r[0].toUpperCase() + r.slice(1), 'error'); return !!r; };
 
-const when = (t: number) => (t ? new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+/** Un seul format pour toutes les lignes : en préparer un par date prendrait l'essentiel du temps d'une longue liste. */
+const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+const when = (t: number) => (t ? DATE.format(t) : '—');
 
 /** Affichage choisi, commun à toutes les fenêtres et gardé d'une session à l'autre. */
 interface View { list: boolean; sort: SortKey; desc: boolean }
@@ -84,7 +87,8 @@ export function initFiles(w: Win, start?: unknown): void {
     const pl = await fs().places();
     if (t !== token) return;
     places = pl; items = sortItems(v, V().sort, V().desc);
-    for (const k of [...sel]) if (!items.some(i => i.key === k)) sel.delete(k);
+    const la = new Set(items.map(i => i.key));
+    for (const k of [...sel]) if (!la.has(k)) sel.delete(k);
     // Dossier usuel le plus précis qui contient le dossier courant.
     const here = places.filter(p => sameOrInside(cur, p.path) && (onDisk(cur) === !!p.disk)).sort((a, b) => b.path.length - a.path.length)[0];
     const row = (p: Place, i: number, label = p.label, net = false, tel = false) => `<button data-k="${i}" class="${p === here ? 'on' : ''}">${p.disk ? tile(net && !tel ? '#3d8f9e' : '#4f8f6b', tel ? G.tel : net ? G.net : G.usb, 20) : tile('#f2b33d', G.dir, 20)}<span>${esc(label)}</span></button>`;
@@ -111,25 +115,35 @@ export function initFiles(w: Win, start?: unknown): void {
   const pic = (i: Item, s: number) => { const u = i.e.image ? thumbOf(key(i)) : ''; return u ? thumb(u) : fileIco(i.e, s); };
   const thumbs = watchThumbs(grid, el => { const i = items.find(x => x.key === el.dataset.n); return i ? { path: path(i.key), key: key(i), size: i.size } : null; },
     (el, url) => { const ico = (el.querySelector('.nm') ?? el).firstElementChild; if (ico) ico.outerHTML = thumb(url); });
-  /** Grille ou liste. */
+  const pose = accorder(grid);
+  /** Grille ou liste : seuls les éléments ajoutés, modifiés ou retirés sont touchés. */
   const paint = () => {
     // Des résultats de recherche ont besoin de leur dossier : toujours en liste.
     const list = V().list || !!query, top = grid.scrollTop;
     grid.classList.toggle('list', list);
     grid.classList.toggle('found', !!query);
-    grid.innerHTML = (list && items.length ? `<div class="fhead">${SORTS.map(([k, n]) => `<button data-s="${k}"${V().sort === k ? ` aria-pressed="true"` : ''}>${n}${V().sort === k ? (V().desc ? ' ↓' : ' ↑') : ''}</button>`).join('')}</div>` : '')
-      + (items.map(i => {
-        const c = `fi${sel.has(i.key) ? ' on' : ''}${isCut(path(i.key)) ? ' cut' : ''}`, at = `class="${c}" data-n="${esc(i.key)}" data-dir="${i.e.dir ? 1 : ''}"${i.e.image ? ' data-img' : ''} aria-pressed="${sel.has(i.key)}" draggable="true"`;
-        return list
-          ? `<button ${at}><span class="nm">${pic(i, 22)}<span>${esc(i.e.name)}${i.where ? `<small>${esc(i.where)}</small>` : ''}</span></span><span>${when(i.mtime)}</span><span>${kindOf(i.e)}</span><span class="sz">${i.e.dir ? '' : bytes(i.size)}</span></button>`
-          : `<button ${at}>${pic(i, 48)}<span>${esc(i.e.name)}</span></button>`;
-      }).join('') || `<p class="empty">${query ? 'Aucun résultat dans ce dossier.' : 'Ce dossier est vide.'}</p>`);
-    grid.scrollTop = top;
-    thumbs.scan();
+    const tete = () => `<div class="fhead">${SORTS.map(([k, n]) => `<button data-s="${k}"${V().sort === k ? ` aria-pressed="true"` : ''}>${n}${V().sort === k ? (V().desc ? ' ↓' : ' ↑') : ''}</button>`).join('')}</div>`;
+    const el = (i: Item) => {
+      const c = `fi${sel.has(i.key) ? ' on' : ''}${isCut(path(i.key)) ? ' cut' : ''}`, at = `class="${c}" data-n="${esc(i.key)}" data-dir="${i.e.dir ? 1 : ''}"${i.e.image ? ' data-img' : ''} aria-pressed="${sel.has(i.key)}" draggable="true"`;
+      return list
+        ? `<button ${at}><span class="nm">${pic(i, 22)}<span>${esc(i.e.name)}${i.where ? `<small>${esc(i.where)}</small>` : ''}</span></span><span>${when(i.mtime)}</span><span>${kindOf(i.e)}</span><span class="sz">${i.e.dir ? '' : bytes(i.size)}</span></button>`
+        : `<button ${at}>${pic(i, 48)}<span>${esc(i.e.name)}</span></button>`;
+    };
+    // « / » en tête : aucun fichier ne porte ces clés. Le dossier compte dans la marque : deux dossiers peuvent avoir le même nom de fichier.
+    const ici = `${list}|${cur.join('/')}`, vide = query ? 'Aucun résultat dans ce dossier.' : 'Ce dossier est vide.';
+    const l: Piece[] = items.map(i => ({ cle: i.key, marque: `${ici}|${i.e.dir}|${i.mtime}|${i.size}|${i.where}`, html: () => el(i) }));
+    if (!l.length) l.push({ cle: '/vide', marque: vide, html: () => `<p class="empty">${vide}</p>` });
+    else if (list) l.unshift({ cle: '/tete', marque: `${V().sort}|${V().desc}`, html: tete });
+    const neufs = pose(l);
+    // Tout est neuf : le défilement est à remettre, et les images d'avant ne sont plus suivies. Sinon, le navigateur garde en place ce qu'on regarde.
+    if (neufs.length === l.length) { grid.scrollTop = top; thumbs.scan(); } else thumbs.scan(neufs);
+    // La sélection est partie ailleurs (élément créé, collé, renommé) : les flèches repartent d'elle, pas de l'ancien élément.
+    const f = document.activeElement as HTMLElement | null;
+    if (f?.dataset.n !== undefined && sel.size && !sel.has(f.dataset.n) && grid.contains(f)) f.blur();
     const v = btn('view');
     v.title = V().list ? 'Afficher en icônes' : 'Afficher en liste'; v.setAttribute('aria-label', v.title);
     v.innerHTML = V().list ? '<svg viewBox="0 0 24 24"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
-    status();
+    mark();
   };
   /** Barre d'état et boutons qui dépendent de la sélection. */
   const status = () => {
@@ -144,7 +158,12 @@ export function initFiles(w: Win, start?: unknown): void {
   };
   /** La sélection change sur place : reconstruire la grille casserait le double-clic. */
   const mark = () => {
-    $$('.fi', grid).forEach(x => { const s = sel.has(x.dataset.n!); x.classList.toggle('on', s); x.setAttribute('aria-pressed', String(s)); });
+    const coupe = !!getClip()?.cut;
+    $$('.fi', grid).forEach(x => {
+      const k = x.dataset.n!, s = sel.has(k);
+      if (x.classList.contains('on') !== s) { x.classList.toggle('on', s); x.setAttribute('aria-pressed', String(s)); }
+      x.classList.toggle('cut', coupe && isCut(path(k)));
+    });
     status();
   };
   const range = (a: string, b: string) => {
@@ -428,7 +447,7 @@ export function initFiles(w: Win, start?: unknown): void {
     if (a === 'ren') rename();
     if (a === 'del') del();
   });
-  const fin = on('clip', paint);
-  w.onclose = () => { thumbs.stop(); fin(); clearTimeout(survolT); };
+  const fin = on('clip', mark), finH = on('historique', status);
+  w.onclose = () => { thumbs.stop(); fin(); finH(); clearTimeout(survolT); };
   r();
 }
