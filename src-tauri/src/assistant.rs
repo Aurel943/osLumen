@@ -7,7 +7,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -22,7 +22,7 @@ const MODELES: &[Modele] = &[
 const DOSSIER: &str = "/usr/lib/lumen-os/moteur";
 const REPOS: Duration = Duration::from_secs(300);
 
-struct Enfant { child: Child, entree: ChildStdin, id: String, vu: Instant }
+struct Enfant { child: Child, entree: ChildStdin, id: String, /** Sur la carte graphique. */ carte: bool, /** Questions posées, pas encore finies. */ file: Arc<Mutex<Vec<u64>>>, /** Arrêté exprès (verrouillage, repos), et non tombé en panne. */ voulu: Arc<AtomicBool>, vu: Instant }
 static MOTEUR: Mutex<Option<Enfant>> = Mutex::new(None);
 /** Question en cours : ce qu'écrit encore une réponse abandonnée est ignoré. */
 static TOUR: AtomicU64 = AtomicU64::new(0);
@@ -46,11 +46,32 @@ fn demarre() -> bool {
     static VU: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *VU.get_or_init(|| moteur().is_some_and(|d| Command::new(d.join("lumen-moteur")).arg("--essai").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())))
 }
-/** Commande qui enferme le moteur : le système en lecture, son dossier et le modèle ; ni réseau, ni dossier personnel. */
-fn enferme(d: &Path, modele: &Path, fils: usize) -> Vec<String> {
-    let mut v: Vec<String> = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache", "--ro-bind"].map(String::from).into();
-    v.extend([d.to_string_lossy().into(), "/moteur".into(), "--ro-bind".into(), modele.to_string_lossy().into(), "/modele.gguf".into(), "/moteur/lumen-moteur".into(), "/modele.gguf".into(), fils.to_string()]);
+/** Commande qui enferme le moteur : le système en lecture, son dossier et le modèle ; ni réseau, ni dossier personnel.
+    Avec `carte`, il voit en plus les nœuds de calcul de la carte graphique, qui ne montrent rien de l'écran, et sa description. */
+fn enferme(d: &Path, modele: Option<&Path>, carte: bool, args: &[&str]) -> Vec<String> {
+    let mut v: Vec<String> = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache"].map(String::from).into();
+    if carte {
+        for p in noeuds() { v.extend(["--dev-bind".into(), p.clone(), p]); }
+        for p in ["/sys/dev/char", "/sys/devices", "/etc/vulkan", "/etc/alternatives"] { v.extend(["--ro-bind-try", p, p].map(String::from)); }
+        // Essais seulement : accepter un pilote Vulkan qui calcule sur le processeur.
+        if cfg!(debug_assertions) && std::env::var_os("LUMEN_CARTE_ESSAI").is_some() { v.extend(["--setenv", "GGML_VK_VISIBLE_DEVICES", "0"].map(String::from)); }
+    }
+    v.extend(["--ro-bind".into(), d.to_string_lossy().into(), "/moteur".into()]);
+    if let Some(m) = modele { v.extend(["--ro-bind".into(), m.to_string_lossy().into(), "/modele.gguf".into()]); }
+    v.push("/moteur/lumen-moteur".into());
+    if modele.is_some() { v.push("/modele.gguf".into()); }
+    v.extend(args.iter().map(|a| a.to_string()));
     v
+}
+/** Nœuds de calcul des cartes : /dev/dri/renderD*, et ceux du pilote NVIDIA. Jamais /dev/dri/card*, qui commande l'affichage. */
+fn noeuds() -> Vec<String> {
+    let noms = |d: &str| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path().to_string_lossy().into_owned()).collect::<Vec<_>>();
+    let mut v: Vec<String> = noms("/dev/dri").into_iter().chain(noms("/dev")).filter(|p| de_calcul(p)).collect();
+    v.sort(); v
+}
+fn de_calcul(p: &str) -> bool {
+    let n = p.rsplit('/').next().unwrap_or("");
+    p.starts_with("/dev/dri/renderD") || n == "nvidiactl" || n == "nvidia-uvm" || n.strip_prefix("nvidia").is_some_and(|c| !c.is_empty() && c.bytes().all(|b| b.is_ascii_digit()))
 }
 /** Cœurs employés : pas les fils jumeaux, qui n'aident pas, et un cœur laissé au bureau quand il y en a assez. */
 fn fils(coeurs: usize) -> usize { if coeurs > 4 { (coeurs - 1).min(8) } else { coeurs.max(1) } }
@@ -73,6 +94,45 @@ pub async fn assistant_etat(app: AppHandle) -> Result<Etat, String> {
     })
 }
 fn libre(d: &Path) -> u64 { d.ancestors().find(|x| x.exists()).and_then(crate::versions::libre).map_or(0, |l| l.0) }
+
+#[derive(Serialize, serde::Deserialize, Clone)]
+pub struct Carte { nom: String, memoire: u64, /** Puce intégrée au processeur : elle partage sa mémoire. */ integree: bool }
+#[derive(Serialize, serde::Deserialize, Clone)]
+pub struct Mesure { /** Jetons lus et écrits par seconde. */ lecture: f64, ecriture: f64, /** Une réponse simple était juste. */ juste: bool }
+
+/** Lance le moteur pour une seule réponse, avec un délai ; il est arrêté s'il le dépasse. */
+fn une_fois(v: Vec<String>, delai: u64) -> Option<serde_json::Value> {
+    let args: Vec<&str> = v[1..].iter().map(String::as_str).collect();
+    let o = crate::ctl_cmd::run_for(&v[0], &args, delai).ok()?;
+    String::from_utf8_lossy(&o.stdout).lines().rev().find_map(|l| serde_json::from_str(l).ok())
+}
+/** Cartes graphiques que le moteur saurait employer, la meilleure d'abord. */
+#[tauri::command]
+pub async fn assistant_cartes() -> Vec<Carte> {
+    static VU: std::sync::OnceLock<Vec<Carte>> = std::sync::OnceLock::new();
+    tauri::async_runtime::spawn_blocking(|| VU.get_or_init(|| {
+        let Some(d) = moteur().filter(|_| demarre() && crate::av_cmd::sandbox()) else { return vec![] };
+        une_fois(enferme(&d, None, true, &["--cartes"]), 20).and_then(|v| serde_json::from_value(v["cartes"].clone()).ok()).unwrap_or_default()
+    }).clone()).await.unwrap_or_default()
+}
+/** Mesure le modèle sur le processeur, puis sur la carte (null : elle n'y arrive pas). Rien ne vient de la personne. */
+#[tauri::command]
+pub async fn assistant_comparer(app: AppHandle, id: String) -> Result<(Mesure, Option<Mesure>), String> {
+    let m = trouve(&id)?;
+    let modele = fichier(&dossier(&app)?, m);
+    if !modele.is_file() { return Err("Le modèle n’est pas téléchargé.".into()); }
+    let d = moteur().ok_or("Le moteur de l’assistant n’est pas installé.")?;
+    if !crate::av_cmd::sandbox() { return Err("Le bac à sable n’est pas utilisable ici.".into()); }
+    if MOTEUR.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|e| !file(&e.file).is_empty()) { return Err("L’assistant est en train de répondre : attendez qu’il ait fini.".into()); }
+    fermer();
+    tauri::async_runtime::spawn_blocking(move || {
+        place(m)?;
+        let n = nb_fils();
+        let essai = |carte: bool| une_fois(enferme(&d, Some(&modele), carte, &args(&n, carte, true)), 240).and_then(|v| serde_json::from_value::<Mesure>(v["mesure"].clone()).ok());
+        let cpu = essai(false).ok_or("La mesure n’a pas abouti sur le processeur.")?;
+        Ok((cpu, essai(true)))
+    }).await.map_err(err)?
+}
 
 #[derive(Serialize, Clone)]
 struct Avance { id: &'static str, recu: u64, total: u64 }
@@ -135,50 +195,63 @@ pub async fn assistant_supprimer(app: AppHandle, id: String) -> Result<(), Strin
 /** Sort le modèle de la mémoire. */
 pub fn fermer() {
     TOUR.fetch_add(1, Ordering::SeqCst);
-    if let Some(mut e) = MOTEUR.lock().unwrap_or_else(|e| e.into_inner()).take() { let _ = e.child.kill(); let _ = e.child.wait(); }
+    if let Some(mut e) = MOTEUR.lock().unwrap_or_else(|e| e.into_inner()).take() { arreter(&mut e); }
 }
-fn lancer(app: &AppHandle, m: &'static Modele) -> Result<Enfant, String> {
+fn arreter(e: &mut Enfant) { e.voulu.store(true, Ordering::SeqCst); let _ = e.child.kill(); let _ = e.child.wait(); }
+fn file(f: &Mutex<Vec<u64>>) -> std::sync::MutexGuard<'_, Vec<u64>> { f.lock().unwrap_or_else(|e| e.into_inner()) }
+/** Une erreur qui met en cause la carte : tout, sauf une question trop longue. */
+fn panne(carte: bool, voulu: bool, erreur: &str) -> bool { carte && !voulu && erreur != "texte trop long" }
+/** Assez de mémoire libre pour ce modèle ? */
+fn place(m: &Modele) -> Result<(), String> {
+    let mut s = sysinfo::System::new().map_err(err)?; s.refresh_memory();
+    if s.available_memory() < m.taille + 700_000_000 { return Err("Il n’y a pas assez de mémoire libre : fermez quelques applis, puis réessayez.".into()); }
+    Ok(())
+}
+fn args(fils: &str, carte: bool, mesure: bool) -> Vec<&str> { std::iter::once(fils).chain(carte.then_some("carte")).chain(mesure.then_some("mesure")).collect() }
+fn nb_fils() -> String { fils(sysinfo::System::physical_core_count().unwrap_or(2)).to_string() }
+fn lancer(app: &AppHandle, m: &'static Modele, carte: bool) -> Result<Enfant, String> {
     let modele = fichier(&dossier(app)?, m);
     if !modele.is_file() { return Err("Le modèle n’est pas téléchargé.".into()); }
     let d = moteur().ok_or("Le moteur de l’assistant n’est pas installé.")?;
     if !crate::av_cmd::sandbox() { return Err("Le bac à sable n’est pas utilisable ici.".into()); }
-    let mut s = sysinfo::System::new().map_err(err)?; s.refresh_memory();
-    if s.available_memory() < m.taille + 700_000_000 { return Err("Il n’y a pas assez de mémoire libre : fermez quelques applis, puis réessayez.".into()); }
-    let v = enferme(&d, &modele, fils(sysinfo::System::physical_core_count().unwrap_or(2)));
+    place(m)?;
+    let n = nb_fils();
+    let v = enferme(&d, Some(&modele), carte, &args(&n, carte, false));
     let mut child = Command::new("nice").args(["-n", "5"]).args(&v).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(err)?;
     let (entree, sortie) = (child.stdin.take().ok_or("entrée fermée")?, child.stdout.take().ok_or("sortie fermée")?);
-    let a = app.clone();
+    let (attente, voulu) = (Arc::new(Mutex::new(vec![])), Arc::new(AtomicBool::new(false)));
+    let (a, f, expres) = (app.clone(), attente.clone(), voulu.clone());
     std::thread::spawn(move || {
         let mut n = 0;
         for l in BufReader::new(sortie).lines().map_while(Result::ok) {
             let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&l) else { continue };
             if v.get("pret").is_some() { continue; }
             // Les réponses arrivent dans l'ordre des questions.
-            v["n"] = FILE.lock().unwrap_or_else(|e| e.into_inner()).first().copied().unwrap_or(0).into();
-            if v.get("fin").is_some() || v.get("erreur").is_some() { let mut f = FILE.lock().unwrap_or_else(|e| e.into_inner()); if !f.is_empty() { f.remove(0); } }
+            v["n"] = file(&f).first().copied().unwrap_or(0).into();
+            if let Some(e) = v["erreur"].as_str() { v["panne"] = panne(carte, expres.load(Ordering::SeqCst), e).into(); }
+            if v.get("fin").is_some() || !v["erreur"].is_null() { let mut f = file(&f); if !f.is_empty() { f.remove(0); } }
             n += 1;
             let _ = a.emit_to("main", "lumen:assistant", v);
         }
         // Arrêté (mémoire pleine, plantage, verrouillage) : une question en attente n'aura pas de réponse.
-        for q in FILE.lock().unwrap_or_else(|e| e.into_inner()).drain(..) { let _ = a.emit_to("main", "lumen:assistant", serde_json::json!({ "n": q, "erreur": if n == 0 { "Le modèle n’a pas pu démarrer." } else { "Le modèle s’est arrêté." } })); }
+        let e = if n == 0 { "Le modèle n’a pas pu démarrer." } else { "Le modèle s’est arrêté." };
+        for q in file(&f).drain(..) { let _ = a.emit_to("main", "lumen:assistant", serde_json::json!({ "n": q, "erreur": e, "panne": panne(carte, expres.load(Ordering::SeqCst), e) })); }
     });
-    Ok(Enfant { child, entree, id: m.id.into(), vu: Instant::now() })
+    Ok(Enfant { child, entree, id: m.id.into(), carte, file: attente, voulu, vu: Instant::now() })
 }
-/** Questions posées, pas encore finies. */
-static FILE: Mutex<Vec<u64>> = Mutex::new(vec![]);
 
 /** Pose une question ; la réponse arrive par l'événement « lumen:assistant ». */
 #[tauri::command]
-pub async fn assistant_demander(app: AppHandle, id: String, messages: serde_json::Value, grammaire: Option<String>, max: Option<usize>) -> Result<u64, String> {
+pub async fn assistant_demander(app: AppHandle, id: String, messages: serde_json::Value, grammaire: Option<String>, max: Option<usize>, carte: bool) -> Result<u64, String> {
     let m = trouve(&id)?;
     if crate::lock_cmd::verrouille() { return Err("L’écran est verrouillé.".into()); }
     let mut g = MOTEUR.lock().unwrap_or_else(|e| e.into_inner());
-    let mort = g.as_mut().is_none_or(|e| e.id != m.id || !matches!(e.child.try_wait(), Ok(None)));
-    if mort { if let Some(mut e) = g.take() { let _ = e.child.kill(); let _ = e.child.wait(); } *g = Some(lancer(&app, m)?); veiller(); }
+    let mort = g.as_mut().is_none_or(|e| e.id != m.id || e.carte != carte || !matches!(e.child.try_wait(), Ok(None)));
+    if mort { if let Some(mut e) = g.take() { arreter(&mut e); } *g = Some(lancer(&app, m, carte)?); veiller(); }
     let e = g.as_mut().ok_or("moteur absent")?;
     e.vu = Instant::now();
     let n = TOUR.fetch_add(1, Ordering::SeqCst) + 1;
-    FILE.lock().unwrap_or_else(|e| e.into_inner()).push(n);
+    file(&e.file).push(n);
     writeln!(e.entree, "{}", serde_json::json!({ "messages": messages, "grammaire": grammaire, "max": max })).map_err(|_| "Le modèle s’est arrêté.")?;
     Ok(n)
 }
@@ -190,8 +263,8 @@ pub fn assistant_taire() { if let Some(e) = MOTEUR.lock().unwrap_or_else(|e| e.i
 fn veiller() {
     std::thread::spawn(|| loop {
         std::thread::sleep(Duration::from_secs(20));
-        let fini = match MOTEUR.lock().unwrap_or_else(|e| e.into_inner()).as_ref() { None => return, Some(e) => e.vu.elapsed() > REPOS };
-        if fini && FILE.lock().unwrap_or_else(|e| e.into_inner()).is_empty() { fermer(); return; }
+        let fini = match MOTEUR.lock().unwrap_or_else(|e| e.into_inner()).as_ref() { None => return, Some(e) => e.vu.elapsed() > REPOS && file(&e.file).is_empty() };
+        if fini { fermer(); return; }
     });
 }
 
@@ -219,11 +292,22 @@ mod tests {
     }
     #[test]
     fn moteur_enferme() {
-        let c = enferme(Path::new("/usr/lib/lumen-os/moteur"), Path::new("/home/a/modele/x.gguf"), 4).join(" ");
+        let (d, m) = (Path::new("/usr/lib/lumen-os/moteur"), Path::new("/home/a/modele/x.gguf"));
+        let c = enferme(d, Some(m), false, &["4"]).join(" ");
         assert!(c.starts_with("bwrap --unshare-all --die-with-parent"));
         assert!(c.ends_with("--ro-bind /usr/lib/lumen-os/moteur /moteur --ro-bind /home/a/modele/x.gguf /modele.gguf /moteur/lumen-moteur /modele.gguf 4"));
-        // Rien d'inscriptible hors du bac à sable, et pas de réseau.
-        assert!(!c.contains(" --bind ") && !c.contains("--share-net") && !c.contains("--dev-bind"));
+        // Rien d'inscriptible hors du bac à sable, pas de réseau, et la carte graphique seulement si elle sert.
+        assert!(!c.contains(" --bind ") && !c.contains("--share-net") && !c.contains("--dev-bind") && !c.contains("/sys"));
+        let c = enferme(d, Some(m), true, &["4", "carte"]);
+        assert!(c.join(" ").ends_with("/modele.gguf 4 carte") && !c.iter().any(|x| x == "--bind" || x == "--share-net" || x == "/dev/dri" || x.contains("/dri/card")));
+        assert!(["/dev/dri/renderD128", "/dev/nvidia0", "/dev/nvidiactl", "/dev/nvidia-uvm"].into_iter().all(de_calcul));
+        assert!(!["/dev/dri/card0", "/dev/nvidia-modeset", "/dev/nvidia", "/dev/sda", "/dev/video0", "/dev/input"].into_iter().any(de_calcul));
+    }
+    #[test]
+    fn pannes() {
+        assert!(panne(true, false, "Le modèle n’a pas pu démarrer."));
+        // Verrouiller l'écran, poser une question trop longue ou calculer sur le processeur ne met pas la carte en cause.
+        assert!(!panne(true, true, "Le modèle s’est arrêté.") && !panne(true, false, "texte trop long") && !panne(false, false, "Le modèle s’est arrêté."));
     }
     #[test]
     fn coeurs() { assert_eq!([0, 1, 2, 4, 6, 8, 16].map(fils), [1, 1, 2, 4, 5, 7, 8]); }

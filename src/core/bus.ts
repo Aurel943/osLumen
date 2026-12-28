@@ -10,6 +10,10 @@ export interface Events {
   'fs:changed': [];
   /** Modèle de l'assistant : installé, retiré ou en téléchargement. */
   'assistant': [];
+  /** La conversation avec l'assistant a avancé. */
+  'dialogue': [];
+  /** La carte graphique n'a pas pu faire tourner le modèle : retour au processeur. */
+  'carte:panne': [];
   /** Caméra, micro ou Internet utilisés, ou coupés à une appli. */
   'confid': [];
   /** Presse-papiers des fichiers : éléments coupés, copiés ou collés. */

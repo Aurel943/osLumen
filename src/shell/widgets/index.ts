@@ -9,6 +9,13 @@ import { noter } from '../../core/historique';
 import { store } from '../../core/store';
 import { ico as icoAppli, openApp } from '../../wm/wm';
 import { EXEMPLES } from '../../assistant/agir';
+import { comprendre } from '../../assistant/comprendre';
+import { accepter, bulles, changeEcran, defaire, enCours, envoyer, refuser } from '../../assistant/dialogue';
+import { fileIco } from '../../apps/fileIcon';
+import { openFile } from '../../apps/openFile';
+import { MODELES, taireModele } from '../../system/modele';
+import { errText } from '../../system/controls';
+import { toast } from '../toast';
 import { demander } from '../demande';
 import { closePanels } from '../panelBase';
 import { loadEvents } from '../../apps/calendar/store';
@@ -48,9 +55,26 @@ function meteoHTML(m: Meteo | null): string {
     <p class="wg-mut ${vieux ? 'vieux' : ''}">Mis à jour ${ilYa(m.t)} · <button class="wg-lien" data-maj>Actualiser</button> · <button class="wg-lien" data-change>Changer de ville</button></p>`;
 }
 
+/** La réponse s'affiche ici si la question a été posée d'ici, depuis l'ouverture du panneau. */
+let posee = false;
 const iaHTML = (): string => `<h4>Assistant IA</h4><form class="wg-ia" data-ia>${icoAppli('assistant', 30)}<input name="q" maxlength="1500" autocomplete="off" placeholder="Demandez-moi…" aria-label="Demander à l’assistant"><button class="pri">Demander</button></form>
-    <div class="wg-ex">${EXEMPLES.slice(0, 3).map(x => `<button data-ex>${esc(x)}</button>`).join('')}</div>
-    <button class="wg-lien" data-asst>Ouvrir l’assistant</button>`;
+    <div class="wg-rep" aria-live="polite"></div>`;
+/** Ce que l'assistant a répondu à la dernière question ; des exemples tant qu'il n'y en a pas. */
+function reponse(): void {
+  const z = panel().querySelector<HTMLElement>('.wg-rep'); if (!z) return;
+  const B = bulles(), der = B.at(-1), q = B.findLastIndex(b => b.moi), bout = z.querySelector('.wg-dit'), bas = bout ? bout.scrollHeight - bout.scrollTop - bout.clientHeight < 30 : true;
+  panel().querySelector('[data-ia] .pri')!.textContent = posee && enCours() ? 'Arrêter' : 'Demander';
+  if (!posee || q < 0) { z.innerHTML = `<div class="wg-ex">${EXEMPLES.slice(0, 3).map(x => `<button data-ex>${esc(x)}</button>`).join('')}</div><button class="wg-lien" data-asst>Ouvrir l’assistant</button>`; return; }
+  z.innerHTML = `<p class="wg-q">${esc(B[q].texte)}</p>${B.slice(q + 1).map((b, k) => {
+    const i = q + 1 + k, l = b.fichiers ?? [];
+    return `<div class="wg-dit ${b.erreur ? 'err' : ''}">${b.texte ? esc(b.exemples ? MODELES?.possible ? 'Pour répondre à ça, il me faut le modèle de langue (facultatif, sans Internet).' : 'Je ne sais pas faire ça.' : b.texte) : `<span class="wg-mut" role="status">${b.lent ? 'Le modèle se prépare : la première réponse demande un peu de patience…' : 'Je réfléchis…'}</span>`}</div>
+      ${b.action ? `<div class="wg-act">${icoAppli(b.action.ico, 24)}<b>${esc(b.action.titre)}</b>${b.choix ? `<small>${b.choix === 'fait' ? 'Fait' : 'Laissé'}</small>` : `<button class="pri" data-oui="${i}">Faire</button><button data-non="${i}">Non</button>`}</div>` : ''}
+      ${l.length ? `<div class="wg-villes">${l.slice(0, 4).map(t => `<button data-ouvre="${esc(JSON.stringify(t.path))}">${fileIco({ name: t.path.at(-1)!, dir: false, image: false }, 20)}<span>${esc(t.path.at(-1))}</span></button>`).join('')}</div>` : ''}
+      ${b.geste !== undefined ? `<button class="wg-lien" data-defait="${i}" ${b.defait ? 'disabled' : ''}>${b.defait ? 'Annulé' : 'Annuler'}</button>` : ''}
+      ${b.ia && !b.encours && b.texte ? '<p class="wg-mut">Écrit par le modèle : à vérifier</p>' : ''}`;
+  }).join('')}${der?.exemples && MODELES?.possible ? '<button class="wg-lien" data-modele>Choisir un modèle</button>' : `<button class="wg-lien" data-asst>${(der?.fichiers?.length ?? 0) > 4 ? 'Voir tous les résultats' : der?.exemples ? 'Voir ce que l’assistant comprend' : 'Continuer dans l’assistant'}</button>`}`;
+  const d = z.querySelector('.wg-dit'); if (d && bas) d.scrollTop = d.scrollHeight;
+}
 
 function agendaHTML(): string {
   const evs = loadEvents(), auj = new Date(), dem = new Date(Date.now() + 86_400_000);
@@ -90,13 +114,17 @@ function render(m: Meteo | null = derniere()): void {
     <section class="wg" data-w="sys">${sysHTML()}</section>`;
   if (tape) { const n = p.querySelector<HTMLTextAreaElement>('[data-note]')!; n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
   const q = p.querySelector<HTMLInputElement>('[data-ia] input')!; q.value = dit;
+  reponse();
   if (parle) { q.focus(); q.setSelectionRange(ou, ou); }
   bouton(m);
 }
 function demande(t: string): void {
-  if (!t.trim()) return;
+  const q = t.trim(); if (!q || enCours()) return;
   panel().querySelector<HTMLInputElement>('[data-ia] input')!.value = '';
-  closePanels(); void demander(t.trim());
+  const d = comprendre(q);
+  // Ouvrir une appli, capturer l'écran… : le panneau s'efface d'abord.
+  if (d && changeEcran(d)) { closePanels(); void demander(q); return; }
+  posee = true; void envoyer(q);
 }
 
 /** Bouton de la barre des tâches : température du moment, ou pictogramme des widgets. */
@@ -120,14 +148,17 @@ async function actualiser(force = false): Promise<void> {
   if (ouvert()) render(m); else bouton(m);
 }
 
-export function openWidgets(): void { choix = false; render(); void actualiser(); }
+export function openWidgets(): void {
+  choix = false; posee &&= enCours(); render();
+  panel().querySelector<HTMLInputElement>('[data-ia] input')!.focus({ preventScroll: true }); void actualiser();
+}
 
 export function initWidgets(): void {
   const p = panel();
   bouton();
   p.addEventListener('submit', async e => {
     const f = e.target as HTMLFormElement;
-    if ('ia' in f.dataset) { e.preventDefault(); demande((f.elements.namedItem('q') as HTMLInputElement).value); return; }
+    if ('ia' in f.dataset) { e.preventDefault(); if (posee && enCours()) taireModele(); else demande((f.elements.namedItem('q') as HTMLInputElement).value); return; }
     if (!('ville' in f.dataset)) return;
     e.preventDefault();
     cherche = (f.elements.namedItem('q') as HTMLInputElement).value;
@@ -147,12 +178,18 @@ export function initWidgets(): void {
     else if ('cal' in d) openApp('calendar');
     else if ('ex' in d) demande(b.textContent!);
     else if ('asst' in d) openApp('assistant');
+    else if ('modele' in d) openApp('assistant', { modele: true });
+    else if (d.ouvre) { closePanels(); void openFile(JSON.parse(d.ouvre) as string[]); }
+    else if (d.oui) { const x = bulles()[+d.oui]; if (x.ecran) closePanels(); void accepter(x); }
+    else if (d.non) refuser(bulles()[+d.non]);
+    else if (d.defait) defaire(bulles()[+d.defait]).catch(err => toast('Annulation impossible', errText(err), 'error'));
   });
   let t: ReturnType<typeof setTimeout> | undefined;
   p.addEventListener('input', e => {
     const n = e.target as HTMLTextAreaElement; if (!('note' in n.dataset)) return;
     clearTimeout(t); t = setTimeout(() => store.set(NOTE, n.value), 400);
   });
+  on('dialogue', () => { if (ouvert()) reponse(); });
   on('sys', () => { if (ouvert()) { const s = p.querySelector('[data-w="sys"]'); if (s) s.innerHTML = sysHTML(); } });
   on('events', () => { if (ouvert()) { const s = p.querySelector('[data-w="agenda"]'); if (s) s.innerHTML = agendaHTML(); } });
   // Prévisions rafraîchies toutes les 30 minutes (le bouton de la barre suit).

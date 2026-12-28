@@ -35,12 +35,58 @@ export async function telechargerModele(id: string): Promise<void> {
 export const suspendreModele = (): Promise<void> => invoke('assistant_suspendre');
 export async function supprimerModele(id: string): Promise<void> { try { await invoke('assistant_supprimer', { id }); } finally { await lireModeles(); } }
 
-type Suite = { n: number; texte?: string; fin?: boolean; erreur?: string };
+type Suite = { n: number; texte?: string; fin?: boolean; erreur?: string; /** La carte graphique est en cause. */ panne?: boolean };
+class PanneCarte extends Error {}
 const attente = new Map<number, (s: Suite) => void>(), tot: Suite[] = [];
 let ecoute: Promise<void> | null = null;
 
+export interface Carte { nom: string; memoire: number; integree: boolean }
+export interface Mesure { lecture: number; ecriture: number; juste: boolean }
+/** Meilleure carte graphique que le moteur saurait employer ; null : aucune (ou pas encore cherchée). */
+export let CARTE: Carte | null = null;
+/** Mesure en cours sur cet ordinateur. */
+export let compare = false;
+let cherchee = false;
+export async function lireCarte(): Promise<void> {
+  if (!inTauri() || cherchee) return;
+  cherchee = true;
+  CARTE = (await invoke<Carte[]>('assistant_cartes').catch(() => []))[0] ?? null;
+  emit('assistant');
+}
+/** La carte peut-elle contenir le modèle entier, et de quoi réfléchir ? */
+export const tientSur = (m: Modele, c: Carte): boolean => c.memoire >= m.taille * 1.1 + 6e8;
+/** Temps d'une question courante, en secondes : une centaine de jetons à lire, une soixantaine à écrire. */
+const temps = (m: Mesure): number => 100 / m.lecture + 60 / m.ecriture;
+/** Combien de fois plus vite sur la carte ; 0 si elle n'y arrive pas ou répond faux. */
+export const gain = (cpu: Mesure, carte: Mesure | null): number => { const g = carte?.juste ? temps(cpu) / temps(carte) : 0; return Number.isFinite(g) ? g : 0; };
+/** Essaie le modèle sur le processeur puis sur la carte, et garde la carte seulement si elle fait gagner du temps. Renvoie le gain. */
+export async function essayerCarte(): Promise<number> {
+  const m = modelePret(), c = CARTE; if (!m || !c) throw new Error('Il faut un modèle installé et une carte graphique.');
+  compare = true; emit('assistant');
+  try {
+    const g = gain(...await invoke<[Mesure, Mesure | null]>('assistant_comparer', { id: m.id }));
+    S.carte = g >= 1.2 ? m.id : ''; saveS();
+    return g;
+  } finally { compare = false; emit('assistant'); }
+}
+/** Le modèle employé tourne-t-il sur la carte ? Le choix vaut pour le modèle mesuré : un plus gros peut ne pas y tenir. */
+export const surCarte = (): boolean => !!S.carte && S.carte === modelePret()?.id;
+export function quitterCarte(): void { S.carte = ''; saveS(); emit('assistant'); }
+
 /** Pose une question ; `dit` reçoit la réponse au fur et à mesure. Lève l'erreur, en français. */
 export async function demanderModele(messages: Message[], dit: (texte: string) => void, max = 600, grammaire: string | null = null): Promise<string> {
+  if (compare) throw new Error('Le modèle est en cours de mesure : réessayez dans un instant.');
+  let commence = false;
+  const suivre = (t: string) => { commence = true; dit(t); };
+  try { return await poser(messages, suivre, max, grammaire); } catch (e) {
+    // La carte n'a pas suivi (mémoire prise par un jeu, pilote en panne) : le processeur prend le relais, pour de bon.
+    if (!(e instanceof PanneCarte)) throw e;
+    quitterCarte(); emit('carte:panne');
+    if (commence) throw e;
+    return poser(messages, dit, max, grammaire);
+  }
+}
+async function poser(messages: Message[], dit: (texte: string) => void, max: number, grammaire: string | null): Promise<string> {
   const m = modelePret(); if (!m) throw new Error('Aucun modèle n’est installé.');
   ecoute ??= (async () => {
     const { listen } = await import('@tauri-apps/api/event');
@@ -48,12 +94,12 @@ export async function demanderModele(messages: Message[], dit: (texte: string) =
     await listen<Suite>('lumen:assistant', e => { const f = attente.get(e.payload.n); if (f) f(e.payload); else { tot.push(e.payload); if (tot.length > 500) tot.shift(); } });
   })();
   await ecoute;
-  const n = await invoke<number>('assistant_demander', { id: m.id, messages, grammaire, max });
+  const n = await invoke<number>('assistant_demander', { id: m.id, messages, grammaire, max, carte: surCarte() });
   return new Promise((ok, non) => {
     let t = '';
     const recu = (s: Suite) => {
       if (s.texte) { t += s.texte; dit(t); }
-      if (s.fin || s.erreur) { attente.delete(n); if (s.erreur) non(new Error(s.erreur)); else ok(t.trim()); }
+      if (s.fin || s.erreur) { attente.delete(n); if (s.erreur) non(s.panne ? new PanneCarte(s.erreur) : new Error(s.erreur)); else ok(t.trim()); }
     };
     attente.set(n, recu);
     for (const s of tot.splice(0)) if (s.n === n) recu(s);

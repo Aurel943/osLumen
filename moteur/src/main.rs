@@ -2,15 +2,18 @@
 //! l'eau sur sa sortie. Lumen le lance dans un bac à sable sans réseau, où seul le modèle est lisible : il n'a donc
 //! ni port ouvert, ni accès aux documents, ni moyen d'envoyer quoi que ce soit.
 //!
-//! `lumen-moteur MODELE.gguf [fils]`
+//! `lumen-moteur MODELE.gguf [fils] [carte] [mesure]` ; « carte » : calcule sur la carte graphique (Vulkan) s'il y en a une ;
+//! « mesure » : dit la vitesse sur cet ordinateur, puis s'arrête. `--essai` : le moteur marche-t-il ici ? `--cartes` : cartes
+//! graphiques utilisables. Le pilote Vulkan n'est chargé que si la carte est demandée : un pilote en panne ne gêne pas le reste.
 //! Demande : `{"messages":[{"role":"user","content":"…"}],"grammaire":"root ::= …","max":300}` ou `{"arret":true}`.
 //! `"fixe":true` sur un message : tout ce qui précède, lui compris, reviendra tel quel (consignes et exemples).
 //! Réponses : `{"pret":true}` au démarrage, puis `{"texte":"…"}` et `{"fin":true}`, ou `{"erreur":"…"}`.
-use llama_cpp_2::{context::params::LlamaContextParams, context::session::{LlamaStateSeqFlags, SeqState}, context::LlamaContext, llama_backend::LlamaBackend, llama_batch::LlamaBatch, model::params::LlamaModelParams, model::LlamaModel, sampling::LlamaSampler, token::LlamaToken};
+use llama_cpp_2::{context::params::LlamaContextParams, context::session::{LlamaStateSeqFlags, SeqState}, context::LlamaContext, llama_backend::LlamaBackend, llama_batch::LlamaBatch, model::params::LlamaModelParams, model::LlamaModel, sampling::LlamaSampler, token::LlamaToken, LlamaBackendDevice, LlamaBackendDeviceType};
 use serde::Deserialize;
 use std::io::{BufRead, Write};
 use std::num::NonZeroU32;
 use std::sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc};
+use std::time::Instant;
 
 /// Mémoire de la conversation, en jetons (un jeton : trois à quatre lettres).
 const MEMOIRE: u32 = 4096;
@@ -56,7 +59,7 @@ impl Moteur<'_> {
             if self.ctx.state_seq_set(&s.etat, 0).is_ok() { self.lus = s.jetons.clone(); } else { self.ctx.clear_kv_cache(); }
         }
     }
-    fn repondre(&mut self, d: &Demande, stop: &AtomicBool) -> Result<(), String> {
+    fn repondre(&mut self, d: &Demande, stop: &AtomicBool, dit: &mut dyn FnMut(&str)) -> Result<(), String> {
         let err = |e: &dyn std::fmt::Display| e.to_string();
         let voc = self.modele.vocab();
         let morceaux: Vec<Vec<LlamaToken>> = invite(&d.messages).iter().map(|(t, balise)| voc.tokenize(t.as_bytes(), false, *balise)).collect();
@@ -96,7 +99,7 @@ impl Moteur<'_> {
             let n = entier(&reste);
             // Les formes imposées ne concernent que les actions (« > … ») : une réponse libre continue sans, bien plus vite.
             if n > 0 && !debut_dit { debut_dit = true; if !reste.starts_with(b">") { choix = LlamaSampler::chain_simple([LlamaSampler::penalties(voc.n_tokens(), 128, 1.05, 0.0, 0.0), LlamaSampler::greedy()]); } }
-            if n > 0 { dire(serde_json::json!({ "texte": String::from_utf8_lossy(&reste[..n]) })); reste.drain(..n); }
+            if n > 0 { dit(&String::from_utf8_lossy(&reste[..n])); reste.drain(..n); }
             lot.clear();
             lot.add(t, self.lus.len() as i32, &[0], true).map_err(|e| err(&e))?;
             self.ctx.decode(&mut lot).map_err(|e| { self.lus.clear(); err(&e) })?;
@@ -104,22 +107,68 @@ impl Moteur<'_> {
         }
         Ok(())
     }
+    /// Vitesse de lecture et d'écriture, en jetons par seconde, et si des réponses simples sont justes : un pilote peut
+    /// calculer vite et faux, en restant bien écrit.
+    fn mesurer(&mut self) -> Result<serde_json::Value, String> {
+        let non = AtomicBool::new(false);
+        let q = |t: &str, max| Demande { messages: vec![Message { role: "user".into(), content: t.into(), fixe: false }], max: Some(max), ..Default::default() };
+        // Au premier calcul, la carte prépare ses programmes : il ne compte pas. Une grammaire qui laisse tout écrire donne
+        // toujours la réponse la plus probable, sans tirage au sort.
+        let mut juste = true;
+        for (question, attendu) in [("Quelle est la capitale de l’Italie ? Réponds en une phrase.", "Rome"), ("Combien font 7 fois 8 ? Réponds seulement par le nombre.", "56")] {
+            let mut t = String::new();
+            self.repondre(&Demande { grammaire: Some("root ::= [^>]+".into()), ..q(question, 16) }, &non, &mut |x| t.push_str(x))?;
+            juste &= t.contains(attendu);
+        }
+        let long = "Le matin, le marché s’installe sur la place et les gens viennent acheter du pain, des fruits et du fromage. ".repeat(16);
+        let debut = Instant::now();
+        self.repondre(&q(&long, 0), &non, &mut |_| {})?;
+        let lecture = self.lus.len() as f64 / debut.elapsed().as_secs_f64();
+        self.repondre(&q("Écris les nombres de un à trente en toutes lettres.", 1), &non, &mut |_| {})?;
+        let (avant, debut) = (self.lus.len(), Instant::now());
+        self.repondre(&q("Écris les nombres de un à trente en toutes lettres.", 40), &non, &mut |_| {})?;
+        // La question, déjà lue, n'est relue qu'en partie : seule l'écriture compte ici, à un ou deux jetons près.
+        let ecriture = (self.lus.len() - avant.min(self.lus.len())).max(1) as f64 / debut.elapsed().as_secs_f64();
+        Ok(serde_json::json!({ "lecture": lecture, "ecriture": ecriture, "juste": juste }))
+    }
+}
+
+/// Cartes graphiques, la meilleure d'abord : une vraie carte avant une puce intégrée, puis la plus grande mémoire.
+fn cartes() -> Vec<LlamaBackendDevice> {
+    let mut v: Vec<_> = llama_cpp_2::list_llama_ggml_backend_devices().into_iter().filter(|d| matches!(d.device_type, LlamaBackendDeviceType::Gpu | LlamaBackendDeviceType::IntegratedGpu)).collect();
+    v.sort_by_key(|d| (d.device_type != LlamaBackendDeviceType::Gpu, std::cmp::Reverse(d.memory_total)));
+    v
 }
 
 fn tourner() -> Result<(), String> {
     let mut a = std::env::args().skip(1);
     let chemin = a.next().ok_or("modèle manquant")?;
-    let fils = a.next().and_then(|n| n.parse::<i32>().ok()).unwrap_or(4).clamp(1, 32);
+    let reste: Vec<String> = a.collect();
+    let fils = reste.first().and_then(|n| n.parse::<i32>().ok()).unwrap_or(4).clamp(1, 32);
+    let veut = |m: &str| reste.iter().any(|x| x == m);
     let ici = std::env::current_exe().map_err(|e| e.to_string())?.parent().ok_or("dossier inconnu")?.to_path_buf();
     llama_cpp_2::llama_backend::load_backends_from_path(&ici);
+    if chemin == "--cartes" || veut("carte") { llama_cpp_2::llama_backend::load_backends_from_path(&ici.join("carte")); }
     let mut base = LlamaBackend::init().map_err(|e| e.to_string())?;
     if std::env::var_os("LUMEN_MOTEUR_JOURNAL").is_none() { base.void_logs(); }
     // « --essai » : les bibliothèques se chargent-elles ici, avec un calcul pour ce processeur ?
-    if chemin == "--essai" { return if llama_cpp_2::list_llama_ggml_backend_devices().is_empty() { Err("aucun calcul pour ce processeur".into()) } else { Ok(()) }; }
-    let modele = LlamaModel::load_from_file(&base, &chemin, &LlamaModelParams::default()).map_err(|e| e.to_string())?;
+    if chemin == "--essai" { return if llama_cpp_2::list_llama_ggml_backend_devices().iter().any(|d| d.device_type == LlamaBackendDeviceType::Cpu) { Ok(()) } else { Err("aucun calcul pour ce processeur".into()) }; }
+    if chemin == "--cartes" {
+        let l: Vec<_> = cartes().iter().map(|d| serde_json::json!({ "nom": d.description, "memoire": d.memory_total, "integree": d.device_type == LlamaBackendDeviceType::IntegratedGpu })).collect();
+        dire(serde_json::json!({ "cartes": l }));
+        return Ok(());
+    }
+    let mut pm = LlamaModelParams::default();
+    if veut("carte") {
+        // Une seule carte, toutes les couches : à moitié sur la carte, le modèle passerait son temps en allers-retours.
+        let c = cartes().into_iter().next().ok_or("aucune carte graphique utilisable")?;
+        pm = pm.with_devices(&[c.index]).map_err(|e| e.to_string())?.with_n_gpu_layers(999);
+    }
+    let modele = LlamaModel::load_from_file(&base, &chemin, &pm).map_err(|e| e.to_string())?;
     let p = LlamaContextParams::default().with_n_ctx(NonZeroU32::new(MEMOIRE)).with_n_batch(PAQUET as u32).with_n_threads(fils).with_n_threads_batch(fils);
     let ctx = modele.new_context(&base, p).map_err(|e| e.to_string())?;
     let mut m = Moteur { modele: &modele, ctx, lus: vec![], base: None, suite: None };
+    if veut("mesure") { dire(serde_json::json!({ "mesure": m.mesurer()? })); return Ok(()); }
     dire(serde_json::json!({ "pret": true }));
     // L'entrée est lue à part : une demande d'arrêt est ainsi vue pendant la réponse.
     let stop = Arc::new(AtomicBool::new(false));
@@ -137,7 +186,7 @@ fn tourner() -> Result<(), String> {
         std::process::exit(0);
     });
     for d in rx {
-        match m.repondre(&d, &stop) { Ok(()) => dire(serde_json::json!({ "fin": true })), Err(e) => dire(serde_json::json!({ "erreur": e })) }
+        match m.repondre(&d, &stop, &mut |t| dire(serde_json::json!({ "texte": t }))) { Ok(()) => dire(serde_json::json!({ "fin": true })), Err(e) => dire(serde_json::json!({ "erreur": e })) }
     }
     Ok(())
 }

@@ -37,6 +37,9 @@ plymouth-themes
 libgl1-mesa-dri
 libegl-mesa0
 libglx-mesa0
+# Calcul sur la carte graphique, pour le modèle de l'assistant (seulement si la personne le demande)
+mesa-vulkan-drivers
+libvulkan1
 
 # Son, réseau, Bluetooth
 pipewire
