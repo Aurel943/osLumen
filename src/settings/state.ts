@@ -22,7 +22,7 @@ export function wallURL(i: number): string {
 export type Theme = 'auto' | 'light' | 'dark';
 export type Fx = 'auto' | 'full' | 'light';
 export interface Settings { theme: Theme; accent: string; /** Fond d'écran ; -1 : photo de la personne. */ wall: number; night: boolean; bright: number; vol: number; user: string; /** Appli de bureau : plein écran sans bordure au démarrage. */ shell: boolean;
-  /** Effets visuels (flou, animations) ; « auto » les allège sans carte graphique ou si le système demande moins d'animations. */ fx: Fx;
+  /** Effets visuels (flou, animations) ; « auto » les allège sans carte graphique ou si le système demande moins d'animations, et retire les flous si l'affichage saccade. */ fx: Fx;
   /** Verrouillage automatique après ce nombre de minutes d'inactivité (0 : jamais), si un code est défini. */ lockAfter: number;
   /** Moteur de recherche du Navigateur (clé de MOTEURS). */ search: string;
   /** Rouvrir les fenêtres de la dernière session au déverrouillage. */ restore: boolean;
