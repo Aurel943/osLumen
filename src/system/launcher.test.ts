@@ -60,6 +60,26 @@ describe('applis de l’ordinateur épinglées', () => {
     E.unpin('x:firefox');
     expect(E.isPinned('x:firefox')).toBe(false);
   });
+  it('s’épinglent aussi au menu Démarrer, qui suit la liste d’origine tant qu’on n’y touche pas', async () => {
+    const { L, E, A } = await lumen([app('firefox', { name: 'Firefox' })]);
+    const { store } = await import('../core/store'), H = await import('../core/historique');
+    expect(E.menuApps()).toEqual(['files', 'notes']);
+    await L.installedApps();
+    E.placerMenu('x:firefox', 1);
+    expect(E.menuApps()).toEqual(['files', 'x:firefox', 'notes']);
+    expect(H.gestes().at(-1)!.texte).toBe('« Firefox » ajouté au menu Démarrer');
+    // Désinstallée puis réinstallée, elle retrouve sa place ; la barre n'a pas bougé.
+    expect(E.menuApps().filter(A.existe)).toHaveLength(3);
+    expect(E.isPinned('x:firefox')).toBe(false);
+    // Deux rangements de suite : une seule ligne, qui ramène au premier ordre.
+    E.placerMenu('notes', 0); E.placerMenu('files', 0);
+    E.placerMenu('x:firefox', 0);
+    expect(H.gestes()).toHaveLength(2);
+    await H.defaire(H.gestes().at(-1)!.id);
+    expect(E.menuApps()).toEqual(['files', 'x:firefox', 'notes']);
+    await H.defaire(H.gestes()[0].id);
+    expect(store.get('menu', null)).toBeNull();
+  });
   it('se lancent par leur nom fixe, une seule fois malgré un double clic, avec leur vraie icône', async () => {
     const { appels, L, A } = await lumen([app('firefox', { name: 'Firefox' })]);
     await L.installedApps();
