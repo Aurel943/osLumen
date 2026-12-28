@@ -88,6 +88,11 @@ osd.border.width: 1\nosd.border.color: {bord}\nosd.bg: flat solid\nosd.bg.color:
     f
 }
 
+/// Cases à cocher et ronds des menus, dans chacun de leurs états.
+fn cases_menu() -> String {
+    ["check", "radio"].iter().flat_map(|c| ["", ":checked", ":indeterminate"].iter().flat_map(move |e| ["", ":hover", ":disabled"].iter().map(move |s| format!("menu menuitem {c}{e}{s}")))).collect::<Vec<_>>().join(", ")
+}
+
 /// Thème GTK 3 : celui que GTK contient (Adwaita), aux couleurs, aux arrondis et à la taille de Lumen.
 /// `pct` : ce qu'il reste à agrandir ici (%). `interne` : pour Lumen OS lui-même, dont GTK n'agrandit pas les textes.
 pub fn theme_gtk(a: &Apparence, pct: u32, interne: bool) -> String {
@@ -117,6 +122,13 @@ menu, .menu, .context-menu {{ background-color: {win}; color: {encre}; border: {
 menuitem, menu menuitem, .menu menuitem {{ min-height: {ic}px; padding: {v}px {h}px; border-radius: {r}px; color: {encre}; text-shadow: none; }}
 menu menuitem:hover, .menu menuitem:hover, menubar > menuitem:hover {{ background-color: {survol}; color: {encre}; box-shadow: none; }}
 menu menuitem:disabled, menu menuitem:disabled label, menu menuitem accelerator {{ color: {gris}; }}
+/* Cases, ronds et flèches des menus : à la taille du texte. GTK fixe la sienne pour chaque état : il faut tous les nommer. */
+{cases} {{ min-width: {ca}px; min-height: {ca}px; }}
+menu menuitem check:dir(ltr), menu menuitem radio:dir(ltr) {{ margin-right: {ecart}px; }}
+menu menuitem check {{ border-radius: {coin}px; }}
+/* Coche prise dans les icônes : celle du thème est une image de 16 pixels, floue une fois agrandie. */
+menu menuitem check:checked {{ -gtk-icon-source: -gtk-icontheme("object-select-symbolic"); }}
+menu menuitem arrow {{ min-width: {ic}px; min-height: {ic}px; }}
 menu separator, .menu separator {{ background-color: {ligne}; min-height: 1px; margin: {v}px 0; }}
 menubar {{ background-color: {win2}; color: {encre}; box-shadow: none; }}
 popover.background {{ background-color: {win}; border: {b}px solid {ligne}; border-radius: 0; padding: {v}px; color: {encre}; }}
@@ -146,7 +158,7 @@ button:not(.titlebutton):focus, entry:focus {{ outline: none; border-color: {acc
 entry {{ min-height: {bh}px; padding: {bp}px {v}px; border: {b}px solid {ligne}; border-radius: {r}px; background: {win}; color: {encre}; box-shadow: none; }}
 check:checked, radio:checked, switch:checked, scale highlight, progressbar progress {{ background: {acc}; border-color: {acc}; color: {sur}; }}
 scrollbar slider {{ background-color: {gris}; }}
-{texte}"#, texte = if interne { format!("menu, .menu, window.popup, treeview, treeview.view, tooltip {{ font-size: {}px; }}\ntreeview.view {{ -GtkTreeView-vertical-separator: {}; -GtkTreeView-horizontal-separator: {h}; outline-style: none; }}\nmenu check, menu radio, menu arrow {{ min-width: {ic}px; min-height: {ic}px; }}\n", (40 * pct + 150) / 300, u(8)) } else { String::new() }, dark = if a.sombre { "-dark" } else { "" }, bh = u(24), bp = u(3), v2 = u(10))
+{texte}"#, texte = if interne { format!("menu, .menu, window.popup, treeview, treeview.view, tooltip {{ font-size: {}px; }}\ntreeview.view {{ -GtkTreeView-vertical-separator: {}; -GtkTreeView-horizontal-separator: {h}; outline-style: none; }}\n", (40 * pct + 150) / 300, u(8)) } else { String::new() }, dark = if a.sombre { "-dark" } else { "" }, cases = cases_menu(), ca = u(14), ecart = u(7), coin = u(3), bh = u(24), bp = u(3), v2 = u(10))
 }
 
 /// Réglages d'Openbox de la session : le modèle livré, avec le thème, la police et la hauteur de la barre.
@@ -323,7 +335,9 @@ mod tests {
     fn theme_des_autres_applis() {
         let s = theme_gtk(&a(200), 100, false);
         assert!(s.contains("gtk-contained-dark.css") && s.contains("theme_selected_bg_color #2a9d8f") && !s.contains("font-size"));
-        assert!(theme_gtk(&a(200), 200, true).contains("tooltip { font-size: 27px; }"));
+        let s = theme_gtk(&a(200), 200, true);
+        assert!(s.contains("tooltip { font-size: 27px; }"));
+        assert!(s.contains("menu menuitem radio:indeterminate:disabled { min-width: 28px; min-height: 28px; }"));
         assert_eq!(a(200).nom(), "Lumen-2a9d8f-200-dark");
         assert!(!a(200).nom_interne().ends_with("-dark"));
     }

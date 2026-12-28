@@ -45,6 +45,7 @@ mod frappe;
 mod lecture;
 mod niveaux;
 mod materiel_cmd;
+mod navigateurs;
 mod pointeur;
 mod retrait;
 mod roles;
@@ -136,7 +137,7 @@ pub fn run() {
                 }
             }
             bureau_x::start(app.handle());
-            if session { defaut_cmd::ecouter(app.handle()); }
+            if session { defaut_cmd::ecouter(app.handle()); std::thread::spawn(navigateurs::preparer_tous); }
             // Relancé après un arrêt : verrouillé tout de suite, sans attendre que l'interface soit prête.
             if session && std::env::var("LUMEN_REPRISE").is_ok_and(|v| v == "1") && lock_cmd::account_mode() { lock_cmd::engage(app.handle()); }
             Ok(())

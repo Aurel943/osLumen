@@ -363,6 +363,7 @@ pub fn enveloppe(coupes: &BTreeSet<Quoi>, cameras: &[String]) -> Vec<String> {
 }
 /// Commande d'une appli installée (`cle` : son fichier .desktop), marquée de son nom et isolée si la personne l'a voulu.
 pub fn commande(cle: &str, run: &[String]) -> Command {
+    crate::navigateurs::preparer(run);
     let flatpak = run.first().is_some_and(|r| base(r) == "flatpak") || run.iter().any(|a| a.starts_with("--command=")) && run.iter().any(|a| a == "run");
     let coupes = ETAT.lock().unwrap().as_ref().and_then(|e| e.garde.coupes.get(cle).cloned()).unwrap_or_default();
     let env = if coupes.is_empty() || flatpak { vec![] } else {
