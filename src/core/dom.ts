@@ -11,3 +11,8 @@ export function h<K extends keyof HTMLElementTagNameMap>(t: K, c?: string | null
 
 const ENT: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (s: unknown): string => String(s).replace(/[&<>"']/g, c => ENT[c]);
+/** Le clic qui suit la fin d'un glissement n'ouvre rien. */
+export function avalerClic(): void {
+  const avaler = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
+  addEventListener('click', avaler, { capture: true, once: true }); setTimeout(() => removeEventListener('click', avaler, true));
+}

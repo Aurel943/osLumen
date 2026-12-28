@@ -1,4 +1,4 @@
-import { $, $$, h } from '../core/dom';
+import { $, $$, avalerClic, h } from '../core/dom';
 import { on } from '../core/bus';
 import { W, curDesk, deskCount, deskWins, getActive, getApps, ico, isMin, openApp, minimize, restore, close, type Win } from '../wm/wm';
 import { poserApercu } from '../wm/apercu';
@@ -204,8 +204,7 @@ function initReorder(apps: HTMLElement): void {
       if (!on) return;
       cancelAnimationFrame(img); if (garder) dessiner();
       apps.classList.remove('ordre'); b.classList.remove('tire'); voisins.forEach(v => { v.style.transform = ''; });
-      const avaler = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
-      addEventListener('click', avaler, { capture: true, once: true }); setTimeout(() => removeEventListener('click', avaler, true));
+      avalerClic();
       if (garder && but !== i0) pin(a, but);
     };
     const up = () => fin(true), annuler = () => fin(false);

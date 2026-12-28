@@ -55,7 +55,7 @@ test('barre des tâches : épingler, réordonner, détacher', async ({ page }) =
   await page.reload(); await pret(page); await page.locator('#lock').click();
   expect((await ordre())[0]).toBe('clock');
   await page.locator('#apps [data-app=clock]').click({ button: 'right' });
-  await page.locator('#ctx button', { hasText: 'Détacher' }).click();
+  await page.locator('#ctx button', { hasText: 'Détacher de la barre' }).click();
   await expect.poll(ordre).not.toContain('clock');
   expect(erreurs).toEqual([]);
 });
@@ -165,4 +165,67 @@ test('visionneuse : zoom, image suivante ; bloc-notes : ouvrir un texte', async 
   await page.keyboard.press('Enter');
   await expect(n.locator('textarea')).toHaveValue('texte lu');
   expect(erreurs).toEqual([]);
+});
+
+test('menu Démarrer : épingler, ranger à la souris et au clavier, annuler', async ({ page }) => {
+  const erreurs = await demarrer(page);
+  const ordre = () => page.locator('#pins .pin').evaluateAll(l => l.map(b => (b as HTMLElement).dataset.app));
+  const pin = (a: string) => page.locator(`#pins [data-app=${a}]`), choix = (t: string) => page.locator('#ctx button', { hasText: t }).click();
+  await page.locator('#start').click();
+  await expect(pin('files')).toBeVisible();
+  const origine = await ordre();
+  // Glisser : l'appli prend la place visée, sans s'ouvrir, et le menu reste là.
+  await page.waitForTimeout(300);
+  await glisser(page, await centre(pin('paint')), await centre(pin('assistant')));
+  await expect.poll(async () => (await ordre()).slice(0, 3)).toEqual(['paint', 'assistant', 'files']);
+  await expect(page.locator('.win')).toHaveCount(0);
+  await expect(page.locator('#menu')).toBeVisible();
+  // Au clavier : l'appli déplacée garde le focus.
+  await pin('paint').focus();
+  await page.keyboard.press('Control+ArrowRight'); await page.keyboard.press('Control+ArrowDown');
+  await expect.poll(async () => (await ordre()).indexOf('paint')).toBe(7);
+  await expect(pin('paint')).toBeFocused();
+  // Retirer, puis remettre depuis « Toutes les applis ».
+  await pin('files').click({ button: 'right' }); await choix('Retirer du menu Démarrer');
+  await expect(pin('files')).toHaveCount(0);
+  await page.locator('#allB').click();
+  await page.locator('#alist [data-app=files]').click({ button: 'right' }); await choix('Épingler au menu Démarrer');
+  await page.locator('#allX').click();
+  await expect.poll(async () => (await ordre()).at(-1)).toBe('files');
+  await pin('files').click({ button: 'right' }); await choix('Mettre en premier');
+  await expect.poll(async () => (await ordre())[0]).toBe('files');
+  // Gardé après un redémarrage.
+  const garde = await ordre();
+  await page.reload(); await pret(page); await page.locator('#lock').click();
+  await page.locator('#start').click();
+  await expect.poll(ordre).toEqual(garde);
+  // Clic droit dans le vide : l'essentiel, annulable, puis les applis d'origine.
+  const titre = page.locator('#home h4').first();
+  await titre.click({ button: 'right', position: { x: 5, y: 5 } }); await choix('Seulement l’essentiel');
+  await expect.poll(async () => (await ordre()).length).toBe(9);
+  await page.evaluate(async () => { const m = await import('/src/core/historique.ts'); await m.defaire(m.dernier('bureau')!.id); });
+  await expect.poll(async () => [...await ordre()].sort()).toEqual([...garde].sort());
+  await titre.click({ button: 'right', position: { x: 5, y: 5 } }); await choix('Applis d’origine');
+  await expect.poll(ordre).toEqual(origine);
+  expect(erreurs).toEqual([]);
+});
+
+for (const [width, height] of [[1280, 800], [1024, 600], [640, 400]]) test(`menu Démarrer : tient dans un écran ${width} × ${height}`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await demarrer(page);
+  await page.evaluate(async () => { const { fs } = await import('/src/fs/index.ts'), { addRecent } = await import('/src/fs/recent.ts'); for (let i = 0; i < 6; i++) { const p = ['Documents', `r${i}.txt`]; await fs().writeText(p, 'x'); addRecent(p); } });
+  await page.locator('#start').click();
+  await expect(page.locator('#recent .row1')).toHaveCount(6);
+  const dedans = async () => { const b = (await page.locator('#menu').boundingBox())!; return b.y >= 0 && b.y + b.height <= height; };
+  await expect.poll(dedans).toBe(true);
+  await expect(page.locator('#q')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#pw')).toBeInViewport({ ratio: 1 });
+  // Tout reste accessible en défilant.
+  for (const l of [page.locator('#pins .pin').last(), page.locator('#recent .row1').last()]) { await l.scrollIntoViewIfNeeded(); await expect(l).toBeInViewport({ ratio: 0.9 }); }
+  await page.locator('#allB').scrollIntoViewIfNeeded(); await page.locator('#allB').click();
+  await expect.poll(dedans).toBe(true);
+  await page.locator('#q').fill('a');
+  await expect(page.locator('#mres .row1').nth(5)).toBeAttached();
+  await expect.poll(dedans).toBe(true);
+  await expect(page.locator('#q')).toBeInViewport({ ratio: 1 });
 });

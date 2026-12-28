@@ -1,4 +1,4 @@
-/** Applis choisies pour la barre des tâches et pour le bureau : épingler, détacher, réordonner. */
+/** Applis choisies pour la barre des tâches, le menu Démarrer et le bureau : épingler, détacher, réordonner. */
 import { emit } from '../core/bus';
 import { store } from '../core/store';
 import { getApps } from '../wm/wm';
@@ -45,12 +45,40 @@ export function setPins(l: string[]): void {
   });
 }
 export const isPinned = (a: string): boolean => pins().includes(a);
-/** Épingle a, à la fin ou à la place `i` parmi les applis affichées. */
-export function pin(a: string, i = Infinity): void {
-  const l = pins().filter(x => x !== a), apres = l.filter(existe)[i];
-  l.splice(apres ? l.indexOf(apres) : l.length, 0, a); setPins(l);
+/** Met a à la fin de la liste, ou à la place `i` parmi les applis affichées : une appli absente un moment garde la sienne. */
+function placer(liste: string[], a: string, i: number): string[] {
+  const l = liste.filter(x => x !== a), apres = l.filter(existe)[i];
+  l.splice(apres ? l.indexOf(apres) : l.length, 0, a); return l;
 }
+/** Épingle a, à la fin ou à la place `i` parmi les applis affichées. */
+export const pin = (a: string, i = Infinity): void => setPins(placer(pins(), a, i));
 export const unpin = (a: string): void => setPins(pins().filter(x => x !== a));
+
+/** Applis gardées par « Seulement l'essentiel » dans le menu Démarrer. */
+const ESSENTIEL = ['assistant', 'files', 'web', 'notes', 'calc', 'photos', 'store', 'calendar', 'settings'];
+/** Menu Démarrer d'origine : toutes les applis de Lumen, y compris celles qu'ajoutera une prochaine version. */
+const menuOrigine = (): string[] => Object.keys(getApps()).filter(a => !getApps()[a].hidden);
+export const menuApps = (): string[] => propre(store.get<unknown>('menu', null), menuOrigine());
+function garderMenu(l: string[]): void {
+  if (l.join() === menuOrigine().join()) store.remove('menu'); else store.set('menu', l);
+  emit('epingles');
+}
+export function setMenuApps(l: string[]): void {
+  const avant = menuApps(); if (l.join() === avant.join()) return;
+  garderMenu(l);
+  // Rangement seul : plusieurs déplacements à la suite ne font qu'une ligne de l'historique.
+  const ordre = [...avant].sort().join() === [...l].sort().join();
+  noter('bureau', difference(avant, l, 'au menu Démarrer', 'du menu Démarrer', ordre ? 'Menu Démarrer réordonné' : 'Applis du menu Démarrer modifiées'), () => garderMenu(inverse(menuApps(), avant, l)), ordre ? 'menu' : undefined);
+}
+export const placerMenu = (a: string, i = Infinity): void => setMenuApps(placer(menuApps(), a, i));
+/** Clic droit dans le vide du menu Démarrer. Les applis de l'ordinateur épinglées restent avec l'essentiel. */
+export function menuItems(): MenuItem[] {
+  const l = menuApps(), peu = l.filter(a => estInstallee(a) || ESSENTIEL.includes(a));
+  return [
+    ['Seulement l’essentiel', () => setMenuApps(peu), { off: peu.length === l.length }],
+    ['Applis d’origine', () => setMenuApps(menuOrigine()), { off: l.join() === menuOrigine().join() }],
+  ];
+}
 
 interface Bureau { apps?: string[]; pos?: Record<string, Case>; taille?: 'p' | 'm' | 'g' }
 const bureau = (): Bureau => store.get<Bureau>('bureau', {});
@@ -72,8 +100,9 @@ export const setDeskSize = (taille: 'p' | 'm' | 'g'): void => { garder({ taille 
 
 /** Choix communs au menu Démarrer, à la barre et au bureau. */
 export function pinItems(a: string): MenuItem[] {
-  const surBureau = deskApps().includes(a);
+  const surBureau = deskApps().includes(a), m = menuApps();
   return [
+    m.includes(a) ? ['Retirer du menu Démarrer', () => setMenuApps(m.filter(x => x !== a))] : ['Épingler au menu Démarrer', () => placerMenu(a)],
     isPinned(a) ? ['Détacher de la barre des tâches', () => unpin(a)] : ['Épingler à la barre des tâches', () => pin(a)],
     surBureau ? ['Retirer du bureau', () => setDeskApps(deskApps().filter(x => x !== a))] : ['Ajouter au bureau', () => setDeskApps([...deskApps(), a])],
   ];
