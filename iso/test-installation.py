@@ -173,8 +173,8 @@ FIN""")
         # Clé d'un pilote ajouté (NVIDIA) avec le démarrage sécurisé : demande acceptée par la machine, puis retirée.
         if m.arch == 'amd64':
             r = m.sh('cd /tmp; openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=essai -outform DER -keyout /dev/null -out cle.der 2>/dev/null; '
-                     'mokutil --generate-hash=12345678 > cle.mdp && mokutil --import cle.der --hash-file cle.mdp && mokutil --list-new | grep -c CN=essai; mokutil --revoke-import; rm -f cle.der cle.mdp')
-            self.ok(r.split('\n')[-1] == '1', f'clé de pilote présentée à la carte mère ({r})')
+                     'mokutil --generate-hash=12345678 > cle.mdp && mokutil --import cle.der --hash-file cle.mdp && mokutil --list-new | grep -q CN=essai && echo presentee; mokutil --revoke-import; rm -f cle.der cle.mdp')
+            self.ok('presentee' in r.split('\n'), f'clé de pilote présentée à la carte mère ({r})')
 
         # Ce que Lumen OS demande au système : modes d'alimentation, disques, micrologiciels, applis par défaut, vidéo de l'écran.
         def propriete(service: str, chemin: str, nom: str) -> str:
