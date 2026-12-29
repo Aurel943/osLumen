@@ -58,7 +58,7 @@ export async function initDefauts(ouvrir: (p: Path) => void): Promise<void> {
     for (const c of e.payload) {
       if (c.type === 'web') openWeb(c.valeur);
       else if (c.type === 'fichier') ouvrir(c.valeur);
-      else if (c.type === 'refus') toast('Ouverture refusée', 'Une autre appli a demandé d’ouvrir quelque chose qui n’est ni une page web, ni un document.', 'error');
+      else if (c.type === 'refus') toast('Ouverture refusée', 'Une autre appli a demandé d’ouvrir quelque chose qui n’est ni une page web, ni un document. Une appli à installer s’ouvre depuis Fichiers.', 'error');
       else {
         try { const p = await call<string[]>('rapatrier', { chemin: c.valeur }); toast('Copié dans Téléchargements', `« ${p.at(-1)} » était hors de votre dossier personnel.`); ouvrir(p); }
         catch (err) { toast('Ouverture impossible', errText(err), 'error'); }
