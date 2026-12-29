@@ -2,16 +2,23 @@
 import { fs, freeName, sameOrInside, type Path } from '../../fs';
 import { emit, on } from '../../core/bus';
 import { toast } from '../../shell/toast';
-import { undoCreate, undoMove } from '../undo';
+import { undoCreate, undoPut, type Fait } from '../undo';
 import { publier, vider } from '../../system/presse';
 import { memeNom, nomRefuse } from '../../fs/texte';
+import { uniqName } from '../../fs/tree';
+import { same } from './chemins';
+import { prevoir, type Prevu } from './conflits';
+import { transferer } from './transfert';
 
-export const same = (a: Path, b: Path): boolean => a.length === b.length && a.every((s, i) => s === b[i]);
+export { same };
 export const many = (n: number): string => `${n} élément${n > 1 ? 's' : ''}`;
 
 /** Presse-papiers des fichiers, commun avec les autres applis dans la session Lumen OS. */
 let clip: { items: Path[]; cut: boolean; /** Éléments copiés ailleurs que Lumen ne peut pas ouvrir. */ ailleurs?: number } | null = null;
+/** Change à chaque copie, ici ou dans une autre appli. */
+let copies = 0;
 on('presse', p => {
+  copies++;
   // Un texte ou une image copiés remplacent les fichiers, comme partout ailleurs.
   const neuf = p.genre === 'fichiers' && p.chemins.length + p.ailleurs ? { items: p.chemins.map(c => c.split('/')), cut: p.couper, ailleurs: p.ailleurs } : null;
   if (!clip && !neuf) return;
@@ -25,28 +32,49 @@ export const isCut = (p: Path): boolean => !!clip?.cut && clip.items.some(x => s
 
 export function take(l: Path[], cut: boolean): void {
   if (!l.length) return;
-  clip = { items: l, cut };
+  clip = { items: l, cut }; copies++;
   toast(cut ? 'Coupé' : 'Copié', (l.length === 1 ? l[0].at(-1) : many(l.length)) + ' · Ctrl + V pour coller', null);
   emit('clip');
   void publier(l, cut);
 }
 
-/** Déplace (ou copie) les éléments dans le dossier dir ; renvoie les chemins obtenus. */
+/** Où retrouver, dans la corbeille, l'élément qu'on vient d'y envoyer ; '' si elle n'est pas consultable. */
+async function dansCorbeille(p: Path): Promise<string> {
+  if (!(await fs().bin.canList().catch(() => false))) return '';
+  const l = (await fs().bin.list().catch(() => [])).filter(i => memeNom(i.name, p.at(-1)!) && same(i.origin, p.slice(0, -1)));
+  return l.sort((a, b) => b.deletedAt - a.deletedAt)[0]?.id ?? '';
+}
+
+/** Déplace (ou copie) les éléments dans le dossier dir ; renvoie les chemins obtenus. Un nom déjà pris est demandé avant de commencer. */
 export async function put(src: Path[], dir: Path, cut: boolean): Promise<Path[]> {
   if (src.some(p => sameOrInside(dir, p))) { toast('Impossible', 'Un dossier ne peut pas aller dans lui-même.', 'error'); return []; }
-  const todo = cut ? src.filter(p => !same(p.slice(0, -1), dir)) : src, ok: Path[] = [], made: Path[] = [], ko: string[] = [];
+  const todo = cut ? src.filter(p => !same(p.slice(0, -1), dir)) : src;
   if (!todo.length) return [];
-  const slow = setTimeout(() => toast(cut ? 'Déplacement en cours…' : 'Copie en cours…', many(todo.length), null), 1200);
-  for (const p of todo) {
-    try {
-      if (cut) { await fs().move(p, dir); ok.push(p); made.push([...dir, p.at(-1)!]); }
-      else made.push([...dir, await fs().copy(p, dir)]);
-    } catch (e) { ko.push(`${p.at(-1)} : ${(e as Error).message}`); }
-  }
-  clearTimeout(slow);
+  let l: Prevu[] | null;
+  try { l = await prevoir(todo, dir, cut); }
+  catch (e) { toast(cut ? 'Déplacement impossible' : 'Copie impossible', (e as Error).message, 'error'); return []; }
+  if (!l?.length) return [];
+  const faits: Fait[] = [], noms = new Set((await fs().list(dir).catch(() => [])).map(e => e.name));
+  // Remplacement : le nouveau arrive d'abord sous un autre nom. L'ancien ne part à la corbeille qu'une fois tout copié.
+  const taches = l.map(x => { const nom = x.ancien ? uniqName([...noms, ...l!.map(y => y.nom)], x.nom, ' (nouveau)') : x.nom; noms.add(nom); return { p: x.p, dir, nom }; });
+  const { ko, annule } = await transferer(taches, cut, async (i, nom) => {
+    const x = l![i], arrive = [...dir, nom];
+    if (!x.ancien) { faits.push({ de: x.p, vers: arrive }); return; }
+    let sorti: 'trash' | 'deleted';
+    try { sorti = await fs().remove(x.ancien); }
+    catch (e) {
+      // L'ancien ne peut pas partir : le nouveau retourne d'où il vient, rien n'a changé.
+      if (cut) await fs().move(arrive, x.p.slice(0, -1), { nom: x.p.at(-1)! }); else await fs().remove(arrive);
+      throw new Error(`l’ancien n’a pas pu être remplacé (${(e as Error).message})`);
+    }
+    const ancien = sorti === 'trash' ? await dansCorbeille(x.ancien) : '';
+    try { await fs().rename(arrive, x.nom); faits.push({ de: x.p, vers: [...dir, x.nom], ancien }); }
+    catch (e) { faits.push({ de: x.p, vers: arrive, ancien }); throw e; }
+  });
   if (ko.length) toast(cut ? 'Déplacement impossible' : 'Copie impossible', ko.slice(0, 3).join(' · ') + (ko.length > 3 ? '…' : ''), 'error');
-  if (made.length) { if (cut) undoMove(ok, dir); else undoCreate(made, 'copie'); }
-  return made;
+  if (annule) toast(cut ? 'Déplacement annulé' : 'Copie annulée', faits.length ? `${many(faits.length)} déjà ${cut ? 'déplacé' : 'copié'}${faits.length > 1 ? 's' : ''}. Ctrl + Z pour revenir en arrière.` : 'Rien n’a changé.', null);
+  if (faits.length) undoPut(faits, cut);
+  return faits.map(f => f.vers);
 }
 
 export async function paste(dir: Path): Promise<Path[]> {
@@ -54,8 +82,13 @@ export async function paste(dir: Path): Promise<Path[]> {
   const c = clip;
   if (c.ailleurs) toast(c.items.length ? 'Collage incomplet' : 'Collage impossible', `${many(c.ailleurs)} hors de votre dossier personnel et des disques branchés, ou cachés : Lumen n’y a pas accès.`, 'error');
   if (!c.items.length) return [];
-  if (c.cut) { clip = null; emit('clip'); if (!c.ailleurs) void vider(); }
-  return put(c.items, dir, c.cut);
+  if (c.cut) { clip = null; emit('clip'); }
+  const avant = copies, made = await put(c.items, dir, c.cut);
+  // Autre chose a été copié pendant un long déplacement : on n'y touche pas.
+  if (!c.cut || copies !== avant) return made;
+  // Rien n'a bougé (question annulée, erreur) : on peut recoller ailleurs.
+  if (!made.length) { clip = c; emit('clip'); } else if (!c.ailleurs) void vider();
+  return made;
 }
 
 /** Éléments en train d'être glissés depuis une fenêtre Fichiers. */

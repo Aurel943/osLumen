@@ -60,3 +60,13 @@ body[data-barre=haut] :is(#quick,#cal):not([hidden])~#toasts{top:auto;bottom:12p
 .as-l>button:hover,.as-l>button:focus-visible{outline:2px solid var(--ac);transform:scale(1.02)}
 .as-i{display:grid;place-items:center;min-height:60px}
 .as-t{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500}
+/* Copie en cours (transfert.ts) : reste tant qu'elle n'est pas finie. */
+.copie .cp-b{height:6px;margin:8px 0;border-radius:3px;background:var(--line);overflow:hidden}
+.copie .cp-b i{display:block;height:100%;border-radius:3px;background:var(--ac);transition:width .2s}
+.copie .floue i{width:30%;animation:cpva 1.4s ease-in-out infinite alternate}
+@keyframes cpva{from{transform:translateX(0)}to{transform:translateX(233%)}}
+.copie .cp-f{display:flex;align-items:center;gap:10px}
+.copie small{flex:1;min-width:0;color:var(--mut);font-variant-numeric:tabular-nums}
+.copie button{flex:none;padding:5px 11px;border-radius:6px;background:var(--hov);border:1px solid var(--line)}
+.copie button:hover:not(:disabled){background:var(--line)}.copie button:disabled{opacity:.5}
+body.eco .copie .floue i{animation:none;width:100%;opacity:.4}

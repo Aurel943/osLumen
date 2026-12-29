@@ -25,6 +25,11 @@ export interface Detail { size: number; mtime: number }
 /** Place prise par un élément et ce qu'il contient ; dates en ms, 0 si inconnues. */
 export interface Mesure { taille: number; fichiers: number; dossiers: number; cree: number; modifie: number; /** Trop long à compter jusqu'au bout. */ partiel: boolean }
 
+/** Ce qui est déjà copié de l'élément en cours. */
+export interface Avance { octets: number; fichiers: number }
+/** Copie ou déplacement : nom à l'arrivée, avancement (vrais fichiers seulement) et arrêt (FsError('cancel')). */
+export interface Options { nom?: string; avance?: (a: Avance) => void; signal?: AbortSignal }
+
 /** Élément de la corbeille. */
 export interface TrashItem {
   id: string;
@@ -52,7 +57,7 @@ export interface TrashBin {
 /** Passage d'un document trouvé par son contenu. */
 export interface TextHit { path: Path; before: string; hit: string; after: string }
 
-export type FsErrorCode = 'not-found' | 'not-dir' | 'exists' | 'full' | 'denied' | 'invalid' | 'big';
+export type FsErrorCode = 'not-found' | 'not-dir' | 'exists' | 'full' | 'denied' | 'invalid' | 'big' | 'cancel';
 const MSG: Record<FsErrorCode, string> = {
   'not-found': 'introuvable',
   'not-dir': 'ce n’est pas un dossier',
@@ -60,7 +65,8 @@ const MSG: Record<FsErrorCode, string> = {
   full: 'le stockage est plein',
   denied: 'accès refusé',
   invalid: 'nom non autorisé',
-  big: 'fichier trop gros'
+  big: 'fichier trop gros',
+  cancel: 'opération annulée'
 };
 export class FsError extends Error {
   constructor(readonly code: FsErrorCode, detail?: string) { super(detail ? `${MSG[code]} (${detail})` : MSG[code]); }
@@ -104,10 +110,10 @@ export interface FileSystem {
   mkdir(p: Path): Promise<void>;
   /** Renomme dans le même dossier ; FsError('exists') si le nom est pris. */
   rename(p: Path, name: string): Promise<void>;
-  /** Déplace p dans le dossier dir (même nom) ; FsError('exists') si le nom y est pris. */
-  move(p: Path, dir: Path): Promise<void>;
-  /** Copie p (fichier ou dossier) dans dir ; renvoie le nom de la copie (« nom - Copie » si le nom est pris). */
-  copy(p: Path, dir: Path): Promise<string>;
+  /** Déplace p dans le dossier dir (même nom, ou o.nom) ; FsError('exists') si le nom y est pris. */
+  move(p: Path, dir: Path, o?: Options): Promise<void>;
+  /** Copie p (fichier ou dossier) dans dir ; renvoie le nom de la copie (« nom - Copie » si le nom, ou o.nom, est pris). */
+  copy(p: Path, dir: Path, o?: Options): Promise<string>;
   /** Envoie à la corbeille quand c'est possible ; sinon supprime définitivement. */
   remove(p: Path): Promise<'trash' | 'deleted'>;
   /** Chemins dont le nom contient q (sans casse), au plus limit ; seulement sous `from` s'il est donné. */

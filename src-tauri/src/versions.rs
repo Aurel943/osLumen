@@ -49,7 +49,7 @@ fn maintenant() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.
 fn ns(m: &fs::Metadata) -> i128 { m.mtime() as i128 * 1_000_000_000 + m.mtime_nsec() as i128 }
 
 /// Copie qui partage sa place avec l'original (Btrfs, XFS).
-fn partager(de: &File, vers: &File) -> bool {
+pub(crate) fn partager(de: &File, vers: &File) -> bool {
     use std::os::fd::AsRawFd;
     const FICLONE: libc::c_ulong = 0x4004_9409;
     // SAFETY : deux descripteurs ouverts ; le noyau vérifie le reste.
