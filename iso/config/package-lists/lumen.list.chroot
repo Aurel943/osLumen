@@ -111,6 +111,9 @@ firmware-mediatek
 firmware-ath9k-htc
 firmware-carl9170
 firmware-cirrus
+# Noms du matériel (Paramètres > Mises à jour > Pilotes), clé du pilote NVIDIA officiel et démarrage sécurisé.
+pciutils
+mokutil
 #if ARCHITECTURES amd64
 firmware-intel-graphics
 firmware-intel-misc

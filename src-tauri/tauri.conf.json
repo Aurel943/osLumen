@@ -60,7 +60,8 @@
           "libmtp-runtime",
           "librsvg2-common",
           "rtkit",
-          "wireless-regdb"
+          "wireless-regdb",
+          "pciutils"
         ],
         "recommends": [
           "firmware-linux-free",
@@ -155,6 +156,15 @@
           "/usr/libexec/lumen-os/lumen-telephone": "../linux/lumen-telephone",
           "/usr/share/polkit-1/actions/org.lumenos.telephone.policy": "../linux/org.lumenos.telephone.policy",
           "/etc/grub.d/41_lumen-retour": "../linux/41_lumen-retour",
+          "/usr/libexec/lumen-os/lumen-pilotes": "../linux/lumen-pilotes",
+          "/usr/share/polkit-1/actions/org.lumenos.pilotes.policy": "../linux/org.lumenos.pilotes.policy",
+          "/etc/grub.d/42_lumen-secours": "../linux/42_lumen-secours",
+          "/usr/lib/systemd/system/lumen-pilotes.service": "../linux/lumen-pilotes.service",
+          "/usr/lib/systemd/system/lumen-affichage-secours.service": "../linux/lumen-affichage-secours.service",
+          "/usr/lib/systemd/system/lightdm.service.d/lumen-os.conf": "../linux/lightdm-lumen-os.conf",
+          "/usr/lib/systemd/system/lumen-complements.service": "../linux/lumen-complements.service",
+          "/usr/lib/systemd/system/lumen-complements.timer": "../linux/lumen-complements.timer",
+          "/usr/lib/systemd/system/timers.target.d/lumen-os.conf": "../linux/timers-lumen-os.conf",
           "/etc/apt/apt.conf.d/80lumen-retour": "../linux/80lumen-retour",
           "/usr/lib/systemd/zram-generator.conf.d/lumen-os.conf": "../linux/zram.conf",
           "/usr/lib/udev/rules.d/60-lumen-zram.rules": "../linux/60-lumen-zram.rules",

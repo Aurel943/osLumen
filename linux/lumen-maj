@@ -1,6 +1,7 @@
 #!/bin/sh
 # Mises à jour de Lumen OS, lancé avec pkexec par Paramètres > Mises à jour (une seule demande de mot de passe).
 #   lumen-maj installer [paquet.deb SHA256]   met à jour le système, puis installe la nouvelle version de Lumen OS.
+#   lumen-maj complements                     pilotes et outils conseillés encore absents (lumen-complements.timer)
 set -eu
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -26,6 +27,7 @@ complements() {
   done
   # shellcheck disable=SC2086
   if [ -n "$ajouts" ]; then
+    echo "ajout de :$ajouts"
     apt-get install -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold $ajouts || return 0
   fi
   for p in $vus; do echo "$p" >> "$deja"; done
@@ -55,8 +57,17 @@ case "${1:-}" in
     complements || true
     if command -v flatpak >/dev/null 2>&1; then flatpak update --system -y --noninteractive || true; fi
     ;;
+  complements)
+    # Une mise à jour en cours s'en chargera elle-même.
+    if command -v fuser >/dev/null 2>&1 && fuser -s /var/lib/dpkg/lock-frontend 2>/dev/null; then exit 0; fi
+    complements
+    # Menu de démarrage écrit avant cette version : il lui manque l'affichage de secours.
+    if [ -f /boot/grub/grub.cfg ] && [ -x /etc/grub.d/42_lumen-secours ] && ! grep -q -- '--id lumen-secours' /boot/grub/grub.cfg; then update-grub; fi
+    # L'écran s'est ouvert : un prochain échec d'affichage aura droit à son redémarrage de secours.
+    if systemctl -q is-active display-manager.service 2>/dev/null && ! grep -qw nomodeset /proc/cmdline; then rm -f /var/lib/lumen-os/secours-affichage; fi
+    ;;
   *)
-    echo "usage : lumen-maj installer [paquet.deb SHA256]" >&2
+    echo "usage : lumen-maj installer [paquet.deb SHA256] | complements" >&2
     exit 64
     ;;
 esac

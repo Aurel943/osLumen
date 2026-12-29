@@ -165,6 +165,11 @@ FIN""")
         manque = [f for f in attendus if not m.sh(f'ls -d {f} >/dev/null 2>&1 && echo oui').endswith('oui')]
         self.ok(not manque, f'micrologiciels et son du matériel réel présents {manque or ""}'.rstrip())
 
+        # Pilotes : outil prêt, matériel de la machine reconnu, et affichage de secours au menu de démarrage.
+        self.ok(m.sh('systemctl is-active lumen-complements.timer; systemctl show -p Result --value lumen-pilotes.service; systemctl show -p ExecMainExitTimestamp --value lumen-pilotes.service | grep -c .') == 'active\nsuccess\n1', 'pilotes vérifiés au démarrage, recherche des manquants programmée')
+        self.ok('"' in self.session('lspci -D -mm'), 'noms du matériel lisibles')
+        self.ok(m.sh("grep -c -- '--id lumen-secours' /boot/grub/grub.cfg") == '1', 'affichage de secours au menu de démarrage')
+
         # Ce que Lumen OS demande au système : modes d'alimentation, disques, micrologiciels, applis par défaut, vidéo de l'écran.
         def propriete(service: str, chemin: str, nom: str) -> str:
             return self.session(f'busctl --system get-property {service} {chemin} {service} {nom}')
@@ -229,6 +234,13 @@ FIN""")
         self.ok(m.attendre(f'P=$(pgrep -u ada -x lumen-os | head -1); test -n "$P" && test "$P" != {avant}', 60 * self.lent), 'bureau relancé après un arrêt brutal')
         self.ok(session != '' and m.sh('pgrep -u ada -x openbox | head -1') == session, 'la session et les autres applis sont restées ouvertes')
         time.sleep(10 * self.lent); self.capture('relance')
+        # Pilote graphique en cause : l'ordinateur s'ouvre quand même avec l'affichage de secours, une fois, puis normalement.
+        # Seulement avec KVM : un démarrage de plus prendrait trop longtemps sinon.
+        if m.kvm:
+            m.sh('grub-reboot lumen-secours')
+            self.eteindre()
+            self.ouvrir('secours')
+            self.ok(m.sh('grep -cw nomodeset /proc/cmdline; grub-editenv - list | grep -c next_entry=.') == '1\n0', 'ouvert avec l’affichage de secours, démarrage suivant normal')
         self.eteindre()
 
 

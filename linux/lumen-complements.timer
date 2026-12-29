@@ -1,0 +1,6 @@
+[Unit]
+Description=Pilotes manquants de Lumen OS
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=6h
