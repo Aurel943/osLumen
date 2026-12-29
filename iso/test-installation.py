@@ -158,6 +158,9 @@ FIN""")
         self.ok(not panne, f'aucun service en panne {panne}'.rstrip())
         self.ok(m.sh('ufw status | head -1').endswith('active'), 'pare-feu actif')
         self.ok('zram0' in m.sh('swapon --noheadings --show=NAME,PRIO'), 'mémoire compressée active')
+        # Flatpak y range le /tmp de chaque appli : trop petit, Chrome ne peut pas ouvrir une grosse extension (AdBlock).
+        part = m.sh("echo $(( $(df -k --output=size /run/user/$(id -u ada) | tail -1) * 100 / $(awk '/^MemTotal/{print $2}' /proc/meminfo) ))")
+        self.ok(part.isdigit() and int(part) >= 45, f'dossier temporaire des applis assez grand ({part} % de la mémoire)')
 
         # Ce que Lumen OS demande au système : modes d'alimentation, disques, micrologiciels, applis par défaut, vidéo de l'écran.
         def propriete(service: str, chemin: str, nom: str) -> str:
