@@ -112,12 +112,10 @@ pub fn mounted() -> Vec<(String, PathBuf)> {
 
 /// Autorise l'interface à lire et écrire sur les disques montés (fichiers cachés exclus, comme dans le dossier personnel).
 pub fn allow(app: &tauri::AppHandle, v: &[Drive]) {
-    use tauri::Manager;
     use tauri_plugin_fs::FsExt;
     for m in v.iter().filter_map(|d| d.mount.as_deref()) {
-        let (scope, asset) = (app.fs_scope(), app.asset_protocol_scope());
+        let scope = app.fs_scope();
         if !scope.is_allowed(m) { let _ = scope.allow_directory(m, true); }
-        if !asset.is_allowed(m) { let _ = asset.allow_directory(m, true); }
     }
 }
 

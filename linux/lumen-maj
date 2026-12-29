@@ -1,6 +1,6 @@
 #!/bin/sh
 # Mises à jour de Lumen OS, lancé avec pkexec par Paramètres > Mises à jour (une seule demande de mot de passe).
-#   lumen-maj installer [paquet.deb SHA256]   met à jour le système, puis installe la nouvelle version de Lumen OS.
+#   lumen-maj installer [paquet.deb SHA256 SIGNATURE]   met à jour le système, puis installe la nouvelle version de Lumen OS.
 #   lumen-maj interrompue                     réussit si une mise à jour a été coupée en route
 #   lumen-maj reparer                         la termine, sans Internet (lumen-reparer.service, au démarrage)
 #   lumen-maj complements                     pilotes et outils conseillés encore absents (lumen-complements.timer)
@@ -54,6 +54,9 @@ reparer() {
   if ! interrompue; then rm -rf "$GARDE"; fi
 }
 
+# Un paquet refusé ne reste nulle part.
+refuser() { rm -rf "$GARDE/nouveau"; rmdir "$GARDE" 2>/dev/null || true; [ -z "${1:-}" ] || echo "$1" >&2; exit 2; }
+
 complete() { apt-get -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade; }
 
 case "${1:-}" in
@@ -62,24 +65,40 @@ case "${1:-}" in
     if [ -z "${LUMEN_INHIBE:-}" ] && [ -d /run/systemd/system ] && systemd-inhibit --what=shutdown:sleep:handle-lid-switch true 2>/dev/null; then
       LUMEN_INHIBE=1 exec systemd-inhibit --what=shutdown:sleep:handle-lid-switch --mode=block --who="Lumen OS" --why="Mise à jour en cours" "$0" "$@"
     fi
+    # À la fin, réussie ou non, le paquet gardé ne sert plus que s'il reste quelque chose à réparer.
     # Si Lumen s'arrête pendant ce temps, la mise à jour continue : elle n'écrit que dans son journal. Seule la raison d'un
     # échec est rendue.
     trap '' HUP
     exec 3>&2 > "$JOURNAL" 2>&1
-    trap 'c=$?; trap "" PIPE; [ "$c" = 0 ] || grep -v "^[[:space:]]*$" "$JOURNAL" | tail -1 >&3 || true; exit "$c"' EXIT
+    trap 'c=$?; trap "" PIPE; [ "$c" = 0 ] || grep -v "^[[:space:]]*$" "$JOURNAL" | tail -1 >&3 || true; interrompue || rm -rf "$GARDE"; exit "$c"' EXIT
+    # Mise à jour précédente coupée en route (courant, arrêt) : elle est d'abord terminée, sinon apt refuse tout. Avant de
+    # regarder le nouveau paquet : si lui est refusé, celui qui sert à réparer doit rester.
+    repare=""; if interrompue; then reparer; repare=1; fi
     paquet=""
     if [ -n "${2:-}" ]; then
       case "$2" in /*.deb) ;; *) echo "chemin de paquet invalide" >&2; exit 2 ;; esac
       # Copie hors du dossier personnel : apt lit le paquet avec son propre compte, et plus personne ne peut l'échanger.
-      rm -rf "$GARDE"; mkdir -p "$GARDE"; chmod 755 "$GARDE"
-      paquet="$GARDE/nouveau.deb"
-      cp "$2" "$paquet"; chmod 644 "$paquet"
-      [ "$(sha256sum < "$paquet" | cut -d' ' -f1)" = "${3:-}" ] || { rm -rf "$GARDE"; echo "le paquet a changé depuis sa vérification" >&2; exit 2; }
-      [ "$(dpkg-deb -f "$paquet" Package)" = lumen-os ] || { rm -rf "$GARDE"; echo "ce paquet n'est pas Lumen OS" >&2; exit 2; }
-      # Sous son vrai nom seulement une fois vérifié et écrit sur le disque : « reparer » s'y fie.
-      sync "$paquet"; mv "$paquet" "$GARDE/lumen-os.deb"; paquet="$GARDE/lumen-os.deb"
+      # À part et privée tant qu'elle n'est pas vérifiée : « reparer » n'installe que « lumen-os.deb ».
+      mkdir -p "$GARDE"; chmod 755 "$GARDE"; rm -rf "$GARDE/nouveau"; mkdir -m 700 "$GARDE/nouveau"
+      paquet="$GARDE/nouveau/lumen-os.deb"
+      cp "$2" "$paquet" || refuser "copie du paquet impossible : pas assez de place ?"
+      [ "$(sha256sum < "$paquet" | cut -d' ' -f1)" = "${3:-}" ] || refuser "le paquet a changé depuis sa vérification"
+      [ "$(dpkg-deb -f "$paquet" Package)" = lumen-os ] || refuser "ce paquet n'est pas Lumen OS"
+      # Vérifié ici, et pas seulement par l’interface : seul un paquet signé par Lumen OS s’installe.
+      [ -n "${4:-}" ] || refuser "signature du paquet absente : redémarrez l’ordinateur, puis recommencez la mise à jour"
+      version="$(dpkg-deb -f "$paquet" Version)"
+      if [ -n "$repare" ] && sain && [ "$(dpkg-query -W -f '${Version}' lumen-os)" = "$version" ]; then
+        # La réparation vient d'installer cette version : il n'y a plus rien à faire pour elle.
+        rm -rf "$GARDE"; paquet=""
+      else
+        /usr/bin/lumen-os --verifier-paquet "$paquet" "$4" "$version" || refuser
+        # Lisible par le compte d'apt, seulement une fois vérifié : la copie d'un fichier privé ne doit pas être montrée.
+        # Sous son vrai nom seulement une fois écrit sur le disque.
+        chmod 644 "$paquet"; sync "$paquet"; mv "$paquet" "$GARDE/lumen-os.deb"; rmdir "$GARDE/nouveau"; sync "$GARDE"
+        paquet="$GARDE/lumen-os.deb"
+      fi
     fi
-    # Mise à jour précédente coupée en route (courant, arrêt) : elle est d'abord terminée, sinon apt refuse tout.
+    # Toujours interrompue : le nouveau paquet, vérifié, remplace celui qui manquait.
     if interrompue; then
       reparer
       # Le paquet gardé vient peut-être d'être installé, et sa copie retirée : il n'y a plus rien à faire pour lui.
@@ -118,7 +137,7 @@ case "${1:-}" in
     if systemctl -q is-active display-manager.service 2>/dev/null && ! grep -qw nomodeset /proc/cmdline; then rm -f /var/lib/lumen-os/secours-affichage; fi
     ;;
   *)
-    echo "usage : lumen-maj installer [paquet.deb SHA256] | interrompue | reparer | complements" >&2
+    echo "usage : lumen-maj installer [paquet.deb SHA256 SIGNATURE] | interrompue | reparer | complements" >&2
     exit 64
     ;;
 esac

@@ -19,6 +19,7 @@ mod enregistrement;
 #[cfg(all(test, target_os = "linux"))]
 mod essai_coupure;
 mod exe_cmd;
+mod installer;
 mod files_cmd;
 mod hw_cmd;
 mod lock_cmd;
@@ -77,7 +78,7 @@ pub(crate) fn locale_utf8() -> Option<&'static str> {
 }
 
 pub fn run() {
-    if let Some(code) = defaut_cmd::client() { std::process::exit(code); }
+    if let Some(code) = defaut_cmd::client().or_else(maj_cmd::client) { std::process::exit(code); }
     if let Some(l) = locale_utf8() {
         // Avant tout thread : vaut pour les programmes lancés par Lumen (Terminal, applis, .exe).
         std::env::set_var("LANG", l);
@@ -257,6 +258,8 @@ pub fn run() {
             exe_cmd::exe_support,
             exe_cmd::exe_run,
             exe_cmd::exe_tool,
+            installer::paquet_lire,
+            installer::paquet_installer,
             maj_cmd::updates_check,
             maj_cmd::updates_install,
             store_cmd::store_status,

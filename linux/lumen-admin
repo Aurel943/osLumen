@@ -9,6 +9,7 @@
 #   lumen-admin pare-feu etat|activer|couper              affiche ensuite les règles
 #   lumen-admin pare-feu autoriser|retirer REGLE          ex. 22/tcp, 6000:6010/udp
 #   lumen-admin service UNITE                             redémarre un service
+#   lumen-admin installer CHEMIN.deb SHA256               appli venue d'un fichier, jamais une partie de Lumen OS
 #   lumen-admin desinstaller PAQUET                       appli du système, jamais une partie de Lumen OS
 #   lumen-admin nettoyer                                  paquets inutiles, paquets téléchargés, vieux journaux
 #   lumen-admin maj-auto oui|non                          correctifs de sécurité installés tout seuls
@@ -175,12 +176,60 @@ case "${1:-}" in
     systemctl reset-failed "$u" 2>/dev/null || true
     systemctl restart "$u" >/dev/null 2>&1 || stop "le service n’a pas redémarré : voyez le journal du système"
     ;;
+  installer)
+    besoin apt-get
+    case "${2:-}" in /*.[dD][eE][bB]) ;; *) stop "fichier refusé" ;; esac
+    # Copie que plus personne ne peut échanger, lisible par le compte d'apt ; pas dans /tmp, qui est en mémoire.
+    tmp="$(mktemp -d -p /var/tmp lumen-deb.XXXXXX)"; trap 'rm -rf "$tmp"' EXIT
+    d="$tmp/appli.deb"
+    cp -- "$2" "$d" 2>/dev/null || stop "copie du fichier impossible : vérifiez la place sur le disque"
+    chmod 755 "$tmp"; chmod 644 "$d"
+    [ "$(sha256sum < "$d" | cut -d' ' -f1)" = "${3:-}" ] || stop "le fichier a changé depuis sa vérification"
+    p="$(dpkg-deb -f "$d" Package 2>/dev/null)" || stop "ce fichier est abîmé"
+    printf '%s\n' "$p" | grep -Eqx '[a-z0-9][a-z0-9+.-]{1,100}' || stop "paquet refusé"
+    # Ni une partie de Lumen OS, ni un élément indispensable du système.
+    if printf 'Remv %s \n' "$p" | touche_vital; then stop "ce paquet remplacerait une partie de Lumen OS"; fi
+    case "$(dpkg-query -W -f '${Essential} ${Priority} ' "$p" 2>/dev/null || true)" in *yes*|*required*|*important*) stop "ce paquet remplacerait une partie du système" ;; esac
+    avant="$(dpkg-query -W -f '${db:Status-Status}' "$p" 2>/dev/null || true)"
+    # Installation précédente coupée en route : terminée d'abord, sinon apt refuse tout.
+    dpkg --force-confdef --force-confold --configure -a >/dev/null 2>&1 9>&- || true
+    simuler() { simul="$(apt-get -s --reinstall --allow-downgrades install "$d" 2>&1)"; }
+    if ! simuler; then
+      # Il manque peut-être un élément que la liste des paquets, trop ancienne ou jamais lue, ne connaît pas.
+      reseau=1; apt-get update -q -o APT::Update::Error-Mode=any >/dev/null 2>&1 || reseau=""
+      if ! simuler; then
+        manque="$(printf '%s\n' "$simul" | grep -Eo '(Pre-)?Depends: [a-z0-9][a-z0-9+.-]*' | sed 's/.*: //' | sort -u | head -3 | paste -sd ' ' | sed 's/ /, /g')"
+        [ -n "$reseau" ] || stop "il lui manque des éléments à télécharger : vérifiez la connexion Internet"
+        stop "elle a besoin d’éléments absents d’ici${manque:+ ($manque)} : ce fichier est fait pour un autre système Linux, ou pour une autre version"
+      fi
+    fi
+    retires="$(printf '%s\n' "$simul" | sed -n 's/^\(Remv\|Purg\) \([^ ]*\).*/\2/p' | paste -sd ' ' | sed 's/ /, /g')"
+    [ -z "$retires" ] || stop "elle ne peut pas être installée avec : $retires. Désinstallez d’abord ce qui vous gêne, si vous n’en avez plus besoin"
+    poser() { apt-get -y -q --no-remove --reinstall --allow-downgrades -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install "$d" >/dev/null 2>"$tmp/erreurs" 9>&-; }
+    if ! poser; then
+      # Paquets remplacés entre-temps chez l'éditeur : la liste est relue, puis un seul nouvel essai.
+      apt-get update -q >/dev/null 2>&1 || true
+      if ! poser; then
+        tail -n 5 "$tmp/erreurs" >&2
+        etat="$(dpkg-query -W -f '${db:Status-Status}' "$p" 2>/dev/null || true)"
+        if [ "$avant" = installed ]; then
+          if [ "$etat" = installed ]; then stop "la mise à jour a échoué : la version déjà installée est restée"; fi
+          stop "la mise à jour de « $p » a échoué en route : désinstallez cette appli, puis réessayez"
+        fi
+        # Une appli à moitié installée bloquerait toutes les mises à jour suivantes.
+        if [ "$etat" != installed ]; then
+          dpkg --force-remove-reinstreq --purge "$p" >/dev/null 2>&1 9>&- || dpkg --force-all --purge "$p" >/dev/null 2>&1 9>&- || true
+        fi
+        stop "l’installation a échoué, et rien n’a été gardé : ce fichier ne convient peut-être pas à cet ordinateur"
+      fi
+    fi
+    ;;
   desinstaller)
     besoin apt-get
     p="${2:-}"
     printf '%s\n' "$p" | grep -Eqx '[a-z0-9][a-z0-9+.-]{1,100}' || stop "paquet refusé"
     # Seulement une appli qui s'ouvre depuis le menu, pas n'importe quel paquet.
-    dpkg -L "$p" 2>/dev/null | grep -Eq '^/usr/(local/)?share/applications/.*\.desktop$' || stop "cette appli n’est pas installée"
+    dpkg -L "$p" 2>/dev/null | grep -Eq '^/(usr|opt)/.*\.desktop$' || stop "cette appli n’est pas installée"
     simul="$(apt-get -s remove "$p")" || stop "désinstallation impossible"
     if printf '%s\n' "$simul" | touche_vital; then stop "Lumen OS a besoin de cette appli : elle reste installée"; fi
     apt-get -y -q -o DPkg::Lock::Timeout=60 remove "$p" >/dev/null || stop "désinstallation impossible"

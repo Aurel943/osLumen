@@ -4,6 +4,7 @@ import { openApp } from '../wm/wm';
 import { toast } from '../shell/toast';
 import { ask } from '../wm/dialog';
 import { autreAppli, categorie } from '../system/defauts';
+import { installerPaquet, isPackageName } from './paquet';
 import { errText, exeSupport, openExternal, runExe } from '../system/controls';
 
 export { isTextName } from '../fs/textNames';
@@ -62,6 +63,7 @@ async function ouvrir(p: Path, lumen: boolean): Promise<void> {
   const name = p.at(-1)!;
   if (/\.lumensav$/i.test(name)) { openApp('settings', 'donnees'); return; }
   if (isProgramName(name)) return runProgram(p);
+  if (isPackageName(name)) return installerPaquet(p);
   // Une autre appli a été choisie pour ce type de fichier (Paramètres › Système).
   if (!lumen && autreAppli(categorie(name, e.image))) return openWithSystem(p);
   if (/\.zip$/i.test(name)) return unzipAsk(p);

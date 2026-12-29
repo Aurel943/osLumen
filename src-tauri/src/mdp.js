@@ -20,7 +20,7 @@
   const regarder = () => {
     t = 0;
     const oui = champs().length > 0 || !!identifiant(null);
-    if (oui !== vu) { vu = oui; dire({ k: 'champ', oui }); }
+    if (oui !== vu) { vu = oui; dire({ k: 'champ', h: location.href, oui }); }
   };
   const bientot = () => { t ||= setTimeout(regarder, 250); };
   const envoi = () => {
@@ -30,7 +30,7 @@
     if (!l.length) return;
     // Changement de mot de passe : le nouveau compte, pas l'ancien.
     const p = l.find(nouveau) ?? (l.length > 2 ? l[1] : l[0]);
-    dire({ k: 'envoi', u: id || dernier, p: p.value });
+    dire({ k: 'envoi', h: location.href, u: id || dernier, p: p.value });
   };
   const ecrire = (e, v) => {
     // Comme une saisie : les pages qui surveillent leurs champs voient la nouvelle valeur.
@@ -38,7 +38,10 @@
     e.dispatchEvent(new Event('input', { bubbles: true }));
     e.dispatchEvent(new Event('change', { bubbles: true }));
   };
-  globalThis.lumenRemplir = (u, p, inventer) => {
+  /** Site de ce document, écrit comme dans le coffre (sans « www. »). */
+  const site = () => location.host.toLowerCase().replace(/^www\./, '').replace(/\.(?=:|$)/, '');
+  globalThis.lumenRemplir = (attendu, u, p, inventer) => {
+    if (site() !== attendu || !(location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) return;
     const l = champs(), nv = l.filter(nouveau);
     const cibles = inventer ? (nv.length ? nv : l) : l.filter(e => !nouveau(e)).slice(0, 1);
     if (!inventer && !cibles.length && l.length) cibles.push(l[0]);

@@ -264,7 +264,7 @@ pub fn cible(a: &str, home: &Path) -> Cible {
     let p = if bas.starts_with("file://") { decoder(a[7..].find('/').map(|i| &a[7 + i..]).unwrap_or_default()) } else { a.to_string() };
     let p = PathBuf::from(p);
     if !p.is_absolute() || p.components().any(|c| c == std::path::Component::ParentDir) { return Cible::Refus(a.into()); }
-    if p.extension().is_some_and(|e| ["exe", "msi", "desktop", "sh"].iter().any(|x| e.eq_ignore_ascii_case(x))) { return Cible::Refus(a.into()); }
+    if p.extension().is_some_and(|e| ["exe", "msi", "deb", "appimage", "desktop", "sh"].iter().any(|x| e.eq_ignore_ascii_case(x))) { return Cible::Refus(a.into()); }
     match p.strip_prefix(home) {
         Ok(r) if !r.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) => Cible::Fichier(r.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect()),
         _ => Cible::Ailleurs(p.to_string_lossy().into_owned()),
@@ -390,7 +390,7 @@ mod tests {
         assert_eq!(cible("file:///home/marie/Images/%C3%A9t%C3%A9%202026.png", h), Cible::Fichier(vec!["Images".into(), "été 2026.png".into()]));
         assert_eq!(cible("/tmp/piece.pdf", h), Cible::Ailleurs("/tmp/piece.pdf".into()));
         assert_eq!(cible("/home/marie/.ssh/id", h), Cible::Ailleurs("/home/marie/.ssh/id".into()));
-        assert!(matches!(cible("/home/marie/x.exe", h), Cible::Refus(_)));
+        for p in ["x.exe", "x.deb", "x.AppImage"] { assert!(matches!(cible(&format!("/home/marie/{p}"), h), Cible::Refus(_)), "{p}"); }
         assert!(matches!(cible("/home/marie/../root/x", h), Cible::Refus(_)));
         assert!(matches!(cible("javascript:alert(1)", h), Cible::Refus(_)));
     }

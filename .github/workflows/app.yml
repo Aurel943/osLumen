@@ -36,6 +36,10 @@ jobs:
         working-directory: src-tauri
       # Outil d'administration (comptes, pare-feu…), essayé pour de vrai sur une copie isolée du système.
       - run: sudo linux/test-lumen-admin.sh
+      # Mises à jour : seul un paquet signé s'installe (rien n'est installé pendant l'essai).
+      - run: linux/test-lumen-maj.sh
+      # Applis .deb venues d'un fichier, installées avec le vrai apt dans une copie jetable du système.
+      - run: sudo linux/test-lumen-installer.sh
       # Retour en arrière après une mise à jour, essayé sur une vraie image Btrfs.
       - run: sudo linux/test-lumen-retour.sh
       # Mises à jour coupées en route, puis coupures de courant et disque plein sur de vrais systèmes de fichiers.

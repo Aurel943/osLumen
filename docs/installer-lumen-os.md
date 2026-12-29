@@ -183,6 +183,18 @@ Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verroui
 
 Raccourcis utiles : **Alt + Tab** passe d'une appli à l'autre, **Alt + F4** ferme l'appli active, **Ctrl + Alt + Espace** ramène le bureau Lumen OS devant.
 
+### Installer des applis .deb et .AppImage
+
+Cherchez d'abord l'appli dans la Boutique : c'est le plus simple, et elle s'y met à jour. Si elle n'y est pas :
+
+1. Téléchargez le fichier fait pour votre processeur : `amd64` ou `x86_64` sur un PC, `arm64` ou `aarch64` dans une machine virtuelle sur Mac à puce Apple. Lumen OS vous prévient si ce n'est pas le bon.
+2. Dans Fichiers, double-cliquez dessus, puis confirmez. L'antivirus l'examine d'abord.
+   - `.deb` : le mot de passe d'un administrateur est demandé, car l'appli s'installe pour tout l'ordinateur.
+   - `.AppImage` : pas de mot de passe, l'appli est pour vous seul, et elle s'ouvre aussitôt.
+3. L'appli est dans le menu Démarrer. Pour la retirer : clic droit, puis « Désinstaller ».
+
+Pour mettre à jour une appli `.AppImage`, téléchargez la nouvelle version et double-cliquez dessus : elle remplace l'ancienne. Les fichiers `.rpm`, `.dmg` et `.apk` sont faits pour d'autres systèmes.
+
 ### Installer des programmes .exe
 
 Le script installe Wine, une couche de compatibilité qui fait tourner les programmes .exe et .msi sans le système d'origine.

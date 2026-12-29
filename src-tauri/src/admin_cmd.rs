@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 const HELPER: &str = "/usr/libexec/lumen-os/lumen-admin";
 
-fn available() -> bool {
+pub(crate) fn available() -> bool {
     cfg!(target_os = "linux") && std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1")
         && Path::new(HELPER).exists() && crate::exe_cmd::which("pkexec").is_some()
 }
@@ -119,8 +119,14 @@ fn time_limit(action: &str) -> Option<u64> {
 fn helper(action: &str, args: &[String], secret: Option<String>) -> Result<String, String> {
     let limit = time_limit(action).ok_or("action inconnue")?;
     if args.len() > 3 || args.iter().chain(secret.iter()).any(|a| a.len() > 512 || a.chars().any(char::is_control)) { return Err("valeur refusée".into()); }
-    let mut all = vec![HELPER, action];
+    let mut all = vec![action];
     all.extend(args.iter().map(String::as_str));
+    lancer(&all, limit, secret)
+}
+
+/// Lance lumen-admin avec le mot de passe d'un administrateur, et rend sa réponse ou sa raison d'avoir refusé.
+pub(crate) fn lancer(args: &[&str], limit: u64, secret: Option<String>) -> Result<String, String> {
+    let all: Vec<&str> = std::iter::once(HELPER).chain(args.iter().copied()).collect();
     let o = run_with("pkexec", &all, limit, secret.map(|s| s + "\n").as_deref())?;
     match o.status.code() {
         Some(0) => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),

@@ -150,7 +150,7 @@ export async function createTauriFS(): Promise<FileSystem> {
     writeImage: (p, u) => guard(async () => { check(p); await ecrire(p, dataURLToBytes(u)); changed(); }),
     readBytes: p => guard(() => { check(p); return readFile(...loc(p)); }),
     writeBytes: (p, data) => guard(async () => { check(p); await ecrire(p, data); changed(); }),
-    // Le lecteur audio et vidéo de WebKit ne sait pas lire les adresses « asset: ».
+    // Par le petit serveur local à jeton : les adresses « asset: » de Tauri sont coupées.
     // Le contenu est donc servi morceau par morceau par un petit serveur de cet ordinateur (media_srv.rs) : aucune limite de taille.
     mediaURL: p => guard(async () => { check(p); loc(p); return invoke<string>('media_open', { path: rel(p) }); }),
     mediaClose: url => { invoke('media_close', { url }).catch(() => { /* Lumen se ferme */ }); },

@@ -196,7 +196,9 @@ fn libre(dir: &Path, name: &str, promis: &[PathBuf]) -> PathBuf {
     let (tige, fin) = match name.rfind('.') { Some(i) if i > 0 && name.len() - i <= 20 => name.split_at(i), _ => (name, "") };
     let name = &format!("{}{fin}", crate::sur::tronquer(tige, 200));
     let pris = |p: &PathBuf| p.symlink_metadata().is_ok() || promis.contains(p);
-    let clean: String = name.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect();
+    // Marques de sens d'écriture : « facture[RLO]fdp.exe » s'afficherait « factureexe.pdf ».
+    let sens = |c: &char| matches!(c, '\u{200e}' | '\u{200f}' | '\u{061c}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    let clean: String = name.chars().filter(|c| !sens(c)).map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect();
     let clean = clean.trim().trim_start_matches('.');
     let clean = if clean.is_empty() { "telechargement" } else { clean };
     let p = dir.join(clean);
@@ -641,9 +643,11 @@ fn mots_de_passe(app: &AppHandle, win: &str, id: u32, v: &Webview) {
         m.add_script(&UserScript::for_world(include_str!("mdp.js"), UserContentInjectedFrames::TopFrame, UserScriptInjectionTime::Start, MONDE, &[], &[]));
         let vue = webkit2gtk::glib::object::ObjectExt::downgrade(&wv);
         m.connect_script_message_received(Some(MONDE), move |_, r| {
-            // Le site vient du moteur web, jamais de la page.
-            let Some(url) = vue.upgrade().and_then(|w| w.uri()).map(|u| u.to_string()) else { return };
             let Some(msg) = r.js_value().and_then(|x| serde_json::from_str::<serde_json::Value>(&x.to_string()).ok()) else { return };
+            // Adresse du document lui-même, lue par `mdp.js` hors de portée de la page ; celle de la vue web doit
+            // désigner le même site.
+            let Some(url) = msg["h"].as_str().map(str::to_string) else { return };
+            if msg["k"] == "envoi" && vue.upgrade().and_then(|w| w.uri()).and_then(|x| coffre::site(&x)) != coffre::site(&url) { return; }
             let (app, win) = (app.clone(), win.clone());
             tauri::async_runtime::spawn(async move { message_mdp(&app, &win, id, &url, &msg) });
         });
@@ -687,11 +691,13 @@ fn remplir(app: &AppHandle, win: &str, id: &str) {
     #[cfg(target_os = "linux")]
     {
         let (Ok(u), Ok(p)) = (serde_json::to_string(&u), serde_json::to_string(&p)) else { return };
+        let Some(Ok(attendu)) = coffre::site(&url).map(|s| serde_json::to_string(&s)) else { return };
         let _ = v.with_webview(move |pw| {
             use webkit2gtk::WebViewExt;
             let w = pw.inner();
+            // `lumenRemplir` vérifie aussi le site du document où il écrit.
             if w.uri().and_then(|x| coffre::site(&x)) != coffre::site(&url) { return; }
-            w.evaluate_javascript(&format!("lumenRemplir({u},{p},{neuf})"), Some(MONDE), None, webkit2gtk::gio::Cancellable::NONE, |_| {});
+            w.evaluate_javascript(&format!("lumenRemplir({attendu},{u},{p},{neuf})"), Some(MONDE), None, webkit2gtk::gio::Cancellable::NONE, |_| {});
         });
         let _ = v.set_focus();
     }
@@ -1431,5 +1437,6 @@ mod tests {
         assert_eq!(unique(d.path(), "photo.jpg"), d.path().join("photo (2).jpg"));
         assert_eq!(unique(d.path(), "../a/b:c"), d.path().join("_a_b_c"));
         assert_eq!(unique(d.path(), ".."), d.path().join("telechargement"));
+        assert_eq!(unique(d.path(), "facture\u{202e}fdp.exe"), d.path().join("facturefdp.exe"), "un programme ne peut pas passer pour un PDF");
     }
 }
