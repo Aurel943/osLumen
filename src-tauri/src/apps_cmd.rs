@@ -113,7 +113,7 @@ pub fn programme(run: &[String]) -> String {
         "flatpak" => run.iter().find_map(|a| a.strip_prefix("--command=")).map(base).unwrap_or_default(),
         "wine" | "wine64" | "wine-stable" => it.filter(|a| !a.starts_with('/') || a.to_lowercase().ends_with(".lnk") || a.to_lowercase().ends_with(".exe"))
             .map(|a| base(a)).filter(|a| a != "start").last().unwrap_or_default(),
-        "sh" | "bash" | "python" | "python3" | "perl" | "java" | "snap" | "gapplication" | "xdg-open" | "pkexec" | "sudo" => String::new(),
+        "sh" | "bash" | "python" | "python3" | "perl" | "java" | "snap" | "gapplication" | "xdg-open" | "pkexec" | "sudo" | "apprun" => String::new(),
         _ => p,
     }
 }
@@ -284,7 +284,7 @@ fn chercher_icone(bases: &[PathBuf], nom: &str) -> Option<PathBuf> {
 }
 
 /// Fichier de l'icône d'une appli : chemin complet, ou nom à chercher dans les thèmes.
-fn fichier_icone(bases: &[PathBuf], icon: &str) -> Option<PathBuf> {
+pub(crate) fn fichier_icone(bases: &[PathBuf], icon: &str) -> Option<PathBuf> {
     if icon.is_empty() { return None; }
     if icon.starts_with('/') { return Some(PathBuf::from(icon)); }
     if icon.contains('/') { return None; }
@@ -293,7 +293,7 @@ fn fichier_icone(bases: &[PathBuf], icon: &str) -> Option<PathBuf> {
 }
 
 /// Image prête pour l'interface. Le contenu décide du type, pas l'extension ; tout autre format est refusé.
-fn image_url(f: &Path) -> Option<String> {
+pub(crate) fn image_url(f: &Path) -> Option<String> {
     use base64::Engine;
     let m = std::fs::metadata(f).ok()?;
     if !m.is_file() || m.len() > ICONE_MAX { return None; }
@@ -333,7 +333,8 @@ pub(crate) fn fichier(state: &AppsState, cle: &str) -> Option<(String, PathBuf)>
 
 #[tauri::command]
 pub fn launch_app(state: tauri::State<AppsState>, cle: String) -> Result<(), String> {
-    let f = trouvees(&state).into_iter().find(|f| f.cle == cle).ok_or("application introuvable")?;
+    // Installée à l'instant : la liste est relue avant de dire qu'elle n'existe pas.
+    let f = trouvees(&state).into_iter().chain(std::iter::once_with(scan).flatten()).find(|f| f.cle == cle).ok_or("application introuvable")?;
     let cmd = if cfg!(target_os = "macos") {
         let mut c = Command::new("open");
         c.arg(&f.run[0]);

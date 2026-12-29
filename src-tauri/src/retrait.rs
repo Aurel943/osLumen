@@ -8,7 +8,7 @@ use std::path::Path;
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct Origine {
-    /// « boutique », « paquet », « exe », « vital » (Lumen OS en a besoin) ou « inconnue ».
+    /// « boutique », « paquet », « appimage », « exe », « vital » (Lumen OS en a besoin) ou « inconnue ».
     pub genre: String,
     /// Identifiant Flathub ou nom du paquet.
     pub id: String,
@@ -40,6 +40,7 @@ fn origine(f: &Path) -> Origine {
     let chemin = f.to_string_lossy();
     if chemin.contains("/flatpak/exports/") { return o("boutique", f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), vec![]); }
     if chemin.contains("/applications/wine/") { return o("exe", String::new(), vec![]); }
+    if let Some(id) = crate::installer::id_du_raccourci(f) { return o("appimage", id, vec![]); }
     let vrai = std::fs::canonicalize(f).unwrap_or_else(|_| f.into());
     let Some(p) = ok_for("dpkg", &["-S", &vrai.to_string_lossy()], 10).ok().and_then(|s| parse_proprietaire(&s)) else { return o("inconnue", String::new(), vec![]) };
     let Ok(part) = ok_for("apt-get", &["-s", "remove", &p], 30).map(|s| parse_simulation(&s)) else { return o("inconnue", p, vec![]) };
@@ -70,6 +71,7 @@ pub async fn appli_retirer(app: tauri::AppHandle, state: tauri::State<'_, AppsSt
         }).await.map_err(|e| e.to_string())?,
         "boutique" => crate::store_cmd::store_remove(o.id).await,
         "paquet" => crate::admin_cmd::admin_do("desinstaller".into(), vec![o.id], None).await.map(|_| ()),
+        "appimage" => tauri::async_runtime::spawn_blocking(move || crate::installer::retirer(&app, &o.id)).await.map_err(|e| e.to_string())?,
         "exe" => crate::exe_cmd::exe_tool(app, "uninstaller".into()),
         "vital" => Err("Lumen OS a besoin de cette appli".into()),
         _ => Err("cette appli n’a pas été installée par le système : elle se retire là d’où elle vient".into()),
@@ -102,6 +104,7 @@ mod tests {
     fn origines_sans_paquet() {
         assert_eq!(origine(Path::new("/home/a/.local/share/flatpak/exports/share/applications/org.gimp.GIMP.desktop")).id, "org.gimp.GIMP");
         assert_eq!(origine(Path::new("/home/a/.local/share/applications/wine/Programs/Jeu.desktop")).genre, "exe");
+        assert_eq!(origine(Path::new("/home/a/.local/share/applications/lumen.appimage.obsidian.desktop")), Origine { genre: "appimage".into(), id: "obsidian".into(), avec: vec![] });
         assert_eq!(origine(Path::new("/home/a/.local/share/applications/rien.desktop")).genre, "inconnue");
     }
 }

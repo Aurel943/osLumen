@@ -17,6 +17,7 @@ mod ecrans;
 mod capteurs;
 mod enregistrement;
 mod exe_cmd;
+mod installer;
 mod files_cmd;
 mod hw_cmd;
 mod lock_cmd;
@@ -254,6 +255,8 @@ pub fn run() {
             exe_cmd::exe_support,
             exe_cmd::exe_run,
             exe_cmd::exe_tool,
+            installer::paquet_lire,
+            installer::paquet_installer,
             maj_cmd::updates_check,
             maj_cmd::updates_install,
             store_cmd::store_status,

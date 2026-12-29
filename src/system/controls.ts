@@ -77,7 +77,7 @@ export interface SonAppli { nom: string; ids: number[]; niveau: number; muet: bo
 export const sonsApplis = (): Promise<SonAppli[]> => (inTauri() ? call<SonAppli[]>('sons_applis').catch(() => []) : Promise.resolve([]));
 export const sonAppli = (nom: string, niveau?: number, muet?: boolean): Promise<SonAppli[]> => call('son_appli', { nom, niveau: niveau ?? null, muet: muet ?? null });
 /** D'où vient une appli de l'ordinateur, et ce qui partirait avec elle. */
-export interface Origine { genre: 'boutique' | 'paquet' | 'exe' | 'vital' | 'inconnue'; id: string; avec: string[] }
+export interface Origine { genre: 'boutique' | 'paquet' | 'appimage' | 'exe' | 'vital' | 'inconnue'; id: string; avec: string[] }
 export const appliOrigine = (cle: string): Promise<Origine> => call('appli_origine', { cle });
 export const appliRetirer = (cle: string): Promise<void> => call('appli_retirer', { cle });
 /** Applis de l'ordinateur qui ont demandé à s'ouvrir avec la session. */
@@ -89,6 +89,10 @@ export const installSystem = (): Promise<void> => call('install_system');
 /** Ouvre un fichier (chemin relatif au dossier personnel) avec l'appli par défaut de l'ordinateur. */
 export const exeSupport = (): Promise<ExeSupport | null> => (inTauri() ? orNull(call<ExeSupport>('exe_support')) : Promise.resolve(null));
 export const runExe = (path: string): Promise<void> => call('exe_run', { path });
+/** Appli Linux venue d'un fichier .deb ou .AppImage (installer.rs). */
+export interface Paquet { genre: 'deb' | 'appimage'; nom: string; version: string; installee: string | null; /** Version du fichier comparée à celle déjà installée. */ ordre: '' | 'plus' | 'moins' | 'meme'; /** Ce même .AppImage est déjà installé. */ cle: string | null; refus: string | null }
+export const paquetLire = (path: string): Promise<Paquet> => call('paquet_lire', { path });
+export const paquetInstaller = (path: string): Promise<{ cle: string | null; nom: string; maj: boolean }> => call('paquet_installer', { path });
 export const exeTool = (tool: 'uninstaller' | 'winecfg'): Promise<void> => call('exe_tool', { tool });
 export const openExternal = (path: string): Promise<void> => call('open_path', { path });
 

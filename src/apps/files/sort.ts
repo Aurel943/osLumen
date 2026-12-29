@@ -10,7 +10,7 @@ export function kindOf(e: Entry): string {
   if (isAudioName(e.name)) return 'Son';
   if (isMediaName(e.name)) return 'Vidéo';
   const x = /\.([\p{L}\p{N}]{1,8})$/u.exec(e.name)?.[1].toLowerCase();
-  return x === 'pdf' ? 'Document PDF' : x === 'zip' ? 'Archive' : x === 'txt' || x === 'md' ? 'Texte' : x === 'exe' || x === 'msi' ? 'Programme' : x ? `Fichier ${x.toUpperCase()}` : 'Fichier';
+  return x === 'pdf' ? 'Document PDF' : x === 'zip' ? 'Archive' : x === 'txt' || x === 'md' ? 'Texte' : x === 'exe' || x === 'msi' ? 'Programme' : x === 'deb' || x === 'appimage' ? 'Appli Linux' : x ? `Fichier ${x.toUpperCase()}` : 'Fichier';
 }
 
 const collator = new Intl.Collator('fr', { numeric: true });
