@@ -6,7 +6,6 @@ import { apply } from '../../settings/apply';
 import { fs, type Path } from '../../fs';
 import { bytes } from '../../system/info';
 import type { Win } from '../../wm/wm';
-import { openApp } from '../../wm/wm';
 import { toast } from '../../shell/toast';
 import { play } from '../../shell/sound';
 import { emit } from '../../core/bus';
@@ -195,7 +194,7 @@ export function sysClick(w: Win, t: HTMLElement): boolean {
       async p => {
         X.pick = p;
         const size = (await fs().details(p.slice(0, -1)).catch(() => ({} as Record<string, { size: number }>)))[p.at(-1)!]?.size;
-        toast('Sauvegarde terminée', `${sansExt(p.at(-1)!)}${size ? ` (${bytes(size)})` : ''}. Cliquez pour l’afficher.`, 'notif', () => openApp('files', p.slice(0, -1)));
+        toast('Sauvegarde terminée', `${sansExt(p.at(-1)!)}${size ? ` (${bytes(size)})` : ''}. Cliquez pour l’afficher.`, 'notif', ['files', p.slice(0, -1)]);
       },
       e => toast('Sauvegarde impossible', errText(e), 'error')
     ).finally(() => { X.busy = ''; void relist(w); });

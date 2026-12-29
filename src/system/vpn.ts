@@ -3,7 +3,6 @@ import { inTauri } from '../core/env';
 import { courant, espaces } from '../settings/espaces';
 import { errText } from './controls';
 import { toast, urgent } from '../shell/toast';
-import { openApp } from '../wm/wm';
 
 export interface Vpn { id: string; name: string; kind: string; active: boolean }
 export async function vpnCall(cmd: string, args?: Record<string, unknown>): Promise<Vpn[]> {
@@ -29,8 +28,8 @@ async function suivre(): Promise<void> {
       if (!geres.length) break;
       const l = await vpnListe(), { couper, mettre } = aChanger(l, e?.vpn ?? '', geres), nom = (id: string) => l.find(v => v.id === id)?.name ?? 'VPN';
       for (const id of couper) await vpnBasculer(id, false).then(() => toast(`VPN « ${nom(id)} » déconnecté`, undefined, null), x => urgent('VPN toujours connecté', errText(x)));
-      if (e?.vpn && !l.some(v => v.id === e.vpn)) urgent('VPN introuvable', `Celui de l’espace ${e.nom} n’existe plus : la connexion est directe.`, 'error', () => openApp('settings', 'reseau'));
-      if (mettre) await vpnBasculer(mettre, true).then(() => toast(`VPN « ${nom(mettre)} » connecté`, `Pour l’espace ${e!.nom}`, null), x => urgent('VPN non connecté', /^(besoin|refus)$/.test(errText(x)) ? `L’espace ${e!.nom} passe par une connexion directe : le VPN demande un mot de passe. Cliquez pour le donner.` : `L’espace ${e!.nom} passe par une connexion directe : ${errText(x)}.`, 'error', () => openApp('settings', 'reseau')));
+      if (e?.vpn && !l.some(v => v.id === e.vpn)) urgent('VPN introuvable', `Celui de l’espace ${e.nom} n’existe plus : la connexion est directe.`, 'error', ['settings', 'reseau']);
+      if (mettre) await vpnBasculer(mettre, true).then(() => toast(`VPN « ${nom(mettre)} » connecté`, `Pour l’espace ${e!.nom}`, null), x => urgent('VPN non connecté', /^(besoin|refus)$/.test(errText(x)) ? `L’espace ${e!.nom} passe par une connexion directe : le VPN demande un mot de passe. Cliquez pour le donner.` : `L’espace ${e!.nom} passe par une connexion directe : ${errText(x)}.`, 'error', ['settings', 'reseau']));
     } while (encore);
   } finally { enCours = false; }
 }

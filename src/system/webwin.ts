@@ -7,7 +7,6 @@ import { inTauri } from '../core/env';
 import { S } from '../settings/state';
 import { adresse } from '../web/moteurs';
 import { toast } from '../shell/toast';
-import { openApp } from '../wm/wm';
 
 export interface WebWin { label: string; title: string; active: boolean }
 
@@ -24,7 +23,7 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 /** Ouvre une fenêtre du Navigateur : adresse ou texte à chercher, sinon la page Nouvel onglet. */
 export function openWeb(texte?: string, prive = false): void {
   const url = texte?.trim() ? adresse(texte, S.search) : null;
-  invoke('web_open', { url, moteur: S.search, accent: S.accent, theme: S.theme, prive })
+  invoke('web_open', { url, moteur: S.search, accent: document.body.style.getPropertyValue('--ac') || S.accent, theme: S.theme, prive })
     .catch(e => toast('Navigateur', 'La fenêtre n’a pas pu s’ouvrir : ' + String(e), 'error'));
 }
 
@@ -53,7 +52,7 @@ export async function initWebWindows(): Promise<void> {
   });
   await listen<{ nom: string; chemin: string; ok: boolean; dossier: string[] | null }>('web:telecharge', e => {
     const d = e.payload, dossier = d.dossier;
-    if (d.ok) toast('Téléchargement terminé', `${d.nom || 'Le fichier'} est dans le dossier ${dossier?.at(-1) ?? 'Téléchargements'}.${dossier ? ' Cliquez pour l’afficher.' : ''}`, 'notif', dossier ? () => openApp('files', dossier) : undefined);
+    if (d.ok) toast('Téléchargement terminé', `${d.nom || 'Le fichier'} est dans le dossier ${dossier?.at(-1) ?? 'Téléchargements'}.${dossier ? ' Cliquez pour l’afficher.' : ''}`, 'notif', dossier ? ['files', dossier] : undefined);
     else toast('Téléchargement interrompu', d.nom || '', 'error');
   });
 }

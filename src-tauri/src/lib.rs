@@ -108,7 +108,8 @@ pub fn run() {
         .manage(coffre::Etat::default())
         .setup(move |app| {
             // Le raccourci peut être déjà pris par une autre appli : Lumen OS démarre quand même.
-            let _ = app.global_shortcut().register(summon);
+            // Dans la session, c'est bureau_x.rs qui réserve cette touche, avec les autres raccourcis : elle peut y être changée.
+            if !session { let _ = app.global_shortcut().register(summon); }
             confid::ouvrir(app.handle());
             notif_srv::start(app.handle());
             sites::demarrer(app.handle());
@@ -259,6 +260,7 @@ pub fn run() {
             xwin_cmd::lumen_devant,
             lecture::media_touche,
             pointeur::pointeur_set,
+            bureau_x::raccourcis_set,
             defaut_cmd::defauts_get,
             defaut_cmd::defaut_set,
             defaut_cmd::ouvrir_avec_liste,

@@ -5,7 +5,6 @@ import { fs, freeName, type Path } from '../../fs';
 import type { Win } from '../../wm/wm';
 import { toast } from '../../shell/toast';
 import { errText } from '../../system/controls';
-import { openFile } from '../openFile';
 import { makePdf, type Page } from './pdf';
 
 interface Scanner { id: string; name: string }
@@ -83,7 +82,7 @@ ${running ? `<progress max="100" value="${pct}" aria-label="Avancement"></progre
       let last: Path = dir;
       if (pdf) { const pages: Page[] = []; for (const s of shots) pages.push(await jpeg(s)); last = [...dir, await freeName(dir, base, '.pdf')]; await fs().writeBytes(last, makePdf(pages)); }
       else for (const s of shots) { last = [...dir, await freeName(dir, base, '.png')]; await fs().writeBytes(last, new Uint8Array(await s.blob.arrayBuffer())); }
-      toast('Numérisation enregistrée', `« ${last.at(-1)} », dans ${dir.at(-1)}. Cliquez pour l’ouvrir.`, 'notif', () => { void openFile(last); });
+      toast('Numérisation enregistrée', `« ${last.at(-1)} », dans ${dir.at(-1)}. Cliquez pour l’ouvrir.`, 'notif', ['ouvrir', last]);
     } catch (e) { toast('Enregistrement impossible', errText(e), 'error'); }
     busy = false; draw();
   };

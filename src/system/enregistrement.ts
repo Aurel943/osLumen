@@ -18,7 +18,7 @@ export const garderOptions = (o: Options): void => { store.set('enregistrement',
 
 /** Enregistrement en cours : début (ms), 0 sinon. */
 export let depuis = 0;
-let chemin: Path | null = null, occupe = false, ouvrir: (p: Path) => void = () => { /* fixé par initEnregistrement */ };
+let chemin: Path | null = null, occupe = false;
 let flux: { rec: MediaRecorder; pistes: MediaStreamTrack[]; fin: Promise<Blob>; ctx?: AudioContext } | null = null;
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -74,7 +74,7 @@ function bilan(f: Fini | null): void {
   const p = chemin;
   depuis = 0; chemin = null; emit('enregistrement'); emit('fs:changed');
   if (f?.erreur && f.taille < 4096) toast('Enregistrement impossible', f.erreur, 'error');
-  else if (p && f) toast(f.erreur ? 'Enregistrement interrompu' : 'Vidéo enregistrée', `${f.erreur ? f.erreur + '. ' : ''}Images › Captures d’écran › ${p.at(-1)}`, f.erreur ? 'error' : null, () => ouvrir(p));
+  else if (p && f) toast(f.erreur ? 'Enregistrement interrompu' : 'Vidéo enregistrée', `${f.erreur ? f.erreur + '. ' : ''}Images › Captures d’écran › ${p.at(-1)}`, f.erreur ? 'error' : null, ['ouvrir', p]);
 }
 
 export async function arreter(): Promise<void> {
@@ -95,8 +95,7 @@ export async function arreter(): Promise<void> {
 export const basculer = (): void => void (depuis ? arreter() : demarrer());
 
 /** Témoin de la barre des tâches : visible tant que l'écran est filmé, un clic arrête. */
-export async function initEnregistrement(open: (p: Path) => void): Promise<void> {
-  ouvrir = open;
+export async function initEnregistrement(): Promise<void> {
   const b = $('#rec');
   let t = 0;
   b.onclick = () => void arreter();

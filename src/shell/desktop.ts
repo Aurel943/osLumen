@@ -28,6 +28,7 @@ import { lasso, mesures } from './lasso';
 import { G, tile } from '../core/glyphs';
 import { errText, installSystem, isLive } from '../system/controls';
 import { toast } from './toast';
+import { libelle } from './raccourcis';
 
 /** Taille des icônes, et de leurs cases dans la grille. */
 const TAILLES = { p: { i: 34, w: 80, h: 84 }, m: { i: 46, w: 90, h: 102 }, g: { i: 64, w: 112, h: 126 } } as const;
@@ -277,7 +278,7 @@ function clicDroit(e: MouseEvent): void {
     ['Fond d’écran suivant', () => { choisirFondEcran((fondActuel() + 1) % WALLS.length); apply(); refreshApp('settings'); }],
     [courant() ? `Modifier l’espace « ${courant()!.nom} »…` : 'Nouvel espace…', () => void editer(courant() ? curDesk() : null)],
     ['Personnaliser', () => openApp('settings', 'apparence')],
-    ['Ouvrir le terminal', () => openApp('term'), { k: 'Ctrl + Alt + T' }]
+    ['Ouvrir le terminal', () => openApp('term'), { k: libelle('term') }]
   ]);
 }
 

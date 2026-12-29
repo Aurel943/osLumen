@@ -5,6 +5,7 @@ import { minimize, restore, type Win } from '../../wm/wm';
 import { screenshot, type Quoi } from '../../system/screenshot';
 import { arreter, demarrer, depuis, garderOptions, options, peutEnregistrer } from '../../system/enregistrement';
 import { openFile } from '../openFile';
+import { libelle } from '../../shell/raccourcis';
 
 /** Capture d'écran : image ou vidéo, tout de suite ou avec un délai ; la fenêtre se cache pendant la prise. */
 export function initShot(w: Win): void {
@@ -12,10 +13,10 @@ export function initShot(w: Win): void {
 <p>Enregistrée dans <b>Images › Captures d’écran</b>.</p>
 <div class="row"><button class="pri" data-q="tout">Tout l’écran</button><button data-q="choix">Zone ou fenêtre</button></div>
 <div class="row"><label>Délai <select name="d" aria-label="Délai avant la capture"><option value="0">aucun</option><option value="3">3 s</option><option value="10">10 s</option></select></label></div>
-<p><small>Raccourcis : Impr. écran pour tout l’écran, Ctrl + Alt + S pour une zone ou une fenêtre.</small></p>
+<p><small>Raccourcis : Impr. écran pour tout l’écran, ${libelle('capture') || 'Maj + Impr. écran'} pour une zone ou une fenêtre.</small></p>
 <div class="video" hidden><div class="row"><button class="pri" data-v></button></div>
 <div class="row"><label><input type="checkbox" name="son"> Son de l’ordinateur</label><label><input type="checkbox" name="micro"> Micro</label></div>
-<p><small>Raccourci : Ctrl + Alt + R, pour commencer comme pour arrêter.</small></p></div></div>`;
+${libelle('filmer') ? `<p><small>Raccourci : ${libelle('filmer')}, pour commencer comme pour arrêter.</small></p>` : ''}</div></div>`;
   const v = $('.video', w.body), son = $<HTMLInputElement>('[name=son]', v), micro = $<HTMLInputElement>('[name=micro]', v), b = $('[data-v]', v);
   ({ son: son.checked, micro: micro.checked } = options());
   const dessiner = () => { b.textContent = depuis ? 'Arrêter l’enregistrement' : 'Enregistrer une vidéo'; son.disabled = micro.disabled = !!depuis; };

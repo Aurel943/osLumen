@@ -1,4 +1,5 @@
 import { store } from '../core/store';
+import { estCouleur } from './lisible';
 
 /** Couleurs d'accentuation proposées. */
 export const ACC = ['#ff7a59', '#2a9d8f', '#3d8bfd', '#e0607e', '#d9a400', '#5b8c3a', '#6c7a89'];
@@ -46,17 +47,24 @@ export interface Settings { theme: Theme; accent: string; /** Fond d'écran ; -1
   /** Photo de profil (data:), vide : l'initiale du nom. */ avatar: string;
   /** Force des sons de Lumen OS (0 à 100), alarmes exceptées. */ sons: number;
   /** Applis dont les notifications ne s'affichent pas. */ muets: string[];
+  /** Ne pas déranger automatique, de dndFrom à dndTo (« HH:MM »). */ dndAuto: boolean; dndFrom: string; dndTo: string;
+  /** Touches changées des raccourcis Ctrl + Alt (voir shell/raccourcis.ts) ; vide : raccourci coupé. */ raccourcis: Record<string, string>;
+  /** Couleurs personnelles déjà choisies, la dernière d'abord. */ couleurs: string[];
   /** Applis ouvertes avec la session (« notes », « x:firefox »), et applis de l'ordinateur qui le demandent mais sont coupées. */ demarrage: string[]; autoNon: string[];
   /** Agrandissement de la loupe (0 : fermée) ; clavier à l'écran ouvert. */ loupe: number; clavierEcran: boolean }
 export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false, fx: 'auto', lockAfter: 10, search: 'google', restore: true, clipHist: true, contrast: false, zoom: 100, zoomAuto: true, ecrans: {},
   screenOff: 10, sleepAc: 0, sleepBatt: 20, battAlert: true, nightAuto: false, nightFrom: '21:00', nightTo: '07:00', kbd: '', backupEvery: 'off', backupDisk: '', avWatch: true, avEvery: 'week',
-  tap: true, padNatural: true, padSpeed: 0, padTyping: true, mouseNatural: false, mouseSpeed: 0, leftHanded: false, perf: false, ecoAuto: true, contenu: true, versions: true, versionsGo: 10, confid: true, modele: '', carte: '', avatar: '', sons: 100, muets: [], demarrage: [], autoNon: [], loupe: 0, clavierEcran: false };
+  tap: true, padNatural: true, padSpeed: 0, padTyping: true, mouseNatural: false, mouseSpeed: 0, leftHanded: false, perf: false, ecoAuto: true, contenu: true, versions: true, versionsGo: 10, confid: true, modele: '', carte: '', avatar: '', sons: 100, muets: [], dndAuto: false, dndFrom: '22:00', dndTo: '07:00', raccourcis: {}, couleurs: [], demarrage: [], autoNon: [], loupe: 0, clavierEcran: false };
 
 /** Réglages persistants (clé « set » du stockage), chargés par loadSettings au démarrage. */
 export const S: Settings = { ...DEFAULTS };
 export function loadSettings(): void {
   const v = store.get<Partial<Settings>>('set', {});
   Object.assign(S, DEFAULTS, v);
+  // Réglages restaurés ou modifiés à la main : une couleur illisible ne doit pas casser l'affichage.
+  if (!estCouleur(S.accent)) S.accent = DEFAULTS.accent;
+  S.couleurs = Array.isArray(S.couleurs) ? S.couleurs.filter(estCouleur) : [];
+  if (!S.raccourcis || typeof S.raccourcis !== 'object') S.raccourcis = {};
   if (Object.keys(v).length && v.zoomAuto === undefined) S.zoomAuto = null;
 }
 let vu: () => void = () => {};

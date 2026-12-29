@@ -95,7 +95,7 @@ export function initCamera(w: Win): void {
     bp.disabled = bf.disabled = !marche || occupe; bf.classList.toggle('on', !!film); sel.disabled = son.disabled = !!film;
     bf.title = film ? 'Arrêter' : 'Filmer'; bf.setAttribute('aria-label', bf.title); T.hidden = !film; voir.hidden = !dernier;
   };
-  const finFilm = () => { clearInterval(tic); if (film) { dernier = film; toast('Vidéo enregistrée', `Images › Caméra › ${film.at(-1)}`, null, () => void openFile(dernier!)); } film = null; boutons(); };
+  const finFilm = () => { clearInterval(tic); if (film) { dernier = film; toast('Vidéo enregistrée', `Images › Caméra › ${film.at(-1)}`, null, ['ouvrir', film]); } film = null; boutons(); };
   const src = inTauri() ? systeme(vue, e => { marche = false; finFilm(); const r = errText(e); etat(r === 'arret' ? 'La caméra s’est éteinte.' : `Caméra arrêtée : ${r}.`, 'Rallumer'); }) : navigateur(vue);
   const allumer = async (chemin: Path | null = null) => {
     if (occupe) return; occupe = true; boutons();

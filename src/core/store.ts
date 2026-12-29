@@ -4,6 +4,8 @@
  * dans le dossier de configuration (voir useFileBackend). Ne lève jamais d'exception.
  */
 const P = 'lumen.';
+/** Hors des sauvegardes : les fichiers du site (archivés à part) et les notifications déjà reçues. */
+const HORS = ['fs', 'notifs'];
 
 interface Backend {
   get(k: string): string | null;
@@ -27,17 +29,17 @@ export const store = {
   set(k: string, v: unknown): boolean {
     try { B.set(k, JSON.stringify(v)); return true; } catch { return false; }
   },
-  /** Tous les réglages, pour une sauvegarde ; sans les fichiers du mode navigateur (clé « fs »), archivés à part. */
+  /** Tous les réglages, pour une sauvegarde ; sans les clés de `HORS`. */
   dump(): Record<string, string> {
     const o: Record<string, string> = {};
-    try { B.keys().filter(k => k !== 'fs').forEach(k => { const v = B.get(k); if (v !== null) o[k] = v; }); } catch { /* indisponible */ }
+    try { B.keys().filter(k => !HORS.includes(k)).forEach(k => { const v = B.get(k); if (v !== null) o[k] = v; }); } catch { /* indisponible */ }
     return o;
   },
-  /** Remplace les réglages par ceux d'une sauvegarde ; les fichiers ne sont pas touchés. */
+  /** Remplace les réglages par ceux d'une sauvegarde ; celles de `HORS` ne sont pas touchées. */
   restore(o: Record<string, string>): void {
     try {
-      B.keys().filter(k => k !== 'fs').forEach(k => B.remove(k));
-      for (const [k, v] of Object.entries(o)) if (k !== 'fs' && typeof v === 'string') B.set(k, v);
+      B.keys().filter(k => !HORS.includes(k)).forEach(k => B.remove(k));
+      for (const [k, v] of Object.entries(o)) if (!HORS.includes(k) && typeof v === 'string') B.set(k, v);
     } catch { /* stockage plein */ }
   },
   remove(k: string): void { try { B.remove(k); } catch { /* stockage indisponible */ } },

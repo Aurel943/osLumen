@@ -36,7 +36,7 @@ export function initTelephone(w: Win, arg?: unknown): void {
   const finLot = () => {
     const l = lot; lot = []; if (!l.length) return;
     emit('fs:changed'); undoCreate(l, 'réception');
-    toast(l.length === 1 ? 'Fichier reçu du téléphone' : `${l.length} fichiers reçus du téléphone`, l.length === 1 ? l[0].at(-1) : 'Cliquez pour ouvrir le dossier', 'notif', () => { if (l.length === 1) void openFile(l[0]); else openApp('files', l[0].slice(0, -1)); });
+    toast(l.length === 1 ? 'Fichier reçu du téléphone' : `${l.length} fichiers reçus du téléphone`, l.length === 1 ? l[0].at(-1) : 'Cliquez pour ouvrir le dossier', 'notif', l.length === 1 ? ['ouvrir', l[0]] : ['files', l[0].slice(0, -1)]);
   };
   const ligne = (cle: string, titre: string): HTMLElement => {
     let li = lignes.get(cle);

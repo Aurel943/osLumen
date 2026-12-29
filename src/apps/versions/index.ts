@@ -11,7 +11,6 @@ import { toast } from '../../shell/toast';
 import { openApp, type Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { fileIco } from '../fileIcon';
-import { openFile } from '../openFile';
 import { pushUndo, undo, undoCreate, undoLabel } from '../undo';
 import { dernier } from '../../core/historique';
 import { lignes } from './lignes';
@@ -55,7 +54,7 @@ function perdus(w: Win, d: Path): void {
       const b = (e.target as Element).closest<HTMLElement>('[data-r],[data-v]'); if (!b) return;
       const x = l[+(b.dataset.r ?? b.dataset.v!)], q = x.chemin.split('/');
       if (b.dataset.v) { openApp('versions', q); return; }
-      try { await revenir(q, x.version.id); emit('fs:changed'); undoCreate([q], 'récupération'); toast('Fichier récupéré', showPath(q), null, () => void openFile(q)); } catch (err) { toast('Récupération impossible', errText(err), 'error'); }
+      try { await revenir(q, x.version.id); emit('fs:changed'); undoCreate([q], 'récupération'); toast('Fichier récupéré', showPath(q), null, ['ouvrir', q]); } catch (err) { toast('Récupération impossible', errText(err), 'error'); }
     };
   };
   // Une autre appli peut aussi supprimer un fichier : la liste est relue tant que la fenêtre est ouverte.
@@ -117,7 +116,7 @@ function fichier(w: Win, p: Path): void {
   R.oninput = () => void apercu();
   if (diff) diff.onchange = () => void apercu();
   b.p.onclick = () => bouger(-1); b.s.onclick = () => bouger(1);
-  b.c.onclick = async () => { const v = L.versions[+R.value]; try { const q = await copier(p, v.id, nomCopie(nom, v.id)); emit('fs:changed'); undoCreate([q], 'copie'); toast('Copie faite', `${q.at(-1)} · cliquez pour l’ouvrir`, null, () => void openFile(q)); } catch (e) { toast('Copie impossible', errText(e), 'error'); } };
+  b.c.onclick = async () => { const v = L.versions[+R.value]; try { const q = await copier(p, v.id, nomCopie(nom, v.id)); emit('fs:changed'); undoCreate([q], 'copie'); toast('Copie faite', `${q.at(-1)} · cliquez pour l’ouvrir`, null, ['ouvrir', q]); } catch (e) { toast('Copie impossible', errText(e), 'error'); } };
   // Rien n'est perdu : l'état d'aujourd'hui devient une version de plus, et le geste s'annule.
   b.r.onclick = async () => {
     const v = L.versions[+R.value]; if (occupe || !v) return; occupe = true;

@@ -5,7 +5,6 @@ import { errText } from '../system/controls';
 import { DRIVES, formatDrive, type Drive } from '../system/drives';
 import { bytes } from '../system/info';
 import { toast } from '../shell/toast';
-import { openApp } from '../wm/wm';
 import { donnerClavier, poser } from '../wm/dialog';
 
 /** Raison de refuser un nom, ou '' (mêmes règles que `etiquette`, drives_cmd.rs). */
@@ -35,7 +34,7 @@ export function formater(host: HTMLElement, d: Drive): void {
     occupe = true; o.querySelectorAll<HTMLButtonElement>('button').forEach(b => { b.disabled = true; }); $('.pri', o).textContent = 'Formatage…';
     try {
       const n = await formatDrive(d, nom.value.trim(), genre.value);
-      toast('Disque formaté', `« ${n.name} » est prêt : cliquez pour l’ouvrir.`, 'notif', () => openApp('files', [n.seg!]));
+      toast('Disque formaté', `« ${n.name} » est prêt : cliquez pour l’ouvrir.`, 'notif', ['files', [n.seg!]]);
     } catch (x) { toast('Formatage impossible', errText(x), 'error'); }
     occupe = false; fermer();
   };
