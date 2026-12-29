@@ -1,6 +1,7 @@
 import type { SysInfo } from '../system/info';
 import type { Zone } from '../wm/snap';
 import type { Win } from '../wm/types';
+import type { Presse } from '../system/presse';
 
 /** Bus d'événements minimal entre modules, pour éviter les imports circulaires. */
 export interface Events {
@@ -18,6 +19,8 @@ export interface Events {
   'confid': [];
   /** Presse-papiers des fichiers : éléments coupés, copiés ou collés. */
   'clip': [];
+  /** Presse-papiers de l'ordinateur changé (session Lumen OS). */
+  'presse': [Presse];
   /** Applis épinglées à la barre des tâches ou au menu Démarrer, ou posées sur le bureau. */
   'epingles': [];
   /** Applis installées sur l'ordinateur : liste, icônes ou démarrage en cours. */

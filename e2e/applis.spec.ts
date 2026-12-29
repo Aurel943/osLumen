@@ -151,3 +151,53 @@ test('lecteur PDF : impression d’une partie des pages', async ({ page }) => {
   expect(await pagesPdf(page)).toBe(2);
   expect(erreurs).toEqual([]);
 });
+
+test('lecteur PDF : chercher un mot, sélectionner et copier', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const erreurs = await demarrer(page);
+  const autre = await context.newPage();
+  await autre.setContent(`<body style="font:20px sans-serif"><p>Première ligne à copier.</p><p>Deuxième ligne.</p>${'<p style="break-before:page">Une page au milieu.</p>'.repeat(40)}<p style="break-before:page">Un <b>élé</b>phant à la fin, un ELEPHANT.</p>`);
+  const pdf = await autre.pdf({ format: 'A4' });
+  await autre.close();
+  await ouvrir(page, 'Lecteur PDF');
+  const w = fenetre(page, 'Lecteur PDF');
+  await w.locator('input[type=file]').setInputFiles({ name: 'long.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await expect(w.locator('.pg')).toHaveText(/sur 42/);
+  const presse = () => page.evaluate(() => navigator.clipboard.readText());
+
+  // Sélection à la souris, copiée avec Ctrl + C, gardée après un zoom
+  const l = w.locator('.textLayer span', { hasText: 'Première ligne' }), b = (await l.boundingBox())!;
+  await page.mouse.move(b.x + 1, b.y + b.height / 2); await page.mouse.down();
+  await page.mouse.move(b.x + b.width - 1, b.y + b.height / 2, { steps: 6 });
+  // Un détour dans le vide, sous la ligne, ne prend pas toute la page
+  await page.mouse.move(b.x + b.width + 5, b.y + b.height + 4, { steps: 4 }); await page.mouse.up();
+  const sel = () => page.evaluate(() => getSelection()!.toString().trim());
+  expect(await sel()).toMatch(/^Première ligne à copier/);
+  expect(await sel()).not.toContain('Deuxième');
+  await w.locator('[data-z="+"]').click();
+  await expect(w.locator('.zv')).toHaveText(/%/);
+  await page.keyboard.press('Control+c');
+  await expect.poll(presse).toMatch(/^Première ligne à copier/);
+
+  // Recherche sans accent, dans une page pas encore dessinée ; un mot en deux morceaux est surligné en entier
+  await page.keyboard.press('Control+f');
+  await w.locator('.pq').fill('elephant');
+  await expect(w.locator('.nn')).toHaveText('1/2');
+  await expect(w.locator('.pg')).toHaveText(/Page 42/);
+  await expect(w.locator('.phl .on').first()).toBeInViewport();
+  await w.locator('.pq').press('Enter');
+  await expect(w.locator('.nn')).toHaveText('2/2');
+  await w.locator('.pq').press('Enter');
+  await expect(w.locator('.nn')).toHaveText('1/2');
+  await w.locator('.pq').fill('girafe');
+  await expect(w.locator('.nn')).toHaveText('Aucun résultat');
+  await w.locator('.pq').press('Escape');
+  await expect(w.locator('.pdfs')).toBeHidden();
+  await expect(w.locator('.phl i')).toHaveCount(0);
+
+  // Tout sélectionner prend aussi les pages jamais affichées
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+c');
+  await expect.poll(async () => (await presse()).match(/Une page au milieu/g)?.length).toBe(40);
+  expect(erreurs).toEqual([]);
+});

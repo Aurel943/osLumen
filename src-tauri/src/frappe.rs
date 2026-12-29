@@ -121,7 +121,7 @@ pub async fn clavier_touche(touche: String, mods: Vec<String>) -> Result<(), Str
 pub async fn coller_dans(app: tauri::AppHandle, texte: String, id: u32) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     if crate::lock_cmd::in_session() && !crate::lock_cmd::verrouille() {
-        if texte.len() > 1000 { return Err("texte trop long".into()); }
+        if texte.len() > 100_000 { return Err("texte trop long".into()); }
         app.run_on_main_thread(move || gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).set_text(&texte)).map_err(|e| e.to_string())?;
         return tauri::async_runtime::spawn_blocking(move || {
             crate::xwin_cmd::ext_act(id, "activate")?;

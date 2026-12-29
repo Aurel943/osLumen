@@ -1,13 +1,17 @@
 /**
- * Historique du presse-papiers (Ctrl + Alt + V) : les derniers textes copiés ou coupés dans Lumen OS.
+ * Historique du presse-papiers (Ctrl + Alt + V) : les derniers textes copiés ou coupés dans Lumen OS et, dans la
+ * session installée, dans les autres applis (événement « presse »).
  * Un clic remet le texte dans le presse-papiers et le colle là où l'on écrivait. Rien n'est gardé des champs
  * de mot de passe ; réglage dans Paramètres › Système, effaçable à tout moment.
  */
 import './clipboard.css';
 import { esc, h } from '../core/dom';
+import { on } from '../core/bus';
 import { store } from '../core/store';
 import { S } from '../settings/state';
+import { presseSuivie } from '../system/presse';
 import { closePanels } from './panelBase';
+import { toast } from './toast';
 
 export const MAX_ITEMS = 25;
 export const MAX_LEN = 20_000;
@@ -31,6 +35,9 @@ export function remember(text: string): void {
   if (l.length > MAX_ITEMS) l.length = MAX_ITEMS;
   save(); render();
 }
+/** Texte que Lumen pose lui-même dans le presse-papiers sans qu'il soit à garder (émoji). */
+let passager = '';
+export const passer = (text: string): void => { passager = text; };
 export function forget(i: number): void { load().splice(i, 1); save(); render(); }
 export function clearClipboard(): void { items = []; save(); render(); }
 
@@ -76,7 +83,8 @@ function render(): void {
 
 export function closeClipboard(): void { el?.remove(); el = null; }
 
-export function openClipboard(): void {
+/** `id` : fenêtre d'une autre appli où coller (session Lumen OS). */
+export function openClipboard(id = 0): void {
   if (el) return;
   closePanels();
   el = h('div', '', ''); el.id = 'clipp';
@@ -89,6 +97,11 @@ export function openClipboard(): void {
     if (b.dataset.i !== undefined) {
       const text = load()[+b.dataset.i];
       closeClipboard();
+      if (id) {
+        void import('@tauri-apps/api/core').then(({ invoke }) => invoke('coller_dans', { texte: text, id })).catch(err => toast('Collage impossible', String(err), 'error'));
+        remember(text);
+        return;
+      }
       navigator.clipboard?.writeText(text).catch(() => { /* presse-papiers du système indisponible */ });
       insert(text);
       remember(text);
@@ -105,12 +118,13 @@ export function openClipboard(): void {
   el.querySelector<HTMLElement>('.cl-txt')?.focus();
 }
 
-export function toggleClipboard(): void { if (el) closeClipboard(); else openClipboard(); }
+export function toggleClipboard(id = 0): void { if (el) closeClipboard(); else openClipboard(id); }
 
 export function initClipboard(): void {
-  const grab = (e: Event) => { const t = selectedText(e.target); if (t) remember(t); };
+  const grab = (e: Event) => { if (presseSuivie()) return; const t = selectedText(e.target); if (t) remember(t); };
   document.addEventListener('copy', grab, true);
   document.addEventListener('cut', grab, true);
+  on('presse', p => { if (p.genre === 'texte' && p.texte !== passager) remember(p.texte); passager = ''; });
   document.addEventListener('focusin', e => { const t = e.target as Element; if (editable(t) && !t.closest('#clipp,#emo,#kbdx')) target = t; });
   document.addEventListener('pointerdown', e => { if (el && !(e.target as Element).closest('#clipp')) closeClipboard(); }, true);
 }
