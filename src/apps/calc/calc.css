@@ -6,4 +6,4 @@
 .ckeys button{border-radius:6px;background:var(--win);font-size:18px;border:1px solid var(--line)}
 .ckeys button:hover{filter:brightness(.96)}
 .ckeys .op{background:var(--hov)}
-.ckeys .eq{background:var(--ac);color:#fff;border-color:transparent}
+.ckeys .eq{background:var(--ac);color:var(--acink);border-color:transparent}

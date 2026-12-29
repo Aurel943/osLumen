@@ -199,7 +199,7 @@ export function minimize(w: Win): void {
 }
 /** Une fenêtre réduite part vers son bouton de la barre des tâches, et en revient. */
 function viserBarre(w: Win): void {
-  const b = document.querySelector(`#apps [data-app="${w.app}"]`)?.getBoundingClientRect(), r = w.el.getBoundingClientRect();
+  const b = document.querySelector(`#apps [data-app="${w.app}"]:not([hidden]),#plus:not([hidden])`)?.getBoundingClientRect(), r = w.el.getBoundingClientRect();
   if (!b?.width || !r.width) return;
   w.el.style.setProperty('--mx', Math.round(b.x + b.width / 2 - r.x - r.width / 2) + 'px');
   w.el.style.setProperty('--my', Math.round(b.y - r.y - r.height / 2) + 'px');

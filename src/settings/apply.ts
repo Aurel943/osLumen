@@ -4,6 +4,7 @@ import { $ } from '../core/dom';
 import { S, Q } from './state';
 import { accentActuel, fondActuel } from './espaces';
 import { fondCSS } from './image';
+import { surAccent } from './lisible';
 import { setZoom } from '../system/controls';
 import { inTauri } from '../core/env';
 import { hwNight, syncNight } from '../system/nuit';
@@ -32,6 +33,7 @@ export function apply(): void {
   const mode = S.theme === 'auto' ? (root === 'dark' || root === 'light' ? root : (mq.matches ? 'dark' : 'light')) : S.theme;
   document.body.dataset.mode = mode;
   document.body.style.setProperty('--ac', accentActuel());
+  document.body.style.setProperty('--acink', surAccent(accentActuel()));
   const fond = fondActuel(), u = fondCSS(fond); $('#desk').style.backgroundImage = u; $('#lock').style.backgroundImage = u;
   // Écrans supplémentaires (session Lumen OS) : même fond d'écran.
   if (inTauri() && fond !== wallSent) { wallSent = fond; import('@tauri-apps/api/event').then(m => m.emit('lumen:fond', fond)).catch(() => { /* aucun autre écran */ }); }

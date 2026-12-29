@@ -50,4 +50,4 @@
 /* Grands dossiers (visibles.ts) : une cale tient la place des éléments qui ne sont pas créés ; le défilement est gardé en place par le code. */
 .cale{display:block;grid-column:1/-1}.fgrid.grand{overflow-anchor:none}
 .fnav .ib:disabled{opacity:.35}
-.fglisse{position:fixed;top:-100px;left:0;padding:7px 12px;border-radius:8px;background:var(--ac);color:#fff;font-size:13px;font-weight:600}
+.fglisse{position:fixed;top:-100px;left:0;padding:7px 12px;border-radius:8px;background:var(--ac);color:var(--acink);font-size:13px;font-weight:600}

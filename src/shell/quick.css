@@ -3,7 +3,7 @@
 .tile{display:flex;flex-direction:column;gap:6px;align-items:center;font-size:13px}
 .tile b{width:100%;height:48px;border-radius:8px;display:grid;place-items:center;background:var(--hov);border:1px solid var(--line);transition:background .15s}
 .tile b svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1));stroke-linecap:round;stroke-linejoin:round}
-.tile.on b{background:var(--ac);color:#fff;border-color:transparent}
+.tile.on b{background:var(--ac);color:var(--acink);border-color:transparent}
 .sl{display:flex;align-items:center;gap:12px;margin-top:16px}
 .sl svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1));stroke-linecap:round}
 input[type=range]{flex:1;accent-color:var(--ac);height:24px}
@@ -45,13 +45,13 @@ input[type=range]{flex:1;accent-color:var(--ac);height:24px}
 .na{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:0 10px 10px 42px}
 .na input{flex:1 1 100%;font-size:14px;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink)}
 .na button{padding:6px 14px;border-radius:6px;border:1px solid var(--line);background:var(--win);font-size:13px}
-.na button.pri{background:var(--ac);color:#fff;border-color:transparent}
+.na button.pri{background:var(--ac);color:var(--acink);border-color:transparent}
 .na button:disabled{opacity:.6}
 .nmsg{color:var(--mut);font-size:13px;line-height:1.5;margin:6px 2px}
-.nmsg.err{color:#e0607e}
-.nmsg a{color:var(--ac)}
+.nmsg.err{color:var(--dgr)}
+.nmsg a{color:var(--act)}
 .nst{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;background:var(--hov);margin-bottom:8px}
-.nst .ok{color:#2a9d8f}.nst .ko{color:#e0607e}
+.nst .ok{color:var(--ok)}.nst .ko{color:var(--dgr)}
 .nst small{color:var(--mut);font-size:12px}
 .rescan{align-self:flex-start;margin-top:8px;font-size:13px;padding:6px 12px;border-radius:6px;background:var(--hov)}
 #qnet .tg{flex:none}

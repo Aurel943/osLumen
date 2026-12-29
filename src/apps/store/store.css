@@ -7,9 +7,9 @@
 .shop nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:4px 22px 10px}
 .shop .cats{display:flex;gap:6px;flex-wrap:wrap}
 .shop .cats button{padding:5px 11px;border-radius:14px;border:1px solid var(--line);font-size:13px}
-.shop .cats button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.shop .cats button.on{background:var(--ac);border-color:var(--ac);color:var(--acink)}
 .shop .note{margin:0 22px 10px;padding:10px 12px;border-radius:8px;background:var(--win2);border:1px solid var(--line);font-size:13px}
-.shop .note a{color:var(--ac)}
+.shop .note a{color:var(--act)}
 .sgrid{flex:1;overflow:auto;padding:4px 22px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;align-content:start}
 .sgrid>p{grid-column:1/-1}
 .sapp{display:flex;align-items:center;gap:12px;padding:12px;border-radius:10px;background:var(--win2);border:1px solid var(--line)}
@@ -21,5 +21,5 @@
 .sbtn{display:flex;flex-direction:column;gap:6px}
 .sbtn button{padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--win);font-size:13px;white-space:nowrap}
 .sbtn button:hover:not(:disabled){background:var(--hov)}
-.sbtn button.pri{background:var(--ac);border-color:transparent;color:#fff}
+.sbtn button.pri{background:var(--ac);border-color:transparent;color:var(--acink)}
 .sbtn button:disabled{opacity:.7}

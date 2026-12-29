@@ -3,7 +3,8 @@
 #ctx{max-height:calc(100vh - 12px);overflow:auto;outline:none}
 #ctx button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 12px;border-radius:5px;font-size:13px}
 #ctx button>span{flex:1;white-space:nowrap}
-#ctx button i{width:14px;font-style:normal;color:var(--ac);font-weight:700}
+#ctx button>.ico{flex:none}
+#ctx button i{width:14px;font-style:normal;color:var(--act);font-weight:700}
 #ctx kbd{font:inherit;font-size:12px;color:var(--mut);margin-left:22px;white-space:nowrap}
 #ctx button:focus{background:var(--hov);outline:none}
 #ctx button:disabled{opacity:.45;cursor:default}
@@ -26,6 +27,9 @@
 /* Panneau rapide ou calendrier ouvert : les notifications s'affichent à côté plutôt que par-dessus. */
 #quick:not([hidden])~#toasts,#cal:not([hidden])~#toasts{right:380px}
 @media (max-width:760px){#quick:not([hidden])~#toasts,#cal:not([hidden])~#toasts{right:12px;bottom:auto;top:12px}}
+/* Menu Démarrer ouvert : elles se serrent à sa droite, ou passent dessous s'il n'y a pas la place. */
+@media (min-width:981px) and (max-width:1330px){#menu:not([hidden])~#toasts{width:calc(50vw - 334px)}}
+@media (max-width:980px){#menu:not([hidden])~#toasts{z-index:9050}}
 /* Capture d'écran : bref éclair blanc. */
 .flash{position:fixed;inset:0;z-index:99999;background:#fff;pointer-events:none;animation:flash .4s ease-out forwards}
 @keyframes flash{from{opacity:.8}to{opacity:0}}
@@ -35,7 +39,7 @@
 .shot .row{display:flex;gap:8px}
 .shot button{padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:var(--win2)}
 .shot button:hover{background:var(--hov)}
-.shot .pri{background:var(--ac);color:#fff;border-color:transparent}
+.shot .pri{background:var(--ac);color:var(--acink);border-color:transparent}
 .switcher{position:fixed;inset:0;z-index:9400;display:grid;place-items:center;background:rgba(0,0,0,.18)}
 .sw-list{display:flex;flex-wrap:wrap;justify-content:center;max-height:calc(100vh - 80px);gap:8px;max-width:calc(100vw - 40px);overflow:auto;padding:14px;background:var(--glass);backdrop-filter:blur(30px) saturate(1.4);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);color:var(--ink);animation:pop .12s}
 .sw-it{flex:none;min-width:150px;max-width:214px;display:flex;flex-direction:column;align-items:center;gap:9px;padding:9px 10px 11px;border-radius:10px;border:2px solid transparent;font-size:13px;text-align:center}

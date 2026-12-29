@@ -12,7 +12,7 @@
 .ver-c>button{width:34px;height:34px;border-radius:50%;background:var(--hov);font-size:20px;line-height:1}
 .ver button:disabled{opacity:.45;cursor:default}
 .ver footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 18px 16px;font-size:13px}.ver footer label{display:flex;gap:6px;align-items:center}
-.ver footer button,.ver-l button{padding:7px 12px;border-radius:7px;font-size:13px;background:var(--hov)}.ver button.pri{background:var(--ac);color:#fff}
+.ver footer button,.ver-l button{padding:7px 12px;border-radius:7px;font-size:13px;background:var(--hov)}.ver button.pri{background:var(--ac);color:var(--acink)}
 .ver-l{list-style:none;margin:0;padding:0 18px 18px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:6px}
 .ver-l li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--win2)}
 .ver-l li .nf{flex:1;min-width:0}.ver-l li b{display:block;font-weight:500;overflow-wrap:anywhere}.ver-l small{color:var(--mut)}

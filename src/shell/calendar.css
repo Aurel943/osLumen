@@ -9,7 +9,7 @@
 #cg span{padding:7px 0;border-radius:50%;aspect-ratio:1;display:grid;place-items:center}
 #cg .h{color:var(--mut);aspect-ratio:auto}
 #cg .o{opacity:.35}
-#cg .t{background:var(--ac);color:#fff;font-weight:700}
+#cg .t{background:var(--ac);color:var(--acink);font-weight:700}
 #cagenda{margin:6px 0 0;display:grid;gap:4px;font-size:13px}
 #cagenda div{display:flex;gap:8px}
 #cagenda b{font-weight:600;min-width:42px;color:var(--mut)}

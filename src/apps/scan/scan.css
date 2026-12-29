@@ -4,7 +4,7 @@
 .scn select{padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit;width:100%}
 .scn button{padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit}
 .scn button:hover{background:var(--hov)}
-.scn button.pri{background:var(--ac);color:#fff;border-color:transparent}
+.scn button.pri{background:var(--ac);color:var(--acink);border-color:transparent}
 .scn button:disabled{opacity:.6}
 .scn progress{width:100%}
 .scn .mut{color:var(--mut);font-size:13px;margin:0}
