@@ -47,6 +47,13 @@ pipewire-pulse
 pipewire-alsa
 wireplumber
 alsa-utils
+# Seulement « recommandés » par les précédents, et pourtant nécessaires : casques et enceintes Bluetooth, son des
+# portables récents, son sans coupures, canaux Wi-Fi permis dans le pays.
+libspa-0.2-bluetooth
+alsa-ucm-conf
+alsa-topology-conf
+rtkit
+wireless-regdb
 network-manager
 wpasupplicant
 bluez
@@ -99,7 +106,16 @@ firmware-atheros
 firmware-brcm80211
 firmware-amd-graphics
 firmware-sof-signed
+# Séparés de firmware-misc-nonfree dans Debian 13, qui ne fait que les recommander.
+firmware-mediatek
+firmware-ath9k-htc
+firmware-carl9170
+firmware-cirrus
 #if ARCHITECTURES amd64
+firmware-intel-graphics
+firmware-intel-misc
+firmware-intel-sound
+firmware-nvidia-graphics
 intel-microcode
 amd64-microcode
 #endif
@@ -150,9 +166,16 @@ gstreamer1.0-plugins-base
 gstreamer1.0-pulseaudio
 gstreamer1.0-x
 
-# Luminosité, imprimantes, codecs du Lecteur
+# Luminosité, imprimantes (USB récentes comprises), codecs du Lecteur, vidéos décodées par la carte graphique
 brightnessctl
 cups
+ipp-usb
+va-driver-all
+# Téléphones branchés : Android (MTP) et iPhone
+libmtp-runtime
+usbmuxd
+# Icônes SVG des autres applis
+librsvg2-common
 # Clés USB et disques externes (formats exFAT et NTFS compris)
 udisks2
 exfatprogs
