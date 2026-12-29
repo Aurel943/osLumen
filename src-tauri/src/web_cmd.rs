@@ -263,6 +263,12 @@ fn jeton() -> String {
 }
 
 fn vue_label(win: &str, id: u32) -> String { format!("{win}-t{id}") }
+/// Une fenêtre de navigation privée a-t-elle le clavier ? Ce qui y est copié n'entre pas dans l'historique du presse-papiers.
+#[cfg(target_os = "linux")]
+pub fn prive_devant(app: &AppHandle) -> bool {
+    let l: Vec<String> = app.state::<WebState>().fen.lock().unwrap().iter().filter(|(_, f)| f.prive).map(|(l, _)| l.clone()).collect();
+    l.iter().any(|l| app.get_window(l).is_some_and(|w| w.is_focused().unwrap_or(false)))
+}
 fn win_de(wv: &Webview) -> String { wv.window().label().to_string() }
 
 /// Connexion chiffrée, ou page de cet ordinateur : les mots de passe ne sont proposés que là.

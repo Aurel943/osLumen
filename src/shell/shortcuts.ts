@@ -40,7 +40,7 @@ const ACTIONS: Record<Raccourci, Action> = {
   bureau: () => showDesktop(), fermer, gauche: () => ancrer('left'), droite: () => ancrer('right'), haut: () => ancrer('up'), bas: () => ancrer('down'), dispositions,
   taches: () => toggleTaskView(), avant: () => switchDesk(curDesk() - 1), apres: () => switchDesk(curDesk() + 1), widgets: () => togglePanel('wdg'),
   capture: () => capturer('choix'), historique: () => openApp('historique'), emojis: () => toggleEmojis(ext && !ext.label ? ext.id : 0), clavier: () => toggleClavier(),
-  clip: () => toggleClipboard(), filmer: basculer, verrouiller: lock
+  clip: () => toggleClipboard(ext && !ext.label ? ext.id : 0), filmer: basculer, verrouiller: lock
 };
 
 /** Traite un raccourci ; renvoie vrai s'il a été reconnu. Appelée par la session, écran déverrouillé. */

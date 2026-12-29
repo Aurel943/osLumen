@@ -7,7 +7,7 @@ import { $, $$, esc, h } from '../core/dom';
 import { store } from '../core/store';
 import { plier } from '../fs/texte';
 import { closePanels } from './panelBase';
-import { champ, closeClipboard, insert } from './clipboard';
+import { champ, closeClipboard, insert, passer } from './clipboard';
 import { toast } from './toast';
 
 interface Emoji { e: string; nom: string; q: string }
@@ -39,6 +39,7 @@ function dessiner(q = ''): void {
 
 async function choisir(e: string, garder: boolean): Promise<void> {
   store.set('emojis', recents(store.get<string[]>('emojis', []), e));
+  passer(e);
   if (ext) {
     const id = ext; closeEmojis();
     const { invoke } = await import('@tauri-apps/api/core');
