@@ -76,7 +76,7 @@ pub(crate) fn locale_utf8() -> Option<&'static str> {
 }
 
 pub fn run() {
-    if let Some(code) = defaut_cmd::client() { std::process::exit(code); }
+    if let Some(code) = defaut_cmd::client().or_else(maj_cmd::client) { std::process::exit(code); }
     if let Some(l) = locale_utf8() {
         // Avant tout thread : vaut pour les programmes lancés par Lumen (Terminal, applis, .exe).
         std::env::set_var("LANG", l);
