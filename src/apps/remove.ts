@@ -1,4 +1,4 @@
-import { fs, removalKind, type Path } from '../fs';
+import { fs, FsError, removalKind, type Path } from '../fs';
 import { ask } from '../wm/dialog';
 import { toast } from '../shell/toast';
 import { undo, undoLabel, undoRemove } from './undo';
@@ -9,12 +9,17 @@ export function confirmRemove(host: HTMLElement, p: Path | Path[], done?: () => 
   if (!l.length) return;
   const n = l.length === 1 ? `« ${l[0].at(-1)} »` : `ces ${l.length} éléments`, toTrash = removalKind(l[0]) === 'trash';
   ask(host, toTrash ? `Envoyer ${n} à la corbeille ?` : `Supprimer définitivement ${n} ?`, null, async () => {
-    const gone: Path[] = [], ko: string[] = [];
+    const gone: Path[] = [], ko: string[] = [], plein: Path[] = [];
     for (const x of l) {
       try { if ((await fs().remove(x)) === 'trash') gone.push(x); }
-      catch (e) { ko.push(`${x.at(-1)} : ${(e as Error).message}`); }
+      catch (e) {
+        // Disque plein au point que la corbeille ne peut plus rien noter : sans cette question, on ne pourrait plus libérer de place.
+        if (toTrash && fs().removeForGood && e instanceof FsError && e.code === 'full') plein.push(x);
+        ko.push(`${x.at(-1)} : ${(e as Error).message}`);
+      }
     }
-    if (ko.length) toast('Suppression impossible', ko.slice(0, 3).join(' · ') + (ko.length > 3 ? '…' : ''), 'error');
+    if (plein.length) pourDeBon(host, plein, done);
+    if (ko.length > plein.length) toast('Suppression impossible', ko.slice(0, 3).join(' · ') + (ko.length > 3 ? '…' : ''), 'error');
     if (ko.length < l.length) {
       const back = gone.length > 0 && await undoRemove(gone), label = undoLabel();
       const t = l.length === 1 ? l[0].at(-1)! : `${l.length - ko.length} éléments`;
@@ -22,6 +27,17 @@ export function confirmRemove(host: HTMLElement, p: Path | Path[], done?: () => 
     }
     done && done();
   });
+}
+
+function pourDeBon(host: HTMLElement, l: Path[], done?: () => void): void {
+  const n = l.length === 1 ? `« ${l[0].at(-1)} »` : `ces ${l.length} éléments`;
+  ask(host, `Le disque est trop plein pour utiliser la corbeille. Supprimer définitivement ${n} ?`, null, async () => {
+    const ko: string[] = [];
+    for (const x of l) try { await fs().removeForGood!(x); } catch (e) { ko.push(`${x.at(-1)} : ${(e as Error).message}`); }
+    if (ko.length) toast('Suppression impossible', ko.slice(0, 3).join(' · ') + (ko.length > 3 ? '…' : ''), 'error');
+    else toast('Supprimé définitivement', l.length === 1 ? l[0].at(-1)! : `${l.length} éléments`);
+    done && done();
+  }, undefined, 'Supprimer définitivement');
 }
 
 /** Message d'erreur lisible pour une opération sur les fichiers. */

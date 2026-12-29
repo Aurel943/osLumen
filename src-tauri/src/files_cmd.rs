@@ -15,9 +15,9 @@ use tauri::{Emitter, Manager};
 const ANNULE: &str = "copie annulée";
 
 /// Avancement d'une copie : ce qui est fait, envoyé de temps en temps, et la demande d'arrêt.
-pub struct Suivi<'a> { octets: u64, fichiers: u64, /** Éléments que le disque d'arrivée n'accepte pas : la copie s'est faite sans eux, et le dit. */ laisses: u64, stop: &'a AtomicBool, dit: Instant, dire: &'a mut dyn FnMut(u64, u64) }
+pub struct Suivi<'a> { octets: u64, fichiers: u64, /** Éléments que le disque d'arrivée n'accepte pas : la copie s'est faite sans eux, et le dit. */ laisses: u64, /** Vers un autre disque : ce qui est en mémoire y est écrit au fur et à mesure. */ ailleurs: bool, stop: &'a AtomicBool, dit: Instant, dire: &'a mut dyn FnMut(u64, u64) }
 impl<'a> Suivi<'a> {
-    pub fn new(stop: &'a AtomicBool, dire: &'a mut dyn FnMut(u64, u64)) -> Self { Suivi { octets: 0, fichiers: 0, laisses: 0, stop, dit: Instant::now(), dire } }
+    pub fn new(stop: &'a AtomicBool, dire: &'a mut dyn FnMut(u64, u64)) -> Self { Suivi { octets: 0, fichiers: 0, laisses: 0, ailleurs: false, stop, dit: Instant::now(), dire } }
     fn continuer(&self) -> std::io::Result<()> { if self.stop.load(Ordering::Relaxed) { Err(std::io::Error::other(ANNULE)) } else { Ok(()) } }
     fn avance(&mut self, octets: u64, fichiers: u64) {
         self.octets += octets; self.fichiers += fichiers;
@@ -97,7 +97,7 @@ pub async fn fs_mesure(app: tauri::AppHandle, path: String) -> Result<Mesure, St
     tauri::async_runtime::spawn_blocking(move || mesurer(&resolve(&app, &path).or_else(|_| resolve_dir(&app, &path))?, 15)).await.map_err(|e| e.to_string())?
 }
 
-/// Sur un disque externe, écrit pour de vrai à cette cadence : la barre avance au rythme du disque, pas de la mémoire.
+/// D'un disque à l'autre, écrit pour de vrai à cette cadence : la barre avance au rythme du disque, pas de la mémoire.
 const ECRIRE_TOUS_LES: u64 = 32 << 20;
 
 /// Copie un fichier par son contenu (les droits ne passent pas toujours sur une clé FAT) et garde sa date.
@@ -118,7 +118,7 @@ fn copy_file(from: &Path, to: &Path, sur: bool, s: &mut Suivi) -> std::io::Resul
             let n = match a.read(&mut buf) { Ok(0) => break, Ok(n) => n, Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue, Err(e) => return Err(e) };
             b.write_all(&buf[..n])?;
             attente += n as u64;
-            if sur && attente >= ECRIRE_TOUS_LES { b.sync_data()?; attente = 0; }
+            if (sur || s.ailleurs) && attente >= ECRIRE_TOUS_LES { b.sync_data()?; attente = 0; }
             s.avance(n as u64, 0);
         }
     }
@@ -186,6 +186,14 @@ fn copy_tree(from: &Path, to: &Path, cut: bool, sur: bool, s: &mut Suivi) -> std
     Ok(())
 }
 
+/// Les deux chemins sont-ils sur des disques différents ?
+fn autre_disque(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    { use std::os::unix::fs::MetadataExt; matches!((a.symlink_metadata(), b.metadata()), (Ok(a), Ok(b)) if a.dev() != b.dev()) }
+    #[cfg(not(unix))]
+    { let _ = (a, b); true }
+}
+
 fn wipe(p: &Path) -> std::io::Result<()> {
     if p.symlink_metadata()?.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }
 }
@@ -193,7 +201,7 @@ fn wipe(p: &Path) -> std::io::Result<()> {
 pub(crate) fn io_text(e: &std::io::Error) -> String {
     match e.raw_os_error() {
         #[cfg(unix)]
-        Some(libc::ENOSPC) => "plus assez de place sur le disque".into(),
+        Some(libc::ENOSPC | libc::EDQUOT) => "plus assez de place sur le disque".into(),
         #[cfg(unix)]
         Some(libc::EFBIG) => "fichier trop gros pour ce disque (4 Go au plus sur une clé FAT32)".into(),
         #[cfg(unix)]
@@ -224,7 +232,10 @@ pub fn transfer(from: &Path, to: &Path, cut: bool, sur: bool, s: &mut Suivi) -> 
         return if cut && autre_casse(from, to) { par_etapes(from, to).map_err(|e| io_text(&e)) } else { Err("existe déjà".into()) };
     }
     if to.starts_with(from) { return Err("un dossier ne peut pas aller dans lui-même".into()); }
-    if cut && std::fs::rename(from, to).is_ok() { return Ok(()); }
+    if cut && std::fs::rename(from, to).is_ok() {
+        if sur { crate::sur::sync_dossier(to); crate::sur::sync_dossier(from); }
+        return Ok(());
+    }
     #[cfg(target_os = "linux")]
     if sur_telephone(to) {
         if let Err(e) = vers_telephone(from, to, s) {
@@ -239,8 +250,24 @@ pub fn transfer(from: &Path, to: &Path, cut: bool, sur: bool, s: &mut Suivi) -> 
     }
     if let Some(d) = to.parent().filter(|d| !d.to_string_lossy().contains("/gvfs/")) { crate::sur::nettoyer(d); }
     let tmp = crate::sur::provisoire(to);
-    if let Err(e) = copy_tree(from, &tmp, cut, sur, s).and_then(|()| std::fs::rename(&tmp, to)) {
-        let _ = wipe(&tmp);
+    let dossier = to.parent().ok_or("dossier inconnu")?;
+    s.ailleurs = autre_disque(from, dossier);
+    // D'un disque à l'autre, ou avant de retirer l'original : « terminé » veut dire écrit pour de bon. Une clé peut être
+    // débranchée, ou le courant coupé, aussitôt après. Sur le même disque, l'original est encore là.
+    let attendre = cut || sur || s.ailleurs;
+    let mut pose = false;
+    let r = crate::sur::Disque::ouvrir(dossier).and_then(|d| {
+        copy_tree(from, &tmp, cut, sur, s)?;
+        if attendre { d.vider()?; }
+        std::fs::rename(&tmp, to)?;
+        pose = true;
+        // Le nom définitif compte autant que le contenu : sans lui, la clé ne montre rien.
+        if attendre { d.vider()?; }
+        Ok(())
+    });
+    if let Err(e) = r {
+        // L'original est toujours là.
+        let _ = wipe(if pose { to } else { &tmp });
         return Err(io_text(&e));
     }
     if cut { wipe(from).map_err(|e| format!("copié, mais l’original n’a pas pu être retiré ({})", io_text(&e)))?; }
@@ -267,8 +294,10 @@ pub async fn fs_write(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -
     tauri::async_runtime::spawn_blocking(move || {
         let p = a_ecrire(&app, &path)?;
         #[cfg(target_os = "linux")]
-        if sur_telephone(&p) { return crate::sur::sur_place(&p, &b).map_err(|e| io_text(&e)); }
-        crate::sur::ecrire(&p, &b, None).map_err(|e| io_text(&e))
+        if sur_telephone(&p) { return crate::sur::d_un_bloc(&p, &b).map_err(|e| io_text(&e)); }
+        // Clé ou disque externe, peut-être débranché aussitôt : un dossier créé juste avant doit y être écrit lui aussi.
+        let disque = if path.starts_with("disque:") { p.parent().and_then(|d| crate::sur::Disque::ouvrir(d).ok()) } else { None };
+        crate::sur::ecrire(&p, &b, None).and_then(|()| disque.map_or(Ok(()), |d| d.vider())).map_err(|e| io_text(&e))
     }).await.map_err(|e| e.to_string())?
 }
 

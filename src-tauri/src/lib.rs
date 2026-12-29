@@ -16,6 +16,8 @@ mod drives_cmd;
 mod ecrans;
 mod capteurs;
 mod enregistrement;
+#[cfg(all(test, target_os = "linux"))]
+mod essai_coupure;
 mod exe_cmd;
 mod installer;
 mod files_cmd;
@@ -156,6 +158,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             trash_cmd::move_to_trash,
+            trash_cmd::fs_remove_definitif,
             trash_cmd::trash_can_list,
             trash_cmd::trash_list,
             trash_cmd::trash_restore,

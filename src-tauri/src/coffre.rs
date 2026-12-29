@@ -77,26 +77,35 @@ fn dechiffrer(k: &Cle, s: &str, role: &str) -> Option<Vec<u8>> {
     Some(c)
 }
 
+fn secours(p: &Path) -> PathBuf { p.with_extension("json.secours") }
+/// Fichier du coffre ; abîmé ou disparu, sa copie prend sa place. Jamais pris pour « pas encore de coffre » : un coffre vide
+/// remplacerait les mots de passe.
 fn lire(p: &Path) -> Result<Option<Fichier>, String> {
-    match std::fs::read(p) {
-        Ok(b) => serde_json::from_slice(&b).map(Some).map_err(|_| "le fichier du coffre est abîmé".into()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e.to_string()),
+    let f = |b: &[u8]| serde_json::from_slice::<Fichier>(b).ok();
+    let abime = match std::fs::read(p) {
+        Ok(b) => { if let Some(x) = f(&b) { return Ok(Some(x)); } true }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(e.to_string()),
+    };
+    let copie = match std::fs::read(secours(p)) { Ok(b) => Some(b), Err(e) if e.kind() == std::io::ErrorKind::NotFound => None, Err(e) => return Err(e.to_string()) };
+    match copie.as_deref().and_then(|b| f(b).map(|x| (b, x))) {
+        Some((b, x)) => {
+            if abime { let _ = std::fs::rename(p, p.with_extension("json.abime")); }
+            let _ = crate::sur::ecrire(p, b, Some(0o600));
+            Ok(Some(x))
+        }
+        None if abime || copie.is_some() => Err("le fichier du coffre est abîmé".into()),
+        None => Ok(None),
     }
 }
-/// Écrit à côté puis remplace d'un coup : une coupure de courant ne laisse jamais un coffre à moitié écrit.
+/// Remplace le coffre d'un seul coup, puis sa copie. La copie suit toujours : une plus ancienne s'ouvrirait encore avec un
+/// mot de passe changé depuis.
 fn ecrire(p: &Path, f: &Fichier) -> Result<(), String> {
-    use std::io::Write;
     if let Some(d) = p.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
-    let t = p.with_extension("nouveau");
-    let _ = std::fs::remove_file(&t);
-    let mut o = std::fs::OpenOptions::new();
-    o.write(true).create_new(true);
-    #[cfg(unix)]
-    { use std::os::unix::fs::OpenOptionsExt; o.mode(0o600); }
-    let mut h = o.open(&t).map_err(|e| e.to_string())?;
-    h.write_all(&serde_json::to_vec(f).map_err(|e| e.to_string())?).and_then(|_| h.sync_all()).map_err(|e| e.to_string())?;
-    std::fs::rename(&t, p).map_err(|e| e.to_string())
+    let b = serde_json::to_vec(f).map_err(|e| e.to_string())?;
+    crate::sur::ecrire(p, &b, Some(0o600)).map_err(|e| crate::files_cmd::io_text(&e))?;
+    if crate::sur::ecrire(&secours(p), &b, Some(0o600)).is_err() { let _ = std::fs::remove_file(secours(p)); }
+    Ok(())
 }
 
 impl Coffre {
@@ -376,6 +385,31 @@ pub async fn vault_export(app: tauri::AppHandle) -> Result<String, String> { ave
 mod tests {
     use super::*;
     fn e(site: &str, user: &str, p: &str) -> Entree { Entree { site: site.into(), user: user.into(), password: p.into(), ..Default::default() } }
+
+    #[test]
+    fn un_coffre_abime_ou_disparu_revient() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("coffre.json");
+        let mut c = Coffre::default();
+        c.creer(&p, "un").unwrap();
+        c.garder(&p, Entree { site: "exemple.fr".into(), user: "moi".into(), password: "x".into(), ..Default::default() }).unwrap();
+        // Coupé au milieu, puis vidé, puis disparu : la copie prend le relais, jamais un coffre neuf et vide.
+        let entier = std::fs::read(&p).unwrap();
+        for contenu in [Some(&entier[..40]), Some(&[][..]), None] {
+            match contenu { Some(b) => std::fs::write(&p, b).unwrap(), None => std::fs::remove_file(&p).unwrap() }
+            let mut c = Coffre::default();
+            c.suivre_compte(&p, "un").unwrap();
+            assert_eq!(c.pour("exemple.fr").len(), 1);
+            assert_eq!(std::fs::read(&p).unwrap(), entier);
+        }
+        // Mot de passe changé : l'ancien n'ouvre plus la copie non plus.
+        assert!(c.changer(&p, "un", "deux").unwrap());
+        std::fs::remove_file(&p).unwrap();
+        assert!(!Coffre::default().ouvrir(&p, "un").unwrap() && Coffre::default().ouvrir(&p, "deux").unwrap());
+        // Les deux abîmés : une erreur, pas un nouveau coffre par-dessus.
+        for f in [p.clone(), secours(&p)] { std::fs::write(f, "{").unwrap(); }
+        assert!(Coffre::default().suivre_compte(&p, "deux").is_err() && std::fs::read(&p).unwrap() == b"{");
+    }
 
     #[test]
     fn coffre_complet() {

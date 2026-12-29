@@ -1,0 +1,12 @@
+# Lumen OS : une mise à jour coupée (courant, arrêt forcé) est terminée au démarrage suivant, avant l'écran de connexion.
+[Unit]
+Description=Fin d’une mise à jour interrompue
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=display-manager.service lumen-pilotes.service apt-daily.service apt-daily-upgrade.service
+ConditionPathExists=!/run/live/medium
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/libexec/lumen-os/lumen-maj interrompue
+ExecStart=-/usr/libexec/lumen-os/lumen-maj reparer
+TimeoutStartSec=15min

@@ -5,4 +5,5 @@ ConditionPathExists=!/run/live/medium
 
 [Service]
 Type=oneshot
+ExecStart=-/usr/libexec/lumen-os/lumen-place garder
 ExecStart=/usr/libexec/lumen-os/lumen-maj complements

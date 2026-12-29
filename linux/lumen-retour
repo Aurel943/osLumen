@@ -49,6 +49,16 @@ decrire() { # sous-volume motif : ce que contient la copie
   v="$(sed -n '/^Package: lumen-os$/,/^$/s/^Version: //p' "$1/var/lib/dpkg/status" 2>/dev/null | head -1)"
   printf '%s|%s\n' "$v" "$2" > "$1/etc/lumen-retour"
 }
+poser() { cp "$1" "$2.nouveau"; chmod 644 "$2.nouveau"; mv "$2.nouveau" "$2"; } # jamais un menu à moitié écrit
+# Le sous-volume $1 devient le système, et l'ancien système prend le nom $1. D'un seul geste : une coupure de courant entre
+# deux renommages laisserait l'ordinateur sans système à démarrer.
+echanger() {
+  if ! mv --exchange -T "$1" "$H/@" 2>/dev/null; then
+    # Avant coreutils 9.5 (Lumen OS n'est pas installé ainsi depuis son image) : deux gestes, à la suite.
+    mv -T "$H/@" "$H/@ancien"; mv -T "$1" "$H/@"; mv -T "$H/@ancien" "$1"
+  fi
+  btrfs filesystem sync "$H" >/dev/null
+}
 # Liste pour l'interface et entrées du menu de démarrage, écrites dans le système principal (@) et dans celui en cours.
 publier() {
   t="$(mktemp)"; m="$(mktemp)"
@@ -74,8 +84,8 @@ publier() {
   done
   for d in "$H/@" ""; do
     mkdir -p "$d/var/lib/lumen-os"
-    cp "$t" "$d/var/lib/lumen-os/retours"; chmod 644 "$d/var/lib/lumen-os/retours"
-    if [ -d "$d/boot/grub" ]; then cp "$m" "$d/boot/grub/lumen-retour.cfg"; chmod 644 "$d/boot/grub/lumen-retour.cfg"; fi
+    poser "$t" "$d/var/lib/lumen-os/retours"
+    if [ -d "$d/boot/grub" ]; then poser "$m" "$d/boot/grub/lumen-retour.cfg"; fi
   done
   rm -f "$t" "$m"
   sync -f "$H"
@@ -125,10 +135,12 @@ case "${1:-}" in
     if [ -d "$H/@nouveau" ]; then btrfs subvolume delete "$H/@nouveau" >/dev/null; fi
     btrfs subvolume snapshot "$H/@retour-$2" "$H/@nouveau" >/dev/null
     modules "$H/@" "$H/@nouveau"
-    rm -f "$H/@nouveau/etc/lumen-retour"
     decrire "$H/@" "Avant le retour en arrière"
-    mv "$H/@" "$H/@retour-$n"
-    mv "$H/@nouveau" "$H/@"
+    # Coupé avant l'échange, il reste une copie de trop, sans danger.
+    mv -T "$H/@nouveau" "$H/@retour-$n"
+    btrfs filesystem sync "$H" >/dev/null
+    echanger "$H/@retour-$n"
+    rm -f "$H/@/etc/lumen-retour"
     publier ;;
   garder)
     a="$(racine)"
@@ -136,8 +148,10 @@ case "${1:-}" in
     n="$(nouvel_id)"
     modules "$H/@" "$H$a"
     decrire "$H/@" "Avant le retour en arrière"
-    mv "$H/@" "$H/@retour-$n"
-    mv "$H$a" "$H/@"
+    btrfs filesystem sync "$H" >/dev/null
+    echanger "$H$a"
+    # L'état écarté porte pour l'instant le nom de la copie gardée : il prend sa vraie date.
+    mv -T "$H$a" "$H/@retour-$n"
     rm -f "$H/@/etc/lumen-retour"
     publier ;;
   supprimer)

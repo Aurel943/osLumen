@@ -47,7 +47,41 @@ pub async fn move_to_trash(app: tauri::AppHandle, path: String) -> Result<(), St
     // À part : sur un disque lent, l'interface ne doit pas se figer.
     tauri::async_runtime::spawn_blocking(move || {
         let target = crate::files_cmd::resolve(&app, &path)?;
-        trash::delete(&target).map_err(|e| format!("corbeille indisponible : {e}"))
+        let debut = std::time::SystemTime::now();
+        trash::delete(&target).map_err(|e| {
+            #[cfg(target_os = "linux")]
+            if let (Ok(home), Some(nom)) = (app.path().home_dir(), target.file_name()) { retirer_fiche(&corbeille_de(&home), &nom.to_string_lossy(), debut); }
+            #[cfg(not(target_os = "linux"))]
+            let _ = debut;
+            match &e {
+                trash::Error::FileSystem { source, .. } if matches!(source.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded) => PLEIN.into(),
+                _ => format!("corbeille indisponible : {e}"),
+            }
+        })
+    }).await.map_err(|e| e.to_string())?
+}
+/// Disque si plein que la corbeille ne peut plus rien noter (reconnu par src/fs/tauri.ts, qui propose de supprimer pour de bon).
+const PLEIN: &str = "corbeille : plus assez de place";
+
+#[cfg(target_os = "linux")]
+fn corbeille_de(home: &Path) -> PathBuf { std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home.join(".local/share")).join("Trash") }
+/// Envoi raté : la fiche commencée pour cet élément est retirée, sinon la corbeille montrerait un élément qui n'y est pas.
+#[cfg(target_os = "linux")]
+fn retirer_fiche(corbeille: &Path, nom: &str, debut: std::time::SystemTime) {
+    for e in std::fs::read_dir(corbeille.join("info")).into_iter().flatten().flatten() {
+        let n = e.file_name(); let n = n.to_string_lossy();
+        let Some(x) = n.strip_suffix(".trashinfo").filter(|x| x.starts_with(nom)) else { continue };
+        let recente = e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t + std::time::Duration::from_secs(1) >= debut);
+        if recente && corbeille.join("files").join(x).symlink_metadata().is_err() { let _ = std::fs::remove_file(e.path()); }
+    }
+}
+/// Supprime sans passer par la corbeille : seulement quand elle est refusée faute de place, après une question à part.
+#[tauri::command]
+pub async fn fs_remove_definitif(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = crate::files_cmd::resolve(&app, &path)?;
+        let m = p.symlink_metadata().map_err(|e| e.to_string())?;
+        if m.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) }.map_err(|e| crate::files_cmd::io_text(&e))
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -234,6 +268,21 @@ mod tests {
         fs::create_dir_all(d.path().join("Documents/Projets")).unwrap();
         fs::write(d.path().join("Documents/note.txt"), "x").unwrap();
         d
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn un_envoi_rate_ne_laisse_pas_de_fiche() {
+        let d = tempfile::tempdir().unwrap();
+        let (i, f) = (d.path().join("info"), d.path().join("files"));
+        fs::create_dir_all(&i).unwrap(); fs::create_dir_all(&f).unwrap();
+        // Une ancienne du même nom, encore dans la corbeille ; celle de l'envoi raté ; celle d'un autre élément.
+        for n in ["lettre.txt", "lettre.txt.2", "autre"] { fs::write(i.join(format!("{n}.trashinfo")), "").unwrap(); }
+        fs::write(f.join("lettre.txt"), "x").unwrap();
+        retirer_fiche(d.path(), "lettre.txt", std::time::SystemTime::now());
+        let mut l: Vec<_> = fs::read_dir(&i).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        l.sort();
+        assert_eq!(l, ["autre.trashinfo", "lettre.txt.trashinfo"]);
     }
 
     #[test]

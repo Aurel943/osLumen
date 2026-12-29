@@ -17,6 +17,17 @@ export function batteryDue(level: number, charging: boolean, done: number): { al
   return t < done && t !== 100 ? { alert: t, done: t } : { alert: null, done };
 }
 
+/**
+ * Place libre à signaler : 1, presque plein (moins de 5 %, 5 Go au plus) ; 2, plein (moins de 500 Mo). Chaque niveau est
+ * annoncé une fois ; il peut l'être de nouveau quand la place est vraiment revenue (moitié plus que le seuil).
+ */
+export function placeDue(libre: number, total: number, dit: number): { alert: 1 | 2 | null; dit: number } {
+  const seuils = [Math.min(5e9, total * .05), Math.min(5e8, total * .02)];
+  const niveau = (marge: number) => (libre < seuils[1] * marge ? 2 : libre < seuils[0] * marge ? 1 : 0);
+  const n = niveau(1);
+  return n > dit ? { alert: n as 1 | 2, dit: n } : { alert: null, dit: Math.min(dit, niveau(1.5)) };
+}
+
 /** L'heure t (« HH:MM ») est dans la plage [de, à[, qui peut passer minuit. */
 export const inRange = (t: string, from: string, to: string): boolean => (from === to ? false : from < to ? t >= from && t < to : t >= from || t < to);
 

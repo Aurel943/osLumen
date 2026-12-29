@@ -116,6 +116,8 @@ export interface FileSystem {
   copy(p: Path, dir: Path, o?: Options): Promise<string>;
   /** Envoie à la corbeille quand c'est possible ; sinon supprime définitivement. */
   remove(p: Path): Promise<'trash' | 'deleted'>;
+  /** Appli : supprime sans corbeille, quand `remove` échoue avec FsError('full') : la corbeille n'a plus la place de rien noter. */
+  removeForGood?(p: Path): Promise<void>;
   /** Chemins dont le nom contient q (sans casse), au plus limit ; seulement sous `from` s'il est donné. */
   search(q: string, limit: number, from?: Path): Promise<Path[]>;
   /** Documents dont le texte contient tous les mots de q (3 lettres au moins), avec le passage trouvé. */
