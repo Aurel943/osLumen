@@ -374,7 +374,7 @@ export function initFiles(w: Win, start?: unknown): void {
   };
   const zip = async (p: Path) => {
     toast('Compression en cours…', p.at(-1), null);
-    try { const { compressZip } = await import('../../fs/archive'); const n = await compressZip(p); sel.clear(); sel.add(n); r(); toast('Archive créée', n); }
+    try { const { compressZip } = await import('../../fs/archive'); let l = 0; const n = await compressZip(p, x => { l = x; }); sel.clear(); sel.add(n); r(); toast('Archive créée', n + (l ? ` · sans ${l} fichier${l > 1 ? 's' : ''} caché${l > 1 ? 's' : ''}` : '')); }
     catch (err) { toast('Compression impossible', errText(err), 'error'); }
   };
   const sorts = (): MenuItem[] => [...SORTS.map(([k, n]): MenuItem => [n, () => setView({ sort: k }), { on: V().sort === k }]), '-', [V().desc ? 'Ordre croissant' : 'Ordre décroissant', () => setView({ desc: !V().desc })]];

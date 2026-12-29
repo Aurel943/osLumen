@@ -3,7 +3,7 @@ import { $, esc, h } from '../../core/dom';
 import { G } from '../../core/glyphs';
 import { fs, type Path } from '../../fs';
 import { pageRange, printNode } from '../../system/print';
-import { ask } from '../../wm/dialog';
+import { ask, askSecret } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
 import { inTauri } from '../../core/env';
 import { choisir } from '../choisir';
@@ -114,12 +114,16 @@ ${inTauri() ? '' : '<label class="pick">Depuis cet appareil…<input type="file"
     prn.hidden = loupe.hidden = true; pg.textContent = '';
     pages.innerHTML = '<p class="msg">Ouverture…</p>';
     const g = gen;
+    let refuse = false;
     try {
       lib = await import('pdfjs-dist');
       lib.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
       if (g !== gen) return;
       void task?.destroy();
-      const t = task = lib.getDocument({ data }), d = await t.promise;
+      const t = task = lib.getDocument({ data }), d = await (t.onPassword = (rendre: (m: string | Error) => void, raison: number) => {
+        if (t !== task) return;
+        askSecret(w.el, raison === 2 ? 'Mot de passe incorrect. Réessayez.' : `« ${name} » est protégé par un mot de passe.`, rendre, () => { refuse = true; rendre(new Error('annulé')); });
+      }, t.promise);
       if (t !== task) return;
       doc = d; pages.innerHTML = ''; pages.scrollTop = 0;
       pg.textContent = `Page 1 sur ${d.numPages}`;
@@ -127,6 +131,7 @@ ${inTauri() ? '' : '<label class="pick">Depuis cet appareil…<input type="file"
       await layout();
     } catch (e) {
       if (doc || g !== gen) return;
+      if (refuse) { pages.innerHTML = '<p class="msg">Ce PDF est protégé : il faut son mot de passe pour l’ouvrir.</p>'; return; }
       pages.innerHTML = `<p class="msg">Ce PDF ne peut pas être ouvert (${esc(e instanceof Error ? e.message : e)}).</p>`;
     }
   };
@@ -343,7 +348,7 @@ ${inTauri() ? '' : '<label class="pick">Depuis cet appareil…<input type="file"
     else if (e.shiftKey && k.startsWith('arrow')) return;
     else if (k === '+' || k === '=') zoomer(1.2);
     else if (k === '-') zoomer(1 / 1.2);
-    else if (k === '0') { fit = true; void layout(); }
+    else if (k === '0' || e.code === 'Digit0') { fit = true; void layout(); }
     else if (k === 'home') pages.scrollTop = 0;
     else if (k === 'end') pages.scrollTop = pages.scrollHeight;
     else if (k === 'pagedown' || (k === ' ' && !e.shiftKey && !(e.target as Element).closest('button'))) pages.scrollBy({ top: pages.clientHeight * .9, behavior: 'smooth' });

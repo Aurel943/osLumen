@@ -1136,10 +1136,15 @@ function miseEnForme(t, genre) {
     const c = t[i];
     if (chaine) { out += c; if (c === '\\') { out += t[++i] || ''; } else if (c === chaine) chaine = null; continue; }
     if (c === '"' || c === "'" || c === '`') { chaine = c; out += c; continue; }
+    if (c === '/' && (t[i + 1] === '/' || t[i + 1] === '*')) {
+      // Commentaire recopié tel quel : sa fin de ligne compte, et ses apostrophes n'ouvrent pas de texte.
+      const bloc = t[i + 1] === '*', f = t.indexOf(bloc ? '*/' : '\n', i + 2), fin = f < 0 ? t.length : bloc ? f + 2 : f;
+      out += t.slice(i, fin) + '\n' + '  '.repeat(ind); i = t[fin] === '\n' ? fin : fin - 1; continue;
+    }
     if (c === '{') { ind++; out += '{\n' + '  '.repeat(ind); }
     else if (c === '}') { ind = Math.max(0, ind - 1); out = out.trimEnd() + '\n' + '  '.repeat(ind) + '}'; }
     else if (c === ';') out += ';\n' + '  '.repeat(ind);
-    else if (c === '\n') continue;
+    else if (c === '\n') { if (i && !';{\n'.includes(t[i - 1])) out += '\n' + '  '.repeat(ind); }
     else out += c;
   }
   return out;
@@ -1160,11 +1165,13 @@ addEventListener('keydown', e => {
   if (e.key === 'F12') { e.preventDefault(); e.stopImmediatePropagation(); commande('panneau'); return; }
   if (viser && e.key === 'Escape') { e.preventDefault(); finVisee(); return; }
   if (!m) return;
-  const c = e.code;
+  // La lettre M n'est pas à la même place sur un clavier français : la lettre tapée compte aussi.
+  const c = e.code, lettreM = c === 'KeyM' || (e.key || '').toLowerCase() === 'm';
   // Ctrl+Maj+I (Cmd+Option+I sur Mac) : Inspecteur web du moteur ; Ctrl+Maj+M : mode appareil.
   if ((e.shiftKey && c === 'KeyI') || (e.metaKey && e.altKey && c === 'KeyI')) { e.preventDefault(); e.stopImmediatePropagation(); go('inspecter'); }
-  else if ((e.shiftKey && c === 'KeyM') || (e.metaKey && e.altKey && c === 'KeyM')) { e.preventDefault(); e.stopImmediatePropagation(); go('appareil'); }
+  else if ((e.shiftKey && lettreM) || (e.metaKey && e.altKey && c === 'KeyM')) { e.preventDefault(); e.stopImmediatePropagation(); go('appareil'); }
   else if ((e.shiftKey || e.altKey) && c === 'KeyJ' || (e.altKey && c === 'KeyC')) { e.preventDefault(); e.stopImmediatePropagation(); commande('console'); }
   else if (e.shiftKey && c === 'KeyC') { e.preventDefault(); e.stopImmediatePropagation(); commande('viser'); }
-  else if (c === 'KeyU' && !e.shiftKey) { e.preventDefault(); e.stopImmediatePropagation(); commande('source'); }
+  // Dans un texte mis en forme (messagerie, documents en ligne), Ctrl+U souligne.
+  else if (c === 'KeyU' && !e.shiftKey && !(e.target && e.target.isContentEditable)) { e.preventDefault(); e.stopImmediatePropagation(); commande('source'); }
 }, true);

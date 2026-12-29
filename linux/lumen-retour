@@ -13,7 +13,7 @@ set -eu
 export LC_ALL=C
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 GARDER=5            # copies conservées
-LIBRE_MIN=3000000   # Ko : en dessous, les plus anciennes copies sont effacées, ou aucune n'est prise
+LIBRE_MIN=3000000   # Ko : en dessous, les copies sont effacées sauf la plus récente, ou aucune n'est prise
 H=""
 
 stop() { echo "$1" >&2; exit 1; }
@@ -83,7 +83,8 @@ publier() {
 creer() {
   n=0
   for i in $(copies); do n=$((n + 1)); if [ "$n" -ge "$GARDER" ]; then effacer "$i"; fi; done
-  for i in $(copies | sort); do [ "$(libre)" -lt "$LIBRE_MIN" ] || break; effacer "$i"; btrfs subvolume sync "$H" >/dev/null 2>&1 || true; done
+  # La plus récente reste toujours : sans elle, plus aucun retour ne serait possible.
+  for i in $(copies | sed 1d | sort); do [ "$(libre)" -lt "$LIBRE_MIN" ] || break; effacer "$i"; btrfs subvolume sync "$H" >/dev/null 2>&1 || true; done
   if [ "$(libre)" -lt "$LIBRE_MIN" ]; then publier; stop "pas assez de place pour garder une copie du système"; fi
   i="$(nouvel_id)"
   btrfs subvolume snapshot "$H$(racine)" "$H/@retour-$i" >/dev/null

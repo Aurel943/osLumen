@@ -112,7 +112,7 @@ describe('transferts', () => {
       const c = document.querySelector<HTMLElement>('.copie')!;
       expect(c.querySelector('b')!.textContent).toBe('Copie de 3 éléments vers « B »');
       c.querySelector('button')!.click();
-      expect(await t).toEqual({ ko: [], annule: true });
+      expect(await t).toEqual({ ko: [], laisses: 0, annule: true });
       expect([finis, n, document.querySelector('.copie')]).toEqual([[0], 2, null]);
     } finally { vi.useRealTimers(); }
   });

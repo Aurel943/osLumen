@@ -76,3 +76,11 @@ describe('assistant sans modèle', () => {
 
   it.each(['mode nuit', 'volume', 'facture', 'éteins la lumière du salon', 'raconte une histoire', 'pourquoi le ciel est bleu ?', 'mars', 'écris un mail à mon patron', 'annule mon abonnement', 'rappelle-moi', 'lun', ''])('ne devine pas : %s', s => expect(c(s)).toBeNull());
 });
+
+it('alarme : le jour demandé, et « dans 8 heures » n’est pas 8 h du matin', () => {
+  expect(c('réveille-moi samedi à 8 h')).toMatchObject({ t: 'alarme', heure: '08:00', date: '2026-11-14' });
+  expect(c('réveille-moi à 7 h demain')).toMatchObject({ t: 'alarme', heure: '07:00', date: '2026-11-12' });
+  expect(c('réveille-moi dans 8 heures')).toMatchObject({ t: 'alarme', heure: '22:20', date: '2026-11-11' });
+  expect(c('réveille-moi dans 20 minutes')).toMatchObject({ t: 'alarme', heure: '14:40' });
+  expect(c('réveille-moi à 30 h')).toBeNull();
+});

@@ -20,7 +20,7 @@ addEventListener('keydown', e => {
     else if (k === 'p') c = 'imprimer';
     else if (k === '+' || k === '=') c = 'zoom+';
     else if (k === '-') c = 'zoom-';
-    else if (k === '0') c = 'zoom0';
+    else if (k === '0' || e.code === 'Digit0') c = 'zoom0';
     else if (k === 'r') c = 'reload';
     else if (k === '[' || (k === 'arrowleft' && e.metaKey)) c = 'back';
     else if (k === ']' || (k === 'arrowright' && e.metaKey)) c = 'forward';

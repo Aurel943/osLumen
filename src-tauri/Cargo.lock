@@ -2056,6 +2056,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-updater",
  "tempfile",
+ "tokio",
  "trash",
  "webkit2gtk",
  "windows",

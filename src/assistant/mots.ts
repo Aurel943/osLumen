@@ -45,7 +45,8 @@ export function heure(f: Phrase, avant = 'a|vers|pour|des'): string | null {
   else {
     r = f.ote(new RegExp(`(?:(?:${avant}) )?(\\d{1,2}) ?(?:h|heures?|:) ?(?:\\d{2})?${suite}`));
     if (!r) return null;
-    h = +r[1]; m = +(/(?:h|:|heures?) ?(\d{2})/.exec(r[0])?.[1] ?? 0);
+    h = +r[1]; if (h > 24) return null;
+    m = +(/(?:h|:|heures?) ?(\d{2})/.exec(r[0])?.[1] ?? 0);
   }
   const s = r[2] ?? '';
   if (s.includes('demi')) m = 30; else if (s === 'et quart') m = 15;

@@ -28,7 +28,7 @@ export interface Mesure { taille: number; fichiers: number; dossiers: number; cr
 /** Ce qui est déjà copié de l'élément en cours. */
 export interface Avance { octets: number; fichiers: number }
 /** Copie ou déplacement : nom à l'arrivée, avancement (vrais fichiers seulement) et arrêt (FsError('cancel')). */
-export interface Options { nom?: string; avance?: (a: Avance) => void; signal?: AbortSignal }
+export interface Options { nom?: string; avance?: (a: Avance) => void; signal?: AbortSignal; /** Raccourcis ou éléments cachés que le disque d'arrivée n'a pas acceptés. */ laisses?: (n: number) => void }
 
 /** Élément de la corbeille. */
 export interface TrashItem {

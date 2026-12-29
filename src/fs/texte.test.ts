@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decoderTexte, memeNom, nomRefuse, plier } from './texte';
+import { decoderTexte, formeTexte, rendreForme, memeNom, nomRefuse, plier } from './texte';
 
 describe('caractères spéciaux', () => {
   it('lit les textes UTF-8, UTF-16 et Windows-1252', () => {
@@ -26,4 +26,10 @@ describe('caractères spéciaux', () => {
     expect(plier('Été à Noël — Œuvre')).toBe('ete a noel — oeuvre');
     expect(plier('Cafe\u0301')).toBe('cafe');
   });
+});
+
+it('rend au fichier ses fins de ligne et sa marque', () => {
+  const tour = (s: string) => { const b = new TextEncoder().encode(s), t = decoderTexte(b); return rendreForme(t.replace(/\r\n?/g, '\n'), formeTexte(b, t)); };
+  for (const s of ['a\r\nb\r\n', 'a\nb', '\ufeffa\r\nb', 'a\rb', 'seul', '']) expect(tour(s)).toBe(s);
+  expect(tour('a\r\nb\r\nc\n')).toBe('a\r\nb\r\nc\r\n');
 });

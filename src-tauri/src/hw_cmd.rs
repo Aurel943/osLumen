@@ -85,17 +85,39 @@ pub async fn bt_action(mac: String, action: String) -> Result<(), String> {
             if out.contains(ok_text) || (o.status.success() && !out.contains("Failed")) { Ok(()) } else { Err(cmd.to_string()) }
         };
         match action.as_str() {
-            "pair" => {
-                step("pair", "Pairing successful", 30).map_err(|_| "association refusée : mettez l’appareil en mode association et réessayez".to_string())?;
-                let _ = step("trust", "trust succeeded", 5);
-                step("connect", "Connection successful", 20).map_err(|_| "associé, mais la connexion a échoué : réessayez « Connecter »".into())
-            }
             "connect" => step("connect", "Connection successful", 20).map_err(|_| "connexion impossible : l’appareil est-il allumé et à portée ?".into()),
             "disconnect" => step("disconnect", "Successful disconnected", 10).map_err(|_| "déconnexion impossible".into()),
             "remove" => step("remove", "Device has been removed", 10).map_err(|_| "impossible d’oublier cet appareil".into()),
             _ => Err("action inconnue".into()),
         }
     }).await
+}
+
+/// Associe un appareil, puis s'y connecte. Les codes à montrer ou à saisir partent dans l'événement « lumen:bt ».
+#[tauri::command]
+pub async fn bt_pair(app: tauri::AppHandle, mac: String) -> Result<(), String> {
+    need("bluetoothctl", "bluez")?;
+    if !valid_mac(&mac) { return Err("appareil inconnu".into()); }
+    #[cfg(target_os = "linux")]
+    {
+        use tauri::Emitter;
+        let c = zbus::Connection::system().await.map_err(|_| "Bluetooth indisponible")?;
+        let a = app.clone();
+        let r = crate::bt_agent::associer(&c, &mac, std::time::Duration::from_secs(12), Box::new(move |d| { let _ = a.emit("lumen:bt", d); })).await;
+        let _ = app.emit("lumen:bt", crate::bt_agent::Demande { genre: "fin", code: String::new() });
+        r?;
+        bt_action(mac, "connect".into()).await.map_err(|_| "associé, mais la connexion a échoué : réessayez « Connecter »".into())
+    }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = app; Err("non disponible ici".into()) }
+}
+/// Réponse à une question de l'association ; sans `code`, la personne renonce.
+#[tauri::command]
+pub async fn bt_reponse(mac: String, code: Option<String>) {
+    #[cfg(target_os = "linux")]
+    if code.is_some() { crate::bt_agent::repondre(code); } else if valid_mac(&mac) { crate::bt_agent::annuler(&mac).await; }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (mac, code);
 }
 
 // ---------------------------------------------------------------- Écrans

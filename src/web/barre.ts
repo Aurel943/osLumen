@@ -537,7 +537,7 @@ document.addEventListener('keydown', e => {
   const c = e.code, macAlt = e.metaKey && e.altKey;
   if (e.key === 'F12') a = 'dev:panneau';
   else if (m && ((e.shiftKey && c === 'KeyI') || (macAlt && c === 'KeyI'))) a = 'inspecter';
-  else if (m && ((e.shiftKey && c === 'KeyM') || (macAlt && c === 'KeyM'))) a = 'appareil';
+  else if (m && ((e.shiftKey && (c === 'KeyM' || e.key.toLowerCase() === 'm')) || (macAlt && c === 'KeyM'))) a = 'appareil';
   else if (m && (((e.shiftKey || e.altKey) && c === 'KeyJ') || (e.altKey && c === 'KeyC'))) a = 'dev:console';
   else if (m && e.shiftKey && c === 'KeyC') a = 'dev:viser';
   else if (m && !e.shiftKey && c === 'KeyU') a = 'dev:source';
@@ -550,7 +550,7 @@ document.addEventListener('keydown', e => {
     else if (k === 'd') a = 'favori';
     else if (k === '+' || k === '=') a = 'zoom+';
     else if (k === '-') a = 'zoom-';
-    else if (k === '0') a = 'zoom0';
+    else if (k === '0' || e.code === 'Digit0') a = 'zoom0';
     else if (k === 'r') a = 'reload';
     else if (k === 'tab') a = e.shiftKey ? 'precedent' : 'suivant';
     else if (k === 'n') a = e.shiftKey ? 'prive' : 'fenetre';

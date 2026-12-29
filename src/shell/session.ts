@@ -35,8 +35,14 @@ export const accountLock = (): LockInfo | null => (acct?.account ? acct : null);
 export const lockSecured = (): boolean => !!accountLock() || hasPin();
 
 /** Pendant le verrouillage, rien derrière l'écran ne reçoit le clavier (Tab) ni la souris. */
+const DEVANT = ['lock', 'boot', 'sleep', 'off', 'ring', 'kbdx'];
+const figer = (el: Node, on = true): void => { if (el instanceof HTMLElement && !DEVANT.includes(el.id)) el.inert = on; };
+/** Ce qui s'ouvre une fois l'écran verrouillé (question, avertissement) attend aussi derrière. */
+const arrivees = new MutationObserver(l => l.forEach(m => m.addedNodes.forEach(n => figer(n))));
 function setInert(on: boolean): void {
-  for (const el of document.body.children) if (!['lock', 'boot', 'sleep', 'off', 'ring', 'kbdx'].includes(el.id)) (el as HTMLElement).inert = on;
+  document.body.classList.toggle('verrouille', on);
+  if (on) arrivees.observe(document.body, { childList: true }); else arrivees.disconnect();
+  for (const el of document.body.children) figer(el, on);
 }
 
 /** Lève le verrouillage côté système, puis ouvre le bureau ; false si le mot de passe est refusé. */
@@ -56,6 +62,8 @@ function enter(): void {
   setInert(false);
   $('#lock').classList.remove('ask');
   $('#lock').classList.add('up');
+  // Question posée pendant le verrouillage : elle prend le clavier, une fois finie la frappe qui déverrouille.
+  setTimeout(() => [...document.querySelectorAll<HTMLElement>('body>.dlg form')].at(-1)?.focus(), 30);
   if (!greeted) {
     greeted = true;
     restoreSession();

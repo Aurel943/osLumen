@@ -31,3 +31,11 @@ describe('alarmes', () => {
     expect([[], [4, 0, 1, 2, 3], [5, 6], [0, 2]].map(daysText)).toEqual(['Une seule fois', 'Du lundi au vendredi', 'Le week-end', 'lun. mer.']);
   });
 });
+
+it('une alarme pour un jour précis attend ce jour', () => {
+  const now = new Date(2026, 11, 29, 6, 0), a = arm({ id: 'x', time: '08:00', days: [], label: '', on: true, date: '2027-01-02' }, now);
+  expect(alarmDue(a, new Date(2026, 11, 30, 8, 0))).toBe(false);
+  expect(alarmDue(a, new Date(2027, 0, 2, 8, 1))).toBe(true);
+  // Remise en marche après coup : au prochain passage de l'heure.
+  expect(arm(a, new Date(2027, 0, 3, 6, 0)).date).toBeUndefined();
+});

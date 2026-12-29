@@ -1,8 +1,9 @@
 /** Textes du Bloc-notes pas encore enregistrés, gardés pour être retrouvés après un plantage ou une coupure (clé « brouillons »). */
 import { store } from '../../core/store';
 import type { Path } from '../../fs';
+import type { Forme } from '../../fs/texte';
 
-export interface Draft { path: Path | null; text: string; at: number }
+export interface Draft { path: Path | null; text: string; at: number; /** Fins de ligne et marque du fichier d'origine. */ forme?: Forme }
 type All = Record<string, Draft>;
 /** Au-delà, un texte n'est pas gardé : le stockage du navigateur est limité. */
 const MAX = 1_000_000;

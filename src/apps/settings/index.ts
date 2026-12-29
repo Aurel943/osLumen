@@ -80,6 +80,8 @@ const CATS: [Cat, string, string, string][] = [
   ['systeme', 'Système', G.settings, '#5f6e7d'], ['admin', 'Administration', G.admin, '#3a6ea5'], ['maj', 'Mises à jour', G.update, '#2a9d8f'], ['donnees', 'Sauvegarde', G.save, '#ff7a59']
 ];
 
+/** Ce que la personne a écrit elle-même : revenir aux réglages de départ n'y touche pas. */
+const PERSONNEL = ['events', 'alarmes', 'brouillons', 'widget.note'];
 /** Taille de l'affichage : bornes, en %. */
 const ZMIN = 50, ZMAX = 400;
 
@@ -153,7 +155,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       + disksSection(),
     admin: adminSection,
     maj: () => group('Mises à jour', updatesCard(app)) + firmwareSection() + rollbackSection(),
-    donnees: () => backupSection() + versionsSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
+    donnees: () => backupSection() + versionsSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers, votre agenda, vos alarmes et vos notes ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
   };
 
   /** Montre la catégorie choisie ou, pendant une recherche, les cartes trouvées dans toutes les catégories. */
@@ -239,8 +241,8 @@ export function initSettings(w: Win, arg?: unknown): void {
     else if ('reset' in d) {
       // En mode Tauri, la réinitialisation ne touche jamais aux vrais fichiers.
       const f = fs();
-      return ask(w.el, f.reset ? 'Tout réinitialiser ? Vos fichiers seront supprimés.' : 'Revenir aux réglages de départ ?', null, async () => {
-        store.clear(); oublier(); oublierNotifs(); resetSettings(); checkDnd(); emit('espaces'); apply(); emit('epingles'); void suivreEcrans();
+      return ask(w.el, f.reset ? 'Tout réinitialiser ? Vos fichiers seront supprimés.' : 'Revenir aux réglages de départ ? Vos fichiers, votre agenda, vos alarmes et vos notes sont gardés.', null, async () => {
+        store.clear(f.reset ? [] : PERSONNEL); oublier(); oublierNotifs(); resetSettings(); checkDnd(); emit('espaces'); apply(); emit('epingles'); void suivreEcrans();
         if (f.reset) await f.reset().catch(() => { /* stockage plein : l'arbre est quand même remis à zéro */ });
         toast('Lumen OS réinitialisé');
       });

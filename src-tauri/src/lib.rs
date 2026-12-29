@@ -1,4 +1,6 @@
 mod a11y_cmd;
+#[cfg(target_os = "linux")]
+mod bt_agent;
 mod admin_cmd;
 mod apps_cmd;
 mod av_cmd;
@@ -288,6 +290,8 @@ pub fn run() {
             hw_cmd::bt_list,
             hw_cmd::bt_scan,
             hw_cmd::bt_action,
+            hw_cmd::bt_pair,
+            hw_cmd::bt_reponse,
             hw_cmd::displays,
             hw_cmd::display_set,
             affichage::ecrans_suivre,

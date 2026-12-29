@@ -132,6 +132,11 @@ fn scan_files(work: &Path, files: &[PathBuf], background: bool, stop: &AtomicBoo
     if files.is_empty() { return Ok(()); }
     if which("clamscan").is_none() { return Err("l’antivirus n’est pas installé".into()); }
     if signatures().is_none() { return Err("les signatures ne sont pas encore téléchargées : l’antivirus est prêt quelques minutes après la première connexion à Internet".into()); }
+    // Dossiers laissés par un Lumen arrêté net en pleine analyse.
+    for e in fs::read_dir(work).into_iter().flatten().flatten() {
+        let mort = e.file_name().to_str().and_then(|n| n.split_once('-')?.0.parse::<u32>().ok()).is_some_and(|n| n != std::process::id() && !Path::new(&format!("/proc/{n}")).exists());
+        if mort { let _ = fs::remove_dir_all(e.path()); }
+    }
     let dir = work.join(format!("{}-{}", std::process::id(), now_ms()));
     fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(|e| e.to_string())?;
     let list = dir.join("liste");
@@ -302,6 +307,7 @@ pub struct Scan {
 
 /// Fichier inchangé depuis sa dernière analyse : ni son contenu ni ses attributs n'ont bougé, avec les mêmes signatures.
 type Stamp = (u64, u64, u64, i64, i64, u32);
+fn avant(s: &Stamp, ms: u64) -> bool { (s.3.max(0) as u64) * 1000 + s.4.max(0) as u64 / 1_000_000 < ms }
 fn stamp(p: &Path, sig: u32) -> Option<Stamp> { fs::symlink_metadata(p).ok().map(|m| (m.dev(), m.ino(), m.len(), m.ctime(), m.ctime_nsec(), sig)) }
 
 #[derive(Default)]
@@ -322,7 +328,8 @@ fn home(app: &tauri::AppHandle) -> Result<PathBuf, String> { app.path().home_dir
 fn short(home: &Path, p: &Path) -> String { p.strip_prefix(home).unwrap_or(p).to_string_lossy().into_owned() }
 
 impl Av {
-    fn remember(&self, p: &Path, sig: u32) { if let Some(s) = stamp(p, sig) { let mut c = self.clean.lock().unwrap(); if c.len() > 100_000 { c.clear(); } c.insert(p.into(), s); } }
+    /// `debut` : début de l'analyse (ms). Un fichier changé depuis n'a pas été lu tel qu'il est : il sera analysé de nouveau.
+    fn remember(&self, p: &Path, sig: u32, debut: u64) { if let Some(s) = stamp(p, sig).filter(|s| avant(s, debut)) { let mut c = self.clean.lock().unwrap(); if c.len() > 100_000 { c.clear(); } c.insert(p.into(), s); } }
     fn known_clean(&self, p: &Path, sig: u32) -> bool { stamp(p, sig).is_some_and(|s| self.clean.lock().unwrap().get(p) == Some(&s)) }
 }
 
@@ -399,12 +406,12 @@ fn run_scan(app: &tauri::AppHandle, av: &Av, home: &Path, kind: &str, roots: &[P
     let (files, skipped) = collect(roots, &skip, if kind == "cle" { &risky } else { &all }, &av.stop);
     { let mut s = av.scan.lock().unwrap(); s.total = files.len(); s.skipped = skipped; let _ = app.emit("av:scan", s.clone()); }
     let sig = signatures().map(|s| s.version).unwrap_or(0);
-    let mut last = Instant::now();
+    let (mut last, debut) = (Instant::now(), now_ms());
     scan_files(&work(app)?, &files, kind == "cle", &av.stop, &mut |l| {
         let mut s = av.scan.lock().unwrap();
         s.done += 1;
         let threat = match l {
-            Line::Clean(p) => { s.current = short(home, &p); av.remember(&p, sig); false }
+            Line::Clean(p) => { s.current = short(home, &p); av.remember(&p, sig, debut); false }
             Line::Error(p) => { s.current = short(home, &p); s.errors += 1; false }
             Line::Threat(p, t) => {
                 let known = q.allowed(&p);
@@ -459,9 +466,9 @@ fn check(app: &tauri::AppHandle, files: Vec<PathBuf>, background: bool) -> Resul
     let sig = signatures().map(|s| s.version).unwrap_or(0);
     let _e = av.engine.lock().unwrap_or_else(|e| e.into_inner());
     let files: Vec<PathBuf> = files.into_iter().filter(|p| !av.known_clean(p, sig)).collect();
-    let mut out = Vec::new();
+    let (mut out, debut) = (Vec::new(), now_ms());
     scan_files(&work(app)?, &files, background, &AtomicBool::new(false), &mut |l| match l {
-        Line::Clean(p) => av.remember(&p, sig),
+        Line::Clean(p) => av.remember(&p, sig, debut),
         Line::Threat(p, t) if !q.allowed(&p) => {
             let isolated = q.add(&p, &t).is_ok();
             out.push(Blocked { name: p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), threat: t, label: short(&home, &p), isolated });
@@ -501,7 +508,8 @@ pub fn av_watch(app: tauri::AppHandle, on: bool) {
         watch::run(&dirs, &flag, &mut |files| {
             // Mémoire presque pleine : mieux vaut attendre que faire tomber une appli.
             for _ in 0..10 { if available_mb().is_none_or(|m| m > 1200) { break; } std::thread::sleep(std::time::Duration::from_secs(30)); }
-            let _ = check(&app2, files, true);
+            // Sans signatures (première connexion à venir), l'appli Sécurité le dit déjà.
+            if let Err(e) = check(&app2, files, true) { if signatures().is_some() { let _ = app2.emit("av:echec", e); } }
         });
         flag.store(false, Ordering::Relaxed);
     });
@@ -550,6 +558,14 @@ pub(crate) mod watch {
                 let name = &buf[i + 16..i + 16 + len];
                 let name = OsStr::from_bytes(&name[..name.iter().position(|b| *b == 0).unwrap_or(len)]);
                 i += 16 + len;
+                // Trop d'arrivées d'un coup : le noyau en a oublié. On relit les dossiers, pour ce qui vient de changer.
+                if mask & libc::IN_Q_OVERFLOW != 0 {
+                    let depuis = now_ms().saturating_sub(600_000);
+                    dirs.iter().for_each(|d| add(fd, d, &mut map));
+                    wait.extend(collect(dirs, &[], &|p| !partial(p) && stamp(p, 0).is_some_and(|s| !avant(&s, depuis)), &AtomicBool::new(false)).0);
+                    since = Some(Instant::now());
+                    continue;
+                }
                 if mask & libc::IN_IGNORED != 0 { map.remove(&wd); continue; }
                 let Some(p) = map.get(&wd).map(|d| d.join(name)) else { continue };
                 if mask & libc::IN_ISDIR != 0 {
@@ -633,6 +649,15 @@ mod tests {
         std::os::unix::fs::symlink(&p, d.join("lien")).unwrap();
         assert!(q.add(&d.join("lien"), "x").is_err() && p.exists());
         assert!(q.restore("../../x", &d).is_err() && q.file("../x").is_err());
+    }
+
+    #[test]
+    fn un_fichier_change_pendant_l_analyse_n_est_pas_retenu() {
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("a");
+        fs::write(&p, "x").unwrap();
+        let s = stamp(&p, 1).unwrap();
+        assert!(avant(&s, now_ms() + 1000) && !avant(&s, now_ms() - 5000));
     }
 
     #[test]

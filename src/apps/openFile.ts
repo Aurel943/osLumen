@@ -43,8 +43,8 @@ export function unzipAsk(p: Path, host: HTMLElement = document.body): void {
     toast('Extraction en cours…', p.at(-1), null);
     try {
       const { extractZip } = await import('../fs/archive');
-      const d = await extractZip(p);
-      toast('Archive extraite', `Dans le dossier « ${d.at(-1)} ».`);
+      let l = 0; const d = await extractZip(p, n => { l = n; });
+      toast('Archive extraite', `Dans le dossier « ${d.at(-1)} »${l ? `, sans ${l} fichier${l > 1 ? 's' : ''} caché${l > 1 ? 's' : ''} ou au nom refusé` : ''}.`);
       openApp('files', d);
     } catch (e) { toast('Extraction impossible', errText(e), 'error'); }
   });
