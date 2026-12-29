@@ -1,20 +1,20 @@
-#bar{position:fixed;left:0;right:0;bottom:0;height:48px;z-index:9000;display:flex;align-items:center;background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);border-top:1px solid var(--line)}
+#bar{position:fixed;left:0;right:0;bottom:0;height:var(--be);z-index:9000;display:flex;align-items:center;background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);border:0 solid var(--line);border-top-width:1px;transition:transform .18s ease-out}
 #mid{flex:1;display:flex;justify-content:center;align-items:center;gap:2px;overflow:hidden;padding:0 6px}
 #apps{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:none}
-.tbtn{position:relative;width:44px;height:42px;flex:none;display:grid;place-items:center;border-radius:6px;transition:background .12s}
+.tbtn{position:relative;width:var(--bt);height:calc(var(--be) - 6px);flex:none;display:grid;place-items:center;border-radius:6px;transition:background .12s}
 .tbtn:hover{background:var(--hov)}
 .tbtn:active .ico{transform:scale(.9)}
 .tbtn i{position:absolute;bottom:2px;left:50%;width:0;height:3px;border-radius:2px;background:var(--mut);transform:translateX(-50%);transition:width .15s}
 .tbtn.run i{width:6px}
 .tbtn.act{background:var(--hov)}
 .tbtn.act i{width:16px;background:var(--ac)}
-#start .logo{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--ac);color:#fff}
+#start .logo{width:var(--bl);height:var(--bl);border-radius:8px;display:grid;place-items:center;background:var(--ac);color:#fff}
 #start .logo svg,#boot svg,#lock .lg svg{width:70%;height:70%}
 .tbtn[hidden],.tsep[hidden]{display:none}
 #plus{position:relative}
-#srch svg,#tvb svg,#plus svg,.tray svg,#qs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1));stroke-linecap:round;stroke-linejoin:round}
+#srch svg,#tvb svg,#plus svg,.tray svg,#qs svg{width:var(--bs);height:var(--bs);fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1));stroke-linecap:round;stroke-linejoin:round}
 .tray{display:flex;align-items:center;gap:2px;flex:none;align-self:stretch}
-.tray>button{height:40px;border-radius:6px;padding:0 9px;display:flex;align-items:center;gap:8px}
+.tray>button{height:calc(var(--be) - 8px);border-radius:6px;padding:0 9px;display:flex;align-items:center;gap:8px}
 .tray>button:hover{background:var(--hov)}
 #clk{flex-direction:column;align-items:flex-end;justify-content:center;gap:0;font-size:13px;line-height:1.25;text-align:right}
 #trayL .off{opacity:.35}
@@ -42,7 +42,7 @@
 .tray #showd{height:auto;border-radius:0;padding:0}
 #showd:hover{background:var(--hov)}
 /* Aperçus au survol d'une appli ouverte. */
-#apv{position:fixed;bottom:56px;z-index:9150;display:flex;gap:6px;padding:8px;background:var(--glass);-webkit-backdrop-filter:blur(30px) saturate(1.4);backdrop-filter:blur(30px) saturate(1.4);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);color:var(--ink);animation:rise .14s ease-out}
+#apv{position:fixed;bottom:calc(var(--eb) + 8px);z-index:9150;display:flex;gap:6px;padding:8px;background:var(--glass);-webkit-backdrop-filter:blur(30px) saturate(1.4);backdrop-filter:blur(30px) saturate(1.4);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);color:var(--ink);animation:rise .14s ease-out}
 .ap{display:grid;gap:7px;justify-items:center;align-content:start;padding:7px;border-radius:8px;cursor:pointer;width:min-content;min-width:140px}
 .ap:hover{background:var(--hov)}
 .ap header{display:flex;align-items:center;gap:7px;width:100%;font-size:12.5px}
@@ -50,10 +50,56 @@
 .ap-x{width:24px;height:24px;border-radius:6px;font-size:12px;padding:0;flex:none;opacity:.7}
 .ap-x:hover{background:#d93f3f;color:#fff;opacity:1}
 #apv.liste{flex-direction:column;gap:2px;max-height:70vh;overflow:auto}#apv.liste .ap{width:280px}
-#volb{position:fixed;right:90px;bottom:60px;z-index:9250;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:10px;background:var(--glass);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);border:1px solid var(--line);box-shadow:var(--sh);color:var(--ink);font-size:13px}
+#volb{position:fixed;right:calc(var(--ed) + 90px);bottom:calc(var(--eb) + 12px);z-index:9250;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:10px;background:var(--glass);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);border:1px solid var(--line);box-shadow:var(--sh);color:var(--ink);font-size:13px}
 #volb i{width:120px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}#volb u{display:block;height:100%;background:var(--ac)}
 #volb b{min-width:44px;text-align:right}
 /* Appli de l'ordinateur en train de s'ouvrir. */
 .tbtn.lance .ico{animation:lance 1s ease-in-out infinite alternate}
 @keyframes lance{to{opacity:.45;transform:translateY(-2px)}}
 body.eco .tbtn.lance .ico{animation:none;opacity:.6}
+#qs svg{width:20px;height:20px}
+/* Barre en haut, à gauche ou à droite. */
+body[data-barre=haut] #bar{top:0;bottom:auto;border-width:0 0 1px}
+body[data-barre=haut] #apv{top:calc(var(--eh) + 8px);bottom:auto}
+body[data-barre=haut] #volb{top:calc(var(--eh) + 12px);bottom:auto}
+body.vert #bar{top:0;bottom:0;width:var(--be);height:auto;flex-direction:column}
+body[data-barre=gauche] #bar{right:auto;border-width:0 1px 0 0}
+body[data-barre=droite] #bar{left:auto;border-width:0 0 0 1px}
+body.vert :is(#mid,#apps,.tray){flex-direction:column}
+body.vert #mid{width:100%;min-height:0;padding:6px 0}
+body.vert #apps{overflow:hidden auto}
+body.vert .tbtn{width:calc(var(--be) - 6px);height:var(--bt)}
+body.vert .tsep{width:24px;height:1px;margin:4px 0}
+body.vert .tray{align-self:auto;width:100%}
+body.vert .tray>button{width:calc(var(--be) - 6px);height:auto;min-height:34px;padding:7px 0;flex-direction:column;justify-content:center}
+body.vert #clk{align-items:center;font-size:12px}
+body.vert #clk small{display:none}
+body.vert .tray #showd{width:100%;height:12px;min-height:0;margin:4px 0 0;padding:0;border-left:0;border-top:1px solid var(--line)}
+body.vert #rec{border-radius:12px;font-size:11px}
+body.vert #wdgb{flex:none;flex-direction:column;justify-content:center;gap:0;width:calc(var(--be) - 6px);height:auto;min-height:36px;margin:6px 0 0;padding:5px 0;font-size:12px}
+body.vert #espb{width:calc(var(--be) - 6px);justify-content:center;margin:2px 0 0;padding:0}
+body.vert #espb span{display:none}
+/* Repère des applis ouvertes : contre le bord de l'écran. */
+body.vert .tbtn i{bottom:auto;top:50%;left:1px;width:3px;height:0;transform:translateY(-50%);transition:height .15s}
+body[data-barre=droite] .tbtn i{left:auto;right:1px}
+body.vert .tbtn.run i{height:6px}
+body.vert .tbtn.act i{height:16px}
+body.vert .tbtn.multi i{width:3px;margin:-4.5px 0 0;box-shadow:0 9px 0 0 var(--mut)}
+body.vert .tbtn.multi.act i{height:14px;margin-top:-4px;box-shadow:0 11px 0 0 var(--mut)}
+body.vert #tvb i{top:auto;bottom:3px;left:auto;right:3px;width:auto;height:auto;transform:none}
+body[data-barre=gauche] #apv{left:calc(var(--eg) + 8px);bottom:auto}
+body[data-barre=droite] #apv{right:calc(var(--ed) + 8px);bottom:auto}
+body.vert #volb{bottom:60px}
+body[data-barre=gauche] #volb{right:auto;left:calc(var(--eg) + 12px)}
+body[data-barre=droite] #volb{right:calc(var(--ed) + 12px)}
+@media(max-height:560px){body.vert #srch{display:none}}
+/* Masquée : hors de l'écran, sauf son bord sensible (shell/masquer.ts). */
+#bar.cache{transform:translateY(100%)}
+#bar.direct{transition:none}
+body[data-barre=haut] #bar.cache{transform:translateY(-100%)}
+body[data-barre=gauche] #bar.cache{transform:translateX(-100%)}
+body[data-barre=droite] #bar.cache{transform:translateX(100%)}
+#bord{position:fixed;inset:auto 0 0;height:3px;z-index:8950;pointer-events:none}
+body[data-barre=haut] #bord{inset:0 0 auto}
+body[data-barre=gauche] #bord{inset:0 auto 0 0;width:3px;height:auto}
+body[data-barre=droite] #bord{inset:0 0 0 auto;width:3px;height:auto}

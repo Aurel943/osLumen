@@ -1,11 +1,12 @@
 import { $, $$, avalerClic, h } from '../core/dom';
 import { on } from '../core/bus';
-import { W, curDesk, deskCount, deskWins, getActive, getApps, ico, isMin, openApp, minimize, restore, close, type Win } from '../wm/wm';
+import { W, curDesk, deskCount, deskWins, getActive, getApps, ico, isMin, refreshApp, openApp, minimize, restore, close, type Win } from '../wm/wm';
 import { poserApercu } from '../wm/apercu';
 import { PINNED, pin, pinItems, pins, setPins } from './epingles';
 import { winMenu } from './winmenu';
 import { changeVolume, renderQuick } from './quick';
 import { leBureau } from '../settings/espaces';
+import { apply } from '../settings/apply';
 import { S, Q, saveS } from '../settings/state';
 import { menu, type MenuItem } from './contextmenu';
 import { esc } from '../core/dom';
@@ -15,6 +16,7 @@ import { appliDe, demarre, estInstallee, existe, extIco, icoAppli, nomAppli, ouv
 import { WEB, webAction, lastWeb, openWeb } from '../system/webwin';
 import { inTauri } from '../core/env';
 import { toggleTaskView } from './taskview';
+import { mesures, pres, verticale } from '../settings/barre';
 import { montres } from './debord';
 import { libelle } from './raccourcis';
 
@@ -54,19 +56,19 @@ const extActive = (w: ExtWin): boolean => !w.hidden && (w.active || (w.id === la
 /** Boutons de la barre : épinglés puis applis ouvertes ; point sous les applis lancées, trait sous l'active. */
 export function renderBar(): void {
   // Comme sur les autres bureaux : seules les fenêtres du bureau virtuel affiché.
-  const APPS = getApps(), ws = deskWins(), active = getActive(), fixes = pins().filter(existe), xs = deskExt();
+  const APPS = getApps(), ws = deskWins(), active = getActive(), fixes = pins().filter(existe), xs = deskExt(), t = mesures().icone;
   // Ordre d'ouverture : un bouton ne change pas de place quand on passe d'une fenêtre à l'autre.
   const ids = [...new Set([...fixes, ...ws.map(w => w.app), ...xs.map(appliDe).filter(a => a !== null)])];
   const l = ids.map((a): Bouton => {
     if (estInstallee(a)) {
       const v = xs.filter(w => appliDe(w) === a), n = v.length;
-      return { cle: 'a' + a, app: a, cls: `tbtn${n ? ' run' : ''}${v.some(extActive) ? ' act' : ''}${n > 1 ? ' multi' : ''}${n && v.every(w => w.hidden) ? ' hid' : ''}${demarre(a) ? ' lance' : ''}`, nom: nomAppli(a) + (n > 1 ? `, ${n} fenêtres` : ''), html: icoAppli(a, 26, v[0]?.icon) + '<i></i>', bulle: n > 1 ? '' : v[0]?.title ?? nomAppli(a) };
+      return { cle: 'a' + a, app: a, cls: `tbtn${n ? ' run' : ''}${v.some(extActive) ? ' act' : ''}${n > 1 ? ' multi' : ''}${n && v.every(w => w.hidden) ? ' hid' : ''}${demarre(a) ? ' lance' : ''}`, nom: nomAppli(a) + (n > 1 ? `, ${n} fenêtres` : ''), html: icoAppli(a, t, v[0]?.icon) + '<i></i>', bulle: n > 1 ? '' : v[0]?.title ?? nomAppli(a) };
     }
     const mine = ws.filter(w => w.app === a), n = a === 'web' && WEB.length ? WEB.length : mine.length;
     // Navigateur de l'appli de bureau : ses fenêtres sont natives (WEB), pas des fenêtres Lumen.
     const act = a === 'web' && WEB.length ? WEB.some(w => w.active) : !!active && mine.includes(active);
     // Une appli ouverte montre ses aperçus au survol : pas d'infobulle en plus.
-    return { cle: 'a' + a, app: a, cls: `tbtn${n ? ' run' : ''}${act ? ' act' : ''}${n > 1 ? ' multi' : ''}`, nom: APPS[a].n + (n > 1 ? `, ${n} fenêtres` : ''), html: ico(a, 26) + '<i></i>', bulle: mine.length ? '' : APPS[a].n };
+    return { cle: 'a' + a, app: a, cls: `tbtn${n ? ' run' : ''}${act ? ' act' : ''}${n > 1 ? ' multi' : ''}`, nom: APPS[a].n + (n > 1 ? `, ${n} fenêtres` : ''), html: ico(a, t) + '<i></i>', bulle: mine.length ? '' : APPS[a].n };
   });
   accorder($('#apps'), [...l, ...extButtons()]);
   ajuster();
@@ -75,9 +77,10 @@ export function renderBar(): void {
 /** Barre trop courte pour toutes les applis : les dernières passent derrière « Autres applis », jamais celle qu'on utilise. */
 function ajuster(): void {
   const mid = $('#mid'), plus = $('#plus'), l = $$('#apps .tbtn');
-  const pris = [...mid.children].filter(e => e !== plus && e.id !== 'apps' && (e as HTMLElement).offsetWidth).reduce((n, e) => n + (e as HTMLElement).offsetWidth + 2, 12);
+  const long = (e: HTMLElement) => (verticale() ? e.offsetHeight : e.offsetWidth), libre = verticale() ? mid.clientHeight : mid.clientWidth;
+  const pris = [...mid.children].filter(e => e !== plus && e.id !== 'apps' && long(e as HTMLElement)).reduce((n, e) => n + long(e as HTMLElement) + 2, 12);
   const sep = document.querySelector<HTMLElement>('#apps .tsep');
-  const vus = montres(l.length, mid.clientWidth ? Math.max(1, mid.clientWidth - pris - (sep ? 11 : 0)) : 0, l.findIndex(b => b.classList.contains('act')));
+  const vus = montres(l.length, libre ? Math.max(1, libre - pris - (sep ? 11 : 0)) : 0, l.findIndex(b => b.classList.contains('act')), mesures().bouton + 2);
   l.forEach((b, i) => { b.hidden = !vus.has(i); });
   const caches = l.filter(b => b.hidden);
   if (sep) sep.hidden = caches.length > 0;
@@ -88,9 +91,9 @@ function ajuster(): void {
 }
 /** Liste des applis qui n'ont pas trouvé de place : un choix fait comme un clic sur leur bouton. */
 function menuPlus(): void {
-  const r = $('#plus').getBoundingClientRect();
-  menu(r.left, r.top - 6, $$('#apps .tbtn').filter(b => b.hidden).map((b): MenuItem => [
-    (b.getAttribute('aria-label') ?? '').slice(0, 45), () => b.click(), { ic: b.querySelector('.ico')?.outerHTML, on: b.classList.contains('run') }]), true);
+  const p = pres($('#plus').getBoundingClientRect());
+  menu(p.x, p.y, $$('#apps .tbtn').filter(b => b.hidden).map((b): MenuItem => [
+    (b.getAttribute('aria-label') ?? '').slice(0, 45), () => b.click(), { ic: b.querySelector('.ico')?.outerHTML, on: b.classList.contains('run') }]), p.dessus);
 }
 
 /** Menu d'une fenêtre d'une autre appli : barre des tâches et vue des tâches. */
@@ -108,7 +111,7 @@ function extButtons(): Bouton[] {
   if (!l.length) return [];
   return [{ cle: 'sep', cls: 'tsep', nom: '', html: '', bulle: '' }, ...l.map((w): Bouton => {
     const act = extActive(w);
-    return { cle: 'x' + w.id, ext: w.id, cls: `tbtn run${act ? ' act' : ''}${w.hidden ? ' hid' : ''}`, nom: w.title, html: extIco(w, 26) + '<i></i>', bulle: w.title };
+    return { cle: 'x' + w.id, ext: w.id, cls: `tbtn run${act ? ' act' : ''}${w.hidden ? ' hid' : ''}`, nom: w.title, html: extIco(w, mesures().icone) + '<i></i>', bulle: w.title };
   })];
 }
 
@@ -135,10 +138,11 @@ export function showDesktop(): void {
 
 let bulle: HTMLElement | null = null, bulleApp = '', ouvre = 0, ferme = 0;
 export function hidePreview(): void { clearTimeout(ouvre); clearTimeout(ferme); bulle?.remove(); bulle = null; bulleApp = ''; }
-/** Place l'aperçu au-dessus de son bouton ; il reste tant que la souris est dessus. */
+/** Place l'aperçu à côté de son bouton, vers l'intérieur de l'écran ; il reste tant que la souris est dessus. */
 function poserBulle(b: HTMLElement, o: HTMLElement): void {
   const r = b.getBoundingClientRect();
-  o.style.left = Math.max(6, Math.min(innerWidth - o.offsetWidth - 6, r.left + r.width / 2 - o.offsetWidth / 2)) + 'px';
+  if (verticale()) o.style.top = Math.max(6, Math.min(innerHeight - o.offsetHeight - 6, r.top + r.height / 2 - o.offsetHeight / 2)) + 'px';
+  else o.style.left = Math.max(6, Math.min(innerWidth - o.offsetWidth - 6, r.left + r.width / 2 - o.offsetWidth / 2)) + 'px';
   o.onpointerenter = () => clearTimeout(ferme);
   o.onpointerleave = () => { ferme = window.setTimeout(hidePreview, 220); };
 }
@@ -163,7 +167,7 @@ function showPreview(b: HTMLElement): void {
   hidePreview();
   if (estInstallee(a)) { listeExt(b, a); return; }
   if (!ws.length || !$('#ctx').hidden || document.querySelector('.panel:not([hidden]),#tview')) return;
-  const lw = Math.min(220, Math.floor((innerWidth - 24) / ws.length) - 26);
+  const lw = Math.min(220, Math.floor((innerWidth - 24 - (verticale() ? mesures().barre : 0)) / ws.length) - 26);
   // Trop de fenêtres pour des images : une liste de titres.
   const images = lw >= 110;
   bulle = h('div', images ? '' : 'liste', ws.map(w => `<div class="ap" data-w="${w.id}"><header>${ico(a, 16)}<button class="ap-t">${esc($('.tt', w.el).textContent)}</button><button class="ap-x" aria-label="Fermer ${esc($('.tt', w.el).textContent)}">✕</button></header></div>`).join(''));
@@ -204,17 +208,17 @@ function initPreviews(apps: HTMLElement): void {
 function initReorder(apps: HTMLElement): void {
   apps.addEventListener('pointerdown', e => {
     const b = (e.target as Element).closest<HTMLElement>('[data-app]'); if (!b || e.button !== 0) return;
-    const sx = e.clientX, a = b.dataset.app!;
+    const vert = verticale(), ou = (ev: PointerEvent) => (vert ? ev.clientY : ev.clientX), axe = vert ? 'Y' : 'X', sx = ou(e), a = b.dataset.app!;
     let dx = 0, on = false, img = 0, i0 = 0, voisins: HTMLElement[] = [], but = 0;
-    const largeur = b.offsetWidth + 2;
+    const largeur = (vert ? b.offsetHeight : b.offsetWidth) + 2;
     const dessiner = () => {
       img = 0;
-      b.style.transform = `translateX(${dx}px)`;
+      b.style.transform = `translate${axe}(${dx}px)`;
       but = Math.max(0, Math.min(voisins.length - 1, i0 + Math.round(dx / largeur)));
-      voisins.forEach((v, i) => { if (v !== b) v.style.transform = `translateX(${i > i0 && i <= but ? -largeur : i < i0 && i >= but ? largeur : 0}px)`; });
+      voisins.forEach((v, i) => { if (v !== b) v.style.transform = `translate${axe}(${i > i0 && i <= but ? -largeur : i < i0 && i >= but ? largeur : 0}px)`; });
     };
     const mv = (ev: PointerEvent) => {
-      dx = ev.clientX - sx;
+      dx = ou(ev) - sx;
       if (!on) {
         if (Math.abs(dx) < 7) return;
         on = true; hidePreview(); b.setPointerCapture(e.pointerId);
@@ -308,12 +312,12 @@ export function initTaskbar(): void {
   $('#bar').addEventListener('contextmenu', e => {
     if ((e.target as Element).closest('[data-app]')) return;
     e.preventDefault();
-    menu(e.clientX, e.clientY, [['Afficher le bureau', showDesktop, { k: libelle('bureau') }], ['Vue des tâches', () => toggleTaskView(), { k: libelle('taches') }], ['Moniteur système', () => openApp('monitor'), { k: libelle('monitor') }], ['Annuler un geste…', () => openApp('historique'), { k: libelle('historique') }], '-', ['Barre des tâches d’origine', () => setPins(PINNED), { off: pins().join() === PINNED.join() }], ['Paramètres', () => openApp('settings')]]);
+    menu(e.clientX, e.clientY, [['Afficher le bureau', showDesktop, { k: libelle('bureau') }], ['Vue des tâches', () => toggleTaskView(), { k: libelle('taches') }], ['Moniteur système', () => openApp('monitor'), { k: libelle('monitor') }], ['Annuler un geste…', () => openApp('historique'), { k: libelle('historique') }], '-', ['Barre des tâches d’origine', () => setPins(PINNED), { off: pins().join() === PINNED.join() }], ['Masquer automatiquement', () => { S.barreAuto = !S.barreAuto; saveS(); apply(); refreshApp('settings'); }, { on: S.barreAuto }], ['Régler la barre des tâches', () => openApp('settings', 'apparence#Barre des tâches')], ['Paramètres', () => openApp('settings')]]);
   });
   // Plusieurs changements dans la même image : un seul passage.
   let img = 0;
   const bientot = () => { if (!img) img = requestAnimationFrame(() => { img = 0; renderBar(); }); };
-  for (const ev of ['wm:change', 'ext:change', 'desk', 'epingles', 'applis', 'espaces'] as const) on(ev, bientot);
+  for (const ev of ['wm:change', 'ext:change', 'desk', 'epingles', 'applis', 'espaces', 'barre'] as const) on(ev, bientot);
   // Une fenêtre a été montrée depuis « Afficher le bureau » : la fois suivante réduit de nouveau.
   on('wm:change', () => { if (!enCours && cachees && deskWins().some(w => !isMin(w))) cachees = null; });
   new ResizeObserver(bientot).observe($('#mid'));

@@ -83,7 +83,7 @@ function show(t: string, b: string | undefined, sound: Sound | null, act: Clic |
   const bt = h('b'); bt.textContent = t;
   const x = h('button', 'tx', '✕'); x.setAttribute('aria-label', 'Fermer la notification');
   d.append(x, bt, document.createTextNode(b || '')); box.append(d);
-  const l = ([...box.children] as HTMLElement[]).filter(o => !o.classList.contains('out'));
+  const l = ([...box.children] as HTMLElement[]).filter(o => !o.classList.contains('out') && !o.classList.contains('copie'));
   l.slice(0, Math.max(0, l.length - VISIBLES)).forEach(sortir);
   // Le temps s'arrête tant que la souris est dessus : on finit de lire.
   let minuterie = 0;

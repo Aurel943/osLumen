@@ -22,6 +22,9 @@ export function wallURL(i: number): string {
 
 export type Theme = 'auto' | 'light' | 'dark';
 export type Fx = 'auto' | 'full' | 'light';
+/** Bord de l'écran où se range la barre des tâches. */
+export type BarrePlace = 'bas' | 'haut' | 'gauche' | 'droite';
+export type BarreTaille = 'petite' | 'normale' | 'grande';
 export interface Settings { theme: Theme; accent: string; /** Fond d'écran ; -1 : photo de la personne. */ wall: number; night: boolean; bright: number; vol: number; user: string; /** Appli de bureau : plein écran sans bordure au démarrage. */ shell: boolean;
   /** Effets visuels (flou, animations) ; « auto » les allège sans carte graphique ou si le système demande moins d'animations, et retire les flous si l'affichage saccade. */ fx: Fx;
   /** Verrouillage automatique après ce nombre de minutes d'inactivité (0 : jamais), si un code est défini. */ lockAfter: number;
@@ -51,10 +54,12 @@ export interface Settings { theme: Theme; accent: string; /** Fond d'écran ; -1
   /** Touches changées des raccourcis Ctrl + Alt (voir shell/raccourcis.ts) ; vide : raccourci coupé. */ raccourcis: Record<string, string>;
   /** Couleurs personnelles déjà choisies, la dernière d'abord. */ couleurs: string[];
   /** Applis ouvertes avec la session (« notes », « x:firefox »), et applis de l'ordinateur qui le demandent mais sont coupées. */ demarrage: string[]; autoNon: string[];
-  /** Agrandissement de la loupe (0 : fermée) ; clavier à l'écran ouvert. */ loupe: number; clavierEcran: boolean }
+  /** Agrandissement de la loupe (0 : fermée) ; clavier à l'écran ouvert. */ loupe: number; clavierEcran: boolean;
+  /** Barre des tâches : taille, bord de l'écran, et masquée tant qu'on n'en a pas besoin. */ barreTaille: BarreTaille; barrePlace: BarrePlace; barreAuto: boolean }
 export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wall: 0, night: false, bright: 100, vol: 60, user: 'Utilisateur', shell: false, fx: 'auto', lockAfter: 10, search: 'google', restore: true, clipHist: true, contrast: false, zoom: 100, zoomAuto: true, ecrans: {},
   screenOff: 10, sleepAc: 0, sleepBatt: 20, battAlert: true, nightAuto: false, nightFrom: '21:00', nightTo: '07:00', kbd: '', backupEvery: 'off', backupDisk: '', avWatch: true, avEvery: 'week',
-  tap: true, padNatural: true, padSpeed: 0, padTyping: true, mouseNatural: false, mouseSpeed: 0, leftHanded: false, perf: false, ecoAuto: true, contenu: true, versions: true, versionsGo: 10, confid: true, modele: '', carte: '', avatar: '', sons: 100, muets: [], dndAuto: false, dndFrom: '22:00', dndTo: '07:00', raccourcis: {}, couleurs: [], demarrage: [], autoNon: [], loupe: 0, clavierEcran: false };
+  tap: true, padNatural: true, padSpeed: 0, padTyping: true, mouseNatural: false, mouseSpeed: 0, leftHanded: false, perf: false, ecoAuto: true, contenu: true, versions: true, versionsGo: 10, confid: true, modele: '', carte: '', avatar: '', sons: 100, muets: [], dndAuto: false, dndFrom: '22:00', dndTo: '07:00', raccourcis: {}, couleurs: [], demarrage: [], autoNon: [], loupe: 0, clavierEcran: false,
+  barreTaille: 'normale', barrePlace: 'bas', barreAuto: false };
 
 /** Réglages persistants (clé « set » du stockage), chargés par loadSettings au démarrage. */
 export const S: Settings = { ...DEFAULTS };

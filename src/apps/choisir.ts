@@ -8,6 +8,7 @@ import { donnerClavier, poser } from '../wm/dialog';
 import { toast } from '../shell/toast';
 import { fileIco } from './fileIcon';
 import { importFiles } from './files/echange';
+import { favoris } from './files/favoris';
 import { sortItems } from './files/sort';
 
 interface Choix {
@@ -86,7 +87,8 @@ export function choisir(host: HTMLElement, o: Choix): Promise<Path | null> {
     $('[data-non]', d).onclick = () => fin(null);
     $('form', d).onsubmit = e => { e.preventDefault(); void valider(); };
     poser(d, host, () => fin(null));
-    void fs().places().then(l => {
+    void Promise.all([fs().places(), Promise.all(favoris().map(async p => ((await fs().stat(p).catch(() => null))?.dir ? [{ path: p, label: segLabel(p.at(-1)!) }] : [])))]).then(([pl, fv]) => {
+      const l = [...pl, ...fv.flat()];
       $('.chp', d).innerHTML = l.map(p => `<button type="button" tabindex="-1" data-p="${esc(JSON.stringify(p.path))}">${esc(p.label)}</button>`).join('');
       void aller(cur);
     });

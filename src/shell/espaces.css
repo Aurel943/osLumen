@@ -1,5 +1,5 @@
 /* Bouton de l'espace affiché, à gauche de la barre des tâches. */
-#espb{display:flex;align-items:center;gap:8px;height:36px;max-width:170px;padding:0 12px;margin-left:4px;border-radius:8px;font-size:13px;font-weight:600;flex:none}
+#espb{display:flex;align-items:center;gap:8px;height:calc(var(--be) - 12px);max-width:170px;padding:0 12px;margin-left:4px;border-radius:8px;font-size:13px;font-weight:600;flex:none}
 #espb[hidden]{display:none}
 #espb:hover{background:var(--hov)}
 #espb i{width:11px;height:11px;border-radius:4px;flex:none}

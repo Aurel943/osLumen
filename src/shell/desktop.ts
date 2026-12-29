@@ -17,6 +17,7 @@ import { openFile } from '../apps/openFile';
 import { fileIco } from '../apps/fileIcon';
 import { confirmRemove, fsFail } from '../apps/remove';
 import { proprietes } from '../apps/proprietes';
+import { detacher, epingler, estFavori } from '../apps/files/favoris';
 import { undo, undoCreate, undoLabel, undoRename } from '../apps/undo';
 import { fromOutside, getDragged, importFiles, isCut, many, paste, pasteLabel, proposerDepot, put, take } from '../apps/files/echange';
 import { memeNom, nomRefuse } from '../fs/texte';
@@ -256,7 +257,7 @@ function clicDroit(e: MouseEvent): void {
     if (app === 'trash' && n === 1) it.push(['Vider la corbeille', () => void viderCorbeille(), { rouge: true }]);
     it.push('-');
     if (f.length) it.push(['Couper', () => take(f.map(chemin), true), { k: 'Ctrl + X' }], ['Copier', () => take(f.map(chemin), false), { k: 'Ctrl + C' }], '-');
-    if (n === 1 && f.length) it.push(['Renommer', () => renommer(k), { k: 'F2' }]);
+    if (n === 1 && f.length) { const p = chemin(k); it.push(['Renommer', () => renommer(k), { k: 'F2' }]); if ('dir' in d!.dataset) it.push(estFavori(p) ? ['Retirer des favoris de Fichiers', () => detacher(p)] : ['Épingler dans les favoris de Fichiers', () => epingler([p])]); }
     if (app && n === 1) it.push(...pinItems(app));
     else if (f.length < n) it.push(['Retirer les applis du bureau', () => { sel = new Set([...sel].filter(x => x.startsWith('a:'))); supprimer(); }]);
     if (f.length) it.push(['Supprimer', () => { sel = new Set(f); supprimer(); }, { k: 'Suppr', rouge: true }], '-', ...(f.length === 1 ? [['Versions précédentes…', () => openApp('versions', chemin(f[0]))] as MenuItem] : []), ['Propriétés', () => void proprietes(document.body, f.map(chemin)), { k: 'Alt + Entrée' }]);

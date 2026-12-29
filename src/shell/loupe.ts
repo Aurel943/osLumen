@@ -33,8 +33,8 @@ async function boucle(t: number): Promise<void> {
       const b = new Uint8Array(await invoke<ArrayBuffer>('loupe_image', { l: Math.round(L * k / f), h: Math.round(H * k / f) }));
       if (t !== tour || !el) return;
       const v = new DataView(b.buffer, b.byteOffset), n = (i: number) => v.getInt32(i * 4, true), w = n(0), hh = n(1);
-      const sx = (n(4) - e.x) / k, sy = (n(5) - e.y) / k, m = 14, bas = innerHeight - H - 60;
-      const coins = [{ x: innerWidth - L - m, y: m }, { x: m, y: m }, { x: innerWidth - L - m, y: bas }, { x: m, y: bas }].map(c => ({ ...c, w: L, h: H }));
+      const sx = (n(4) - e.x) / k, sy = (n(5) - e.y) / k, m = 14, d = $('#desk').getBoundingClientRect(), [g, dr, ht, bas] = [d.left + m, d.right - L - m, d.top + m, d.bottom - H - 12];
+      const coins = [{ x: dr, y: ht }, { x: g, y: ht }, { x: dr, y: bas }, { x: g, y: bas }].map(c => ({ ...c, w: L, h: H }));
       place = coin(place, coins, sx, sy, L / f / 2 + 8, H / f / 2 + 8);
       el.style.left = coins[place].x + 'px'; el.style.top = coins[place].y + 'px';
       if (tampon.width !== w || tampon.height !== hh) { tampon.width = w; tampon.height = hh; }

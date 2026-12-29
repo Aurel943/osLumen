@@ -12,7 +12,7 @@ initClipboard();
 describe('presse-papiers partagé avec les autres applis', () => {
   beforeEach(() => {
     document.body.innerHTML = '<div id="toasts"></div>';
-    setFS({ kind: 'tauri', copy, move, list: async () => [] } as unknown as FileSystem);
+    setFS({ kind: 'tauri', copy, move, list: async () => [], measure: async () => ({ taille: 1, fichiers: 1, dossiers: 0, cree: 0, modifie: 0, partiel: false }) } as unknown as FileSystem);
     copy.mockClear(); move.mockClear();
     S.clipHist = true; recevoir({ genre: 'autre' }); clearClipboard();
   });
@@ -33,7 +33,7 @@ describe('presse-papiers partagé avec les autres applis', () => {
     recevoir({ genre: 'fichiers', chemins: ['Documents/a.txt'], couper: false, ailleurs: 0 });
     expect(pasteLabel()).toBe('Coller « a.txt »');
     expect(await paste(['Images'])).toEqual([['Images', 'a.txt']]);
-    expect(copy).toHaveBeenCalledWith(['Documents', 'a.txt'], ['Images']);
+    expect(copy).toHaveBeenCalledWith(['Documents', 'a.txt'], ['Images'], expect.objectContaining({ nom: 'a.txt' }));
   });
   it('déplace les fichiers coupés ailleurs, une seule fois', async () => {
     recevoir({ genre: 'fichiers', chemins: ['Documents/a.txt'], couper: true, ailleurs: 0 });

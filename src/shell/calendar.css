@@ -1,4 +1,4 @@
-#cal{right:8px;width:min(340px,calc(100vw - 16px));padding:16px;max-height:calc(100vh - 70px);overflow:auto}
+#cal{right:calc(var(--ed) + 8px);width:min(340px,calc(100vw - 16px - var(--eg) - var(--ed)));padding:16px;max-height:calc(100vh - var(--eh) - var(--eb) - 22px);overflow:auto}
 .nh,.ch{display:flex;justify-content:space-between;align-items:center}
 .nh button,.ch button{padding:4px 10px;border-radius:6px;font-size:13px}
 .nh button:hover,.ch button:hover{background:var(--hov)}

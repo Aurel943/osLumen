@@ -42,6 +42,7 @@ import { MOTEURS } from '../../web/moteurs';
 import { defautsSection, demarrageSection, pointeurSection, sesChange, sesClick, sesInput, sesLoad } from './session';
 import { disksSection, firmwareSection, matClick, matLoad, powerSection } from './materiel';
 import { majContenu } from '../../system/contenu';
+import { barreClick, barreSection } from './barre';
 import { card, group, minutes, select, toggle } from './cartes';
 import { adminChange, adminClick, adminInput, adminLoad, adminSection, adminSubmit } from './admin';
 import { netClick, netLoad, netSection, netSubmit } from './reseau';
@@ -111,6 +112,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       card('Mode de couleur', '', `<div class="seg">${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<button data-th="${k}" class="${S.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'thème sombre clair'),
       card('Couleur d’accentuation', '', `<div class="acc">${pastilles(ACC, accentActuel(), c => `data-ac="${c}"`)}</div>`, 'accent couleur personnalisée autre'))
       + group('Fond d’écran', `<div class="walls card-l" data-w="fond d’écran image">${WALLS.map((x, i) => `<button data-wl="${i}" class="${fondActuel() === i ? 'on' : ''}" style="background-image:${wallURL(i).replace(/"/g, "'")}">${x.n}</button>`).join('')}<button data-wp class="${fondActuel() < 0 ? 'on' : ''}" ${aFond() ? `style="background-image:${fondCSS(-1).replace(/"/g, "'")}"` : ''}>Ma photo…</button></div>`)
+      + barreSection()
       + group('Effets', card('Effets visuels', flousRetires() ? 'Flous retirés : l’affichage ralentissait. Choisissez « Complets » pour les garder.' : 'Automatique : les flous sont retirés si l’affichage ralentit. Allégés : sans flou ni animation', `<div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'animations flou petit pc machine virtuelle fluide')),
     espaces: espacesSection,
     ecran: () => group('Affichage',
@@ -207,7 +209,8 @@ export function initSettings(w: Win, arg?: unknown): void {
     if ('secu' in d) { openApp('security'); return; }
     if ('wp' in d) { void parcourirFond(w.el); return; }
     if ('avp' in d) { void parcourirAvatar(w.el); return; }
-    if (d.fx) S.fx = d.fx as Fx;
+    if (barreClick(t)) { /* enregistré plus bas */ }
+    else if (d.fx) S.fx = d.fx as Fx;
     else if (d.th) S.theme = d.th as Theme;
     else if (d.ac) choisirAccent(d.ac);
     else if ('autrec' in d) { void choisirCouleur(w.el, accentActuel(), ACC, essayerAccent).then(c => { if (!c) return; choisirAccent(c); apply(); w.refresh!(); }); return; }

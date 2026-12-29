@@ -15,6 +15,7 @@ import { suivreVpn, vpnListe } from '../system/vpn';
 import { W, addDesk, curDesk, deskCount, ensureDesks, insertDesk, moveToDesk, refreshApp, removeDesk, switchDesk } from '../wm/wm';
 import { ask, donnerClavier, poser } from '../wm/dialog';
 import { EXT, extToDesk } from '../system/extwin';
+import { pres } from '../settings/barre';
 import { menu, type MenuItem } from './contextmenu';
 import { emetteurs, toast } from './toast';
 import { choisirCouleur, pastilles } from './nuancier';
@@ -161,7 +162,7 @@ export function initEspaces(): void {
   on('espaces', bouton);
   // Le coffre des mots de passe s'ouvre avec la session : pas de VPN avant.
   on('session', suivreVpn);
-  $('#espb').onclick = () => { const r = $('#espb').getBoundingClientRect(); menu(r.left, r.top - 6, menuEspaces()); };
+  $('#espb').onclick = () => { const p = pres($('#espb').getBoundingClientRect()); menu(p.x, p.y, menuEspaces(), p.dessus); };
   $('#espb').oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); if (espaceDe(curDesk())) void editer(curDesk()); };
 }
 export { leBureau, nomBureau };

@@ -22,6 +22,7 @@ import { proprietes } from '../proprietes';
 import { mettreEnFond } from '../monFond';
 import { undo, undoCreate, undoLabel, undoRename } from '../undo';
 import { on } from '../../core/bus';
+import { decaler, detacher, epingler, estFavori, favoris } from './favoris';
 import { lasso, mesures } from '../../shell/lasso';
 import { DEPOT, fromOutside, getClip, getDragged, importFiles, isCut, many, paste as coller, pasteLabel, put, same, setDragged, take, type Depot } from './echange';
 import { memeNom, nomRefuse, plier } from '../../fs/texte';
@@ -45,6 +46,9 @@ const SORTS: [SortKey, string][] = [['name', 'Nom'], ['mtime', 'Modifié le'], [
 /** Résultats de recherche montrés au plus. */
 const FOUND = 200;
 
+/** Favori tenu à la souris, pour le ranger ailleurs dans la colonne. */
+let favTire: Path | null = null;
+
 /** Explorateur : dossiers usuels et disques externes à gauche, fil d'Ariane, grille ou liste triable, sélection multiple,
  *  recherche dans le dossier, couper/copier/coller, glisser-déposer, annulation. */
 export function initFiles(w: Win, start?: unknown): void {
@@ -59,7 +63,7 @@ export function initFiles(w: Win, start?: unknown): void {
   const btn = (a: string) => $<HTMLButtonElement>(`[data-a=${a}]`, B);
   const path = (k: string): Path => [...cur, ...k.split('/')];
   const picked = (): Path[] => items.filter(i => sel.has(i.key)).map(i => path(i.key));
-  let places: Place[] = [], token = 0;
+  let places: Place[] = [], favs: (Place & { la: boolean })[] = [], token = 0;
   /** Dossiers déjà vus, pour Précédent et Suivant, avec la place et l'élément choisi. */
   interface Vue { p: Path; y: number; ou: Ancre | null; sel: string[] }
   const avant: Vue[] = [], apres: Vue[] = [];
@@ -85,13 +89,13 @@ export function initFiles(w: Win, start?: unknown): void {
     let v: Item[];
     try { v = await (query ? find() : read()); }
     catch { if (t !== token) return; cur = [...fs().special.documents]; sel.clear(); v = await read().catch(() => []); }
-    const pl = await fs().places();
+    const [pl, fv] = await Promise.all([fs().places(), Promise.all(favoris().map(async p => ({ path: p, label: segLabel(p.at(-1)!), la: !!(await fs().stat(p).catch(() => null))?.dir })))]);
     if (t !== token) return;
-    places = pl; items = sortItems(v, V().sort, V().desc);
+    places = pl; favs = fv; items = sortItems(v, V().sort, V().desc);
     const la = new Set(items.map(i => i.key));
     for (const k of [...sel]) if (!la.has(k)) sel.delete(k);
     // Dossier usuel le plus précis qui contient le dossier courant.
-    const here = places.filter(p => sameOrInside(cur, p.path) && (onDisk(cur) === !!p.disk)).sort((a, b) => b.path.length - a.path.length)[0];
+    const here: Place | undefined = [...places, ...favs].filter(p => sameOrInside(cur, p.path) && (onDisk(cur) === onDisk(p.path))).sort((a, b) => b.path.length - a.path.length)[0];
     const row = (p: Place, i: number, label = p.label, net = false, tel = false) => `<button data-k="${i}" class="${p === here ? 'on' : ''}">${p.disk ? tile(net && !tel ? '#3d8f9e' : '#4f8f6b', tel ? G.tel : net ? G.net : G.usb, 20) : tile('#f2b33d', G.dir, 20)}<span>${esc(label)}</span></button>`;
     /** Disque ou partage : son dossier s'il est ouvert, sinon de quoi l'ouvrir ; et un bouton pour l'éjecter ou le fermer. */
     const drive = (d: (typeof DRIVES)[number], i: number) => {
@@ -100,7 +104,8 @@ export function initFiles(w: Win, start?: unknown): void {
       return `<div class="drv" title="${esc(tip)}">${d.seg && k >= 0 ? row(places[k], k, d.name, d.net, d.tel) : `<button data-m="${i}"${d.usable || vide ? '' : ' disabled'}>${tile('#8796a8', d.tel ? G.tel : d.net ? G.net : G.usb, 20)}<span>${esc(d.name)}</span></button>`}${d.mount ? `<button class="ej" data-e="${i}" title="${out}" aria-label="${out} ${esc(d.name)}"><svg viewBox="0 0 24 24"><path d="M12 5l7 9H5zM5 18.5h14"/></svg></button>` : ''}</div>`;
     };
     const disks = DRIVES.map((d, i) => (d.net ? '' : drive(d, i))).join(''), nets = DRIVES.map((d, i) => (d.net && !d.tel ? drive(d, i) : '')).join(''), tels = DRIVES.map((d, i) => (d.tel ? drive(d, i) : '')).join('');
-    side.innerHTML = places.map((p, i) => (p.disk ? '' : row(p, i))).join('') + (disks && `<h4>Disques externes</h4>${disks}`) + (tels && `<h4>Téléphones</h4>${tels}`)
+    const fav = favs.map((p, i) => `<button data-f="${i}" draggable="true" class="fav${p === here ? ' on' : ''}${p.la ? '' : ' abs'}" title="${esc(p.la ? showPath(p.path) : 'Introuvable : dossier supprimé, ou disque débranché')}">${tile('#f2b33d', G.dir, 20)}<span>${esc(p.label)}</span></button>`).join('');
+    side.innerHTML = places.map((p, i) => (p.disk ? '' : row(p, i))).join('') + (fav && `<h4>Favoris</h4>${fav}`) + '<div class="favx" hidden>Déposer ici pour épingler</div>' + (disks && `<h4>Disques externes</h4>${disks}`) + (tels && `<h4>Téléphones</h4>${tels}`)
       + (inTauri() ? `<h4>Réseau</h4>${nets}<button data-net>${tile('#3d8f9e', G.net, 20)}<span>Partages réseau…</span></button>` : '');
     w.arg = [...cur];
     crumb.innerHTML = cur.map((p, i) => `<button data-i="${i}">${esc(segLabel(p))}</button>`).join('<span>›</span>');
@@ -191,6 +196,7 @@ export function initFiles(w: Win, start?: unknown): void {
   side.onclick = e => {
     const b = (e.target as Element).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.k) go([...places[+b.dataset.k].path]);
+    else if (b.dataset.f) { const f = favs[+b.dataset.f]; if (f.la) go([...f.path]); else toast('Dossier introuvable', `« ${f.label} » a été supprimé, ou son disque est débranché. Un clic ici le retire des favoris.`, 'notif', () => detacher(f.path)); }
     else if ('net' in b.dataset) openApp('network');
     else if (b.dataset.m && DRIVES[+b.dataset.m].tel) {
       (b as HTMLButtonElement).disabled = true;
@@ -216,12 +222,45 @@ export function initFiles(w: Win, start?: unknown): void {
   };
   // Menu d'un disque : l'ouvrir, l'éjecter, le formater.
   side.oncontextmenu = e => {
+    const l = (e.target as Element).closest<HTMLElement>('[data-f],[data-k]');
+    if (l && !l.closest('.drv')) {
+      e.preventDefault();
+      const i = +(l.dataset.f ?? l.dataset.k)!, p = l.dataset.f ? favs[i] : places[i];
+      menu(e.clientX, e.clientY, [['Ouvrir', () => l.click()], ['Ouvrir dans une nouvelle fenêtre', () => openApp('files', [...p.path]), { off: l.dataset.f ? !favs[i].la : false }],
+        ...(l.dataset.f ? ['-', ['Monter', () => decaler(p.path, -1), { off: !i }], ['Descendre', () => decaler(p.path, 1), { off: i === favs.length - 1 }], '-', ['Retirer des favoris', () => detacher(p.path)]] as MenuItem[] : [])]);
+      return;
+    }
     const b = (e.target as Element).closest<HTMLElement>('.drv'), x = b && $<HTMLElement>('[data-e],[data-m]', b); if (!x) return;
     e.preventDefault();
     const d = DRIVES[+(x.dataset.e ?? x.dataset.m)!], net = d.net;
     menu(e.clientX, e.clientY, [...(d.usable ? [['Ouvrir', () => b.querySelector<HTMLElement>('button')!.click()] as MenuItem] : []), ...(d.mount ? [[net ? 'Fermer' : 'Éjecter', () => b.querySelector<HTMLElement>('[data-e]')!.click()] as MenuItem] : []),
       ...(net ? [] : ['-', ['Formater…', () => { if (cur[0] === d.seg) void go([...fs().special.documents]); void import('../formater').then(m => m.formater(w.el, d)); }, { rouge: true }]] as MenuItem[])]);
   };
+  // Favoris : ranger à la souris, ou épingler un dossier déposé dans la zone prévue.
+  const zoneFav = () => $('.favx', side);
+  const marquerFav = (el?: Element | null) => { $$('.avant,.favx.drop', side).forEach(x => x !== el && x.classList.remove('avant', 'drop')); };
+  /** Place où tomberait le favori tenu : avant celui-ci, ou à la fin. */
+  const placeFav = (e: DragEvent): number => { const l = $$('.fav', side), i = l.findIndex(x => { const c = x.getBoundingClientRect(); return e.clientY < c.top + c.height / 2; }); return i < 0 ? l.length : i; };
+  side.ondragstart = e => {
+    const i = (e.target as Element).closest<HTMLElement>('[data-f]')?.dataset.f; if (!i) { e.preventDefault(); return; }
+    favTire = favs[+i].path; e.dataTransfer!.effectAllowed = 'move'; e.dataTransfer!.setData('text/plain', favs[+i].label);
+  };
+  side.ondragend = () => { favTire = null; marquerFav(); };
+  side.addEventListener('dragover', e => {
+    const z = (e.target as Element).closest('.favx');
+    if (favTire) { const x = $$('.fav', side)[placeFav(e)] ?? null; marquerFav(x); x?.classList.add('avant'); }
+    else if (z && getDragged()) { marquerFav(z); z.classList.add('drop'); }
+    else return;
+    e.preventDefault(); e.stopPropagation(); e.dataTransfer!.dropEffect = 'move';
+  });
+  side.addEventListener('dragleave', () => marquerFav());
+  side.addEventListener('drop', e => {
+    const z = (e.target as Element).closest('.favx'), l = getDragged();
+    if (favTire) { const p = favTire; favTire = null; epingler([p], placeFav(e)); }
+    else if (z && l) { setDragged(null); zoneFav().hidden = true; void Promise.all(l.map(async p => ((await fs().stat(p))?.dir ? [p] : []))).then(x => epingler(x.flat())); }
+    else return;
+    marquerFav(); e.preventDefault(); e.stopPropagation();
+  });
   crumb.onclick = e => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b) go(cur.slice(0, +b.dataset.i! + 1)); };
   // Icônes ou liste : le même fichier reste en haut. Nouveau tri : la même hauteur.
   const setView = (v: Partial<View>) => { const x = 'list' in v ? vis.ancre() : null, ou = x ? { ...x, ecart: Math.max(x.ecart, v.list ? 34 : 0) } : grid.scrollTop; Object.assign(V(), v); store.set('files', V()); items = sortItems(items, V().sort, V().desc); paint(ou); };
@@ -352,13 +391,14 @@ export function initFiles(w: Win, start?: unknown): void {
         ...(/\.zip$/i.test(k) ? [['Extraire ici', () => unzipAsk(p, w.el)]] : []),
         ...(isImageName(p.at(-1)!) && !isDir ? [['Utiliser comme fond d’écran', () => void mettreEnFond(p)]] : []),
         ...(!isDir ? [['Envoyer au téléphone', () => openApp('telephone', picked())] as MenuItem] : []),
+        ...(isDir && !places.some(x => same(x.path, p)) ? [estFavori(p) ? ['Retirer des favoris', () => detacher(p)] : ['Épingler dans les favoris', () => epingler([p])]] as MenuItem[] : []),
         ['Compresser en .zip', () => zip(p)], ...(canScan() ? [['Rechercher des virus', () => { openApp('security'); void startScan('choix', p.join('/')); }]] : []), '-'] as MenuItem[]),
         ['Couper', () => prendre(true), { k: 'Ctrl + X' }], ['Copier', () => prendre(false), { k: 'Ctrl + C' }], ...(isDir && one && pasteLabel() ? [['Coller dans ce dossier', () => void coller(p).then(() => r())] as MenuItem] : []),
         ...(fs().kind === 'browser' && !isDir && one ? [['Télécharger sur cet appareil', () => void telecharger(p)] as MenuItem] : []), '-',
         ...(one ? [['Renommer', rename, { k: 'F2' }] as MenuItem] : []), [removalKind(p) === 'deleted' ? 'Supprimer définitivement' : 'Supprimer', del, { k: 'Suppr', rouge: true }], '-', ...(one && aVersions(p) ? [[isDir ? 'Fichiers disparus…' : 'Versions précédentes…', () => openApp('versions', p)] as MenuItem] : []), ['Propriétés', () => void proprietes(w.el, picked()), { k: 'Alt + Entrée' }]]
       : [[pasteLabel() ?? 'Coller', () => void paste(), { k: 'Ctrl + V', off: !getClip() }], '-',
         ...(u ? [[`Annuler : ${u}`, () => void undo(), { k: 'Ctrl + Z' }] as MenuItem, '-' as const] : []),
-        ['Nouveau dossier', () => btn('dir').click(), { k: 'Ctrl + Maj + N' }], ['Nouveau texte', () => btn('txt').click()], '-', ['Tout sélectionner', () => { items.forEach(i => sel.add(i.key)); mark(); }, { k: 'Ctrl + A', off: !items.length }], ['Actualiser', () => void r(), { k: 'F5' }], '-', ...sorts(), '-', ...(aVersions(cur) ? [['Fichiers disparus…', () => openApp('versions', [...cur])] as MenuItem] : []), ['Propriétés du dossier', () => void proprietes(w.el, [[...cur]])]];
+        ['Nouveau dossier', () => btn('dir').click(), { k: 'Ctrl + Maj + N' }], ['Nouveau texte', () => btn('txt').click()], '-', ['Tout sélectionner', () => { items.forEach(i => sel.add(i.key)); mark(); }, { k: 'Ctrl + A', off: !items.length }], ['Actualiser', () => void r(), { k: 'F5' }], '-', ...sorts(), '-', ...(cur.length && !places.some(x => same(x.path, cur)) ? [estFavori(cur) ? ['Retirer ce dossier des favoris', () => detacher([...cur])] : ['Épingler ce dossier dans les favoris', () => epingler([[...cur]])]] as MenuItem[] : []), ...(aVersions(cur) ? [['Fichiers disparus…', () => openApp('versions', [...cur])] as MenuItem] : []), ['Propriétés du dossier', () => void proprietes(w.el, [[...cur]])]];
     menu(e.clientX, e.clientY, it);
   };
   // Glisser-déposer : sur un dossier (grille, colonne, fil d'Ariane) ou dans le vide d'une autre fenêtre Fichiers. Ctrl : copie.
@@ -366,18 +406,22 @@ export function initFiles(w: Win, start?: unknown): void {
     const k = (e.target as Element).closest<HTMLElement>('.fi')?.dataset.n; if (!k) return;
     if (!sel.has(k)) pick(k, { ctrlKey: false, metaKey: false, shiftKey: false });
     const l = picked(); setDragged(l);
+    // Un instant plus tard : changer la page pendant le départ du glissé l'arrêterait.
+    if (items.some(i => i.e.dir && sel.has(i.key))) setTimeout(() => { if (getDragged()) zoneFav().hidden = false; });
     e.dataTransfer!.effectAllowed = 'copyMove';
     e.dataTransfer!.setData('text/plain', l.map(p => p.at(-1)).join('\n'));
     if (l.length > 1) { const g = document.createElement('div'); g.className = 'fglisse'; g.textContent = many(l.length); document.body.append(g); e.dataTransfer!.setDragImage(g, -12, -8); setTimeout(() => g.remove()); }
   };
   const eteindre = () => $$('.drop', B).forEach(x => x.classList.remove('drop'));
-  grid.ondragend = () => { setDragged(null); eteindre(); };
+  grid.ondragend = () => { setDragged(null); eteindre(); zoneFav().hidden = true; };
   /** Dossier sous la souris ; le dossier affiché, dans le vide. */
   const cible = (t: Element): [HTMLElement, Path] | null => {
     const fi = t.closest<HTMLElement>('.fi[data-dir="1"]');
     if (fi) return [fi, path(fi.dataset.n!)];
     const pl = t.closest<HTMLElement>('.fside [data-k]');
     if (pl) return [pl, [...places[+pl.dataset.k!].path]];
+    const fv = t.closest<HTMLElement>('.fside [data-f]');
+    if (fv) return favs[+fv.dataset.f!].la ? [fv, [...favs[+fv.dataset.f!].path]] : null;
     const cr = t.closest<HTMLElement>('.crumb [data-i]');
     if (cr) return [cr, cur.slice(0, +cr.dataset.i! + 1)];
     return null;
@@ -449,7 +493,7 @@ export function initFiles(w: Win, start?: unknown): void {
     if (a === 'ren') rename();
     if (a === 'del') del();
   });
-  const fin = on('clip', mark), finH = on('historique', status);
-  w.onclose = () => { thumbs.stop(); vis.stop(); fin(); finH(); clearTimeout(survolT); };
+  const fin = on('clip', mark), finH = on('historique', status), finF = on('favoris', () => void r());
+  w.onclose = () => { thumbs.stop(); vis.stop(); fin(); finH(); finF(); clearTimeout(survolT); };
   r();
 }

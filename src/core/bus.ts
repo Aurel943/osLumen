@@ -19,6 +19,8 @@ export interface Events {
   'confid': [];
   /** Presse-papiers des fichiers : éléments coupés, copiés ou collés. */
   'clip': [];
+  /** Dossiers épinglés dans la colonne de Fichiers. */
+  'favoris': [];
   /** Presse-papiers de l'ordinateur changé (session Lumen OS). */
   'presse': [Presse];
   /** Applis épinglées à la barre des tâches ou au menu Démarrer, ou posées sur le bureau. */
@@ -65,6 +67,8 @@ export interface Events {
   'vault': [];
   /** Historique des gestes annulables. */
   'historique': [];
+  /** Barre des tâches : taille, position ou masquage changés. */
+  'barre': [];
   /** Espaces : créé, modifié, supprimé ou affiché. */
   'espaces': [];
   /** Le journal des erreurs a changé. */

@@ -6,12 +6,13 @@
 import { $, $$ } from '../core/dom';
 import { on } from '../core/bus';
 import { TOPS, onDeskExt, ordre } from '../system/extwin';
+import { barreMasquee } from './masquer';
 import { deskWins, isMin } from '../wm/wm';
 
 interface Zone { x: number; y: number; w: number; h: number; rayon: number; /** Fenêtres des autres applis qui passent devant. */ sous: number[] }
 
 /** Jamais devant : le bureau lui-même, et les voiles qui ne couvrent que Lumen. */
-const HORS = new Set(['desk', 'bar', 'dim', 'night', 'lock', 'toasts', 'print']);
+const HORS = new Set(['desk', 'bar', 'bord', 'dim', 'night', 'lock', 'toasts', 'print']);
 
 function zones(): Zone[] {
   const out: Zone[] = [];
@@ -21,7 +22,10 @@ function zones(): Zone[] {
   };
   const vues = TOPS.filter(w => !w.hidden && onDeskExt(w));
   // Barre des tâches : toujours visible, sauf derrière une vidéo ou un jeu en plein écran.
-  add($('#bar'), vues.filter(w => w.full).map(w => w.id));
+  // Masquée, il n'en reste que le bord sensible.
+  const b = $('#bar'), pleins = vues.filter(w => w.full).map(w => w.id);
+  // Sa place finale : pendant qu'elle glisse, sa position mesurée serait hors de l'écran.
+  if (barreMasquee()) add($('#bord'), pleins); else out.push({ x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight, rayon: 0, sous: pleins });
   for (const w of deskWins()) {
     if (isMin(w)) continue;
     const r = $('#wins').getBoundingClientRect(), e = w.el, o = ordre(w.id);
