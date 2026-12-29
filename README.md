@@ -60,7 +60,7 @@ Volume et Wi-Fi sont réels dans Lumen OS installé : le curseur de volume et le
 curl -fsSL https://github.com/Aurel943/osLumen/releases/latest/download/install.sh | sudo bash
 ```
 
-Dans l'appli de bureau, Fichiers, Bloc-notes, Dessin et Terminal travaillent sur les vrais fichiers de votre dossier personnel (fichiers cachés exclus), et les suppressions passent par la corbeille du système. Sur le site, tout reste dans le navigateur.
+Dans l'appli de bureau, Fichiers, Bloc-notes, Dessin et Terminal travaillent sur les vrais fichiers de votre dossier personnel (fichiers cachés exclus), et les suppressions passent par la corbeille du système. Une longue copie montre son avancement et peut être annulée ; si un nom est déjà pris, Fichiers propose de remplacer, de garder les deux ou d'ignorer. Vos dossiers s'épinglent dans la colonne de gauche. Sur le site, tout reste dans le navigateur.
 
 **Caractères spéciaux** : accents, €, œ et emojis sont gérés partout. Le Bloc-notes lit les fichiers UTF-8, UTF-16 et les anciens fichiers Windows (Windows-1252) sans « Ã© » ; les noms de fichiers acceptent les accents mais refusent, avec un message clair, les caractères interdits sur un des systèmes (`/ \ : * ? " < > |`) ; les recherches ignorent les accents (« ete » trouve « Été ») ; le Terminal démarre en UTF-8, même lancé depuis le Finder ; le navigateur affiche les adresses avec leurs accents et lit en UTF-8 les pages qui ne précisent pas leur encodage.
 

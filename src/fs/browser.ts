@@ -212,22 +212,24 @@ export function createBrowserFS(idb?: { store: FsStore; root: DirNode }): FileSy
       if (d.c[name]) throw new FsError('exists', name);
       d.c[name] = d.c[old]; delete d.c[old]; await commit();
     },
-    async copy(p, to) {
+    async copy(p, to, o) {
       const [d, name] = parentOf(p), dest = getDir(to);
       const n = d.c[name];
       if (!n) throw new FsError('not-found', name);
       if (n.t === 'dir' && sameOrInside(to, p)) throw new FsError('denied', name);
-      const c = await clone(n, name), nn = copyName(Object.keys(dest.c), name);
+      const c = await clone(n, name), nn = copyName(Object.keys(dest.c), o?.nom ?? name);
+      if (o?.signal?.aborted) throw new FsError('cancel');
       dest.c[nn] = c; await commit();
       return nn;
     },
-    async move(p, to) {
+    async move(p, to, o) {
       const [d, name] = parentOf(p), dest = getDir(to);
       if (!d.c[name]) throw new FsError('not-found', name);
       if (dest === d) return;
       if (sameOrInside(to, p)) throw new FsError('denied', name);
-      if (dest.c[name]) throw new FsError('exists', name);
-      dest.c[name] = d.c[name]; delete d.c[name]; await commit();
+      const nv = o?.nom ?? name;
+      if (dest.c[nv]) throw new FsError('exists', nv);
+      dest.c[nv] = d.c[name]; delete d.c[name]; await commit();
     },
     async remove(p) {
       const [d, name] = parentOf(p);

@@ -3,8 +3,27 @@
 
 use crate::{drives_cmd, trash_cmd::resolve_in_home};
 use serde::Serialize;
+use std::collections::HashMap;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use tauri::Manager;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{Emitter, Manager};
+
+/// Réponse d'une copie arrêtée par la personne (reconnue par src/fs/tauri.ts).
+const ANNULE: &str = "copie annulée";
+
+/// Avancement d'une copie : ce qui est fait, envoyé de temps en temps, et la demande d'arrêt.
+pub struct Suivi<'a> { octets: u64, fichiers: u64, stop: &'a AtomicBool, dit: Instant, dire: &'a mut dyn FnMut(u64, u64) }
+impl<'a> Suivi<'a> {
+    pub fn new(stop: &'a AtomicBool, dire: &'a mut dyn FnMut(u64, u64)) -> Self { Suivi { octets: 0, fichiers: 0, stop, dit: Instant::now(), dire } }
+    fn continuer(&self) -> std::io::Result<()> { if self.stop.load(Ordering::Relaxed) { Err(std::io::Error::other(ANNULE)) } else { Ok(()) } }
+    fn avance(&mut self, octets: u64, fichiers: u64) {
+        self.octets += octets; self.fichiers += fichiers;
+        if self.dit.elapsed() > Duration::from_millis(150) { self.dit = Instant::now(); (self.dire)(self.octets, self.fichiers); }
+    }
+}
 
 /// Racine (dossier personnel ou disque externe) et reste du chemin.
 fn split(app: &tauri::AppHandle, path: &str) -> Result<(PathBuf, String), String> {
@@ -78,36 +97,62 @@ pub async fn fs_mesure(app: tauri::AppHandle, path: String) -> Result<Mesure, St
     tauri::async_runtime::spawn_blocking(move || mesurer(&resolve(&app, &path).or_else(|_| resolve_dir(&app, &path))?, 15)).await.map_err(|e| e.to_string())?
 }
 
+/// Sur un disque externe, écrit pour de vrai à cette cadence : la barre avance au rythme du disque, pas de la mémoire.
+const ECRIRE_TOUS_LES: u64 = 32 << 20;
+
 /// Copie un fichier par son contenu (les droits ne passent pas toujours sur une clé FAT) et garde sa date.
-fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
+/// `sur` : tout est écrit sur le disque avant de continuer (clé USB, qu'on débranche aussitôt après).
+fn copy_file(from: &Path, to: &Path, sur: bool, s: &mut Suivi) -> std::io::Result<()> {
     let mut a = std::fs::File::open(from)?;
     let mut b = std::fs::OpenOptions::new().write(true).create_new(true).open(to)?;
-    std::io::copy(&mut a, &mut b)?;
+    // Même disque Btrfs : les blocs sont partagés, la copie est immédiate.
+    #[cfg(target_os = "linux")]
+    let partage = crate::versions::partager(&a, &b);
+    #[cfg(not(target_os = "linux"))]
+    let partage = false;
+    if partage { s.avance(a.metadata()?.len(), 0); } else {
+        let mut buf = vec![0u8; (a.metadata()?.len().clamp(1, 1 << 20)) as usize];
+        let mut attente = 0;
+        loop {
+            s.continuer()?;
+            let n = match a.read(&mut buf) { Ok(0) => break, Ok(n) => n, Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue, Err(e) => return Err(e) };
+            b.write_all(&buf[..n])?;
+            attente += n as u64;
+            if sur && attente >= ECRIRE_TOUS_LES { b.sync_data()?; attente = 0; }
+            s.avance(n as u64, 0);
+        }
+    }
     if let Ok(t) = a.metadata().and_then(|m| m.modified()) { let _ = b.set_modified(t); }
     // Droits (fichier exécutable…) : au mieux.
     if let Ok(m) = a.metadata() { let _ = b.set_permissions(m.permissions()); }
-    b.sync_all()
+    if sur { b.sync_all()?; }
+    s.avance(0, 1);
+    Ok(())
 }
 
 /// Copie vers un téléphone : il n'accepte ni nom provisoire ni écriture morceau par morceau, GIO lui envoie chaque
 /// fichier d'un bloc. Un fichier incomplet est retiré.
 #[cfg(target_os = "linux")]
-fn vers_telephone(from: &Path, to: &Path) -> Result<(), String> {
+fn vers_telephone(from: &Path, to: &Path, s: &mut Suivi) -> Result<(), String> {
+    s.continuer().map_err(|e| e.to_string())?;
     if from.symlink_metadata().map_err(|e| io_text(&e))?.is_dir() {
         std::fs::create_dir(to).map_err(|e| io_text(&e))?;
         for e in std::fs::read_dir(from).map_err(|e| io_text(&e))?.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')) {
-            vers_telephone(&e.path(), &to.join(e.file_name()))?;
+            vers_telephone(&e.path(), &to.join(e.file_name()), s)?;
         }
         return Ok(());
     }
     let (a, b) = (from.to_str().ok_or("nom refusé")?, to.to_str().ok_or("nom refusé")?);
-    crate::ctl_cmd::ok_for("gio", &["copy", "--", a, b], 3600).map(|_| ()).map_err(|e| { let _ = std::fs::remove_file(to); e.lines().last().unwrap_or("échec").trim().to_string() })
+    crate::ctl_cmd::ok_for("gio", &["copy", "--", a, b], 3600).map(|_| ()).map_err(|e| { let _ = std::fs::remove_file(to); e.lines().last().unwrap_or("échec").trim().to_string() })?;
+    s.avance(from.metadata().map_or(0, |m| m.len()), 1);
+    Ok(())
 }
 #[cfg(target_os = "linux")]
 fn sur_telephone(p: &Path) -> bool { let s = p.to_string_lossy(); s.starts_with("/run/user/") && (s.contains("/gvfs/mtp:host=") || s.contains("/gvfs/gphoto2:host=")) }
 
 /// Copie récursive. `hidden` : emporte aussi les fichiers cachés (déplacement : rien ne doit être perdu).
-fn copy_tree(from: &Path, to: &Path, hidden: bool) -> std::io::Result<()> {
+fn copy_tree(from: &Path, to: &Path, hidden: bool, sur: bool, s: &mut Suivi) -> std::io::Result<()> {
+    s.continuer()?;
     let m = from.symlink_metadata()?;
     if m.file_type().is_symlink() {
         if !hidden { return Ok(()); }
@@ -118,13 +163,13 @@ fn copy_tree(from: &Path, to: &Path, hidden: bool) -> std::io::Result<()> {
     }
     if !m.is_dir() {
         if !m.is_file() { return Err(std::io::Error::other("fichier spécial non pris en charge")); }
-        return copy_file(from, to);
+        return copy_file(from, to, sur, s);
     }
     std::fs::create_dir(to)?;
     for e in std::fs::read_dir(from)? {
         let e = e?;
         if !hidden && e.file_name().to_string_lossy().starts_with('.') { continue; }
-        copy_tree(&e.path(), &to.join(e.file_name()), hidden)?;
+        copy_tree(&e.path(), &to.join(e.file_name()), hidden, sur, s)?;
     }
     Ok(())
 }
@@ -153,23 +198,30 @@ pub(crate) fn io_text(e: &std::io::Error) -> String {
     }
 }
 
+/// Deux copies en même temps n'ont jamais le même nom provisoire.
+static NUMERO: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// Copie ou déplace `from` sous `to`. La copie se fait sous un nom provisoire : en cas d'échec il ne reste rien
 /// d'incomplet, et l'original n'est retiré qu'une fois la copie terminée.
-pub fn transfer(from: &Path, to: &Path, cut: bool) -> Result<(), String> {
+pub fn transfer(from: &Path, to: &Path, cut: bool, sur: bool, s: &mut Suivi) -> Result<(), String> {
     if to.symlink_metadata().is_ok() { return Err("existe déjà".into()); }
     if to.starts_with(from) { return Err("un dossier ne peut pas aller dans lui-même".into()); }
     if cut && std::fs::rename(from, to).is_ok() { return Ok(()); }
     #[cfg(target_os = "linux")]
     if sur_telephone(to) {
-        vers_telephone(from, to)?;
+        if let Err(e) = vers_telephone(from, to, s) {
+            // Arrêtée par la personne : rien ne reste d'une copie à moitié faite (`to` n'existait pas avant).
+            if e == ANNULE { let _ = wipe(to); }
+            return Err(e);
+        }
         // L'original part seulement si tout est arrivé ; ses fichiers cachés, non copiés, le retiennent.
         if cut { retirer_copie(from).map_err(|e| format!("copié, mais l’original n’a pas pu être retiré ({})", io_text(&e)))?; }
         return Ok(());
     }
     let name = to.file_name().ok_or("chemin refusé")?.to_string_lossy();
-    let tmp = to.with_file_name(format!(".lumen-{}-{}", std::process::id(), name.chars().take(60).collect::<String>()));
+    let tmp = to.with_file_name(format!(".lumen-{}-{}-{}", std::process::id(), NUMERO.fetch_add(1, Ordering::Relaxed), name.chars().take(60).collect::<String>()));
     let _ = wipe(&tmp);
-    if let Err(e) = copy_tree(from, &tmp, cut).and_then(|()| std::fs::rename(&tmp, to)) {
+    if let Err(e) = copy_tree(from, &tmp, cut, sur, s).and_then(|()| std::fs::rename(&tmp, to)) {
         let _ = wipe(&tmp);
         return Err(io_text(&e));
     }
@@ -177,18 +229,88 @@ pub fn transfer(from: &Path, to: &Path, cut: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// `invoke('fs_transfer', { from, dir, name, cut })` : copie ou déplace `from` dans `dir` sous `name`.
+/// Copies en cours que l'interface peut arrêter, par numéro.
+#[derive(Default)]
+pub struct Copies(Mutex<HashMap<u32, Arc<AtomicBool>>>);
+
+#[derive(Serialize, Clone)]
+struct Avance { id: u32, octets: u64, fichiers: u64 }
+
+/// Fichier ou dossier que montre un raccourci (lien symbolique), s'il est lui aussi dans le dossier personnel ou le disque.
+fn suivre_lien(app: &tauri::AppHandle, path: &str) -> Result<PathBuf, String> {
+    let p = resolve(app, path)?;
+    if !p.is_symlink() { return Ok(p); }
+    let root = split(app, path)?.0.canonicalize().map_err(|_| "introuvable".to_string())?;
+    let vrai = p.canonicalize().map_err(|_| "ce raccourci ne mène nulle part".to_string())?;
+    let reste = vrai.strip_prefix(&root).map_err(|_| "ce raccourci mène hors du dossier personnel".to_string())?;
+    // Jamais vers un élément caché : mêmes règles que pour un chemin ordinaire.
+    resolve_in_home(&root, &reste.to_string_lossy())
+}
+
+/// `invoke('fs_transfer', { from, dir, name, cut, id })` : copie ou déplace `from` dans `dir` sous `name`.
+/// Avec `id`, l'avancement part dans l'événement « lumen:copie » et `fs_transfer_stop` peut l'arrêter.
 #[tauri::command]
-pub async fn fs_transfer(app: tauri::AppHandle, from: String, dir: String, name: String, cut: bool) -> Result<(), String> {
+pub async fn fs_transfer(app: tauri::AppHandle, from: String, dir: String, name: String, cut: bool, id: Option<u32>) -> Result<(), String> {
     if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\']) { return Err("nom refusé".into()); }
-    tauri::async_runtime::spawn_blocking(move || transfer(&resolve(&app, &from)?, &resolve_dir(&app, &dir)?.join(name), cut))
-        .await.map_err(|e| e.to_string())?
+    let stop = Arc::new(AtomicBool::new(false));
+    if let Some(id) = id { app.state::<Copies>().0.lock().unwrap().insert(id, stop.clone()); }
+    let a = app.clone();
+    let r = tauri::async_runtime::spawn_blocking(move || {
+        let de = if cut { resolve(&a, &from)? } else { suivre_lien(&a, &from)? };
+        let mut dire = |octets, fichiers| if let Some(id) = id { let _ = a.emit("lumen:copie", Avance { id, octets, fichiers }); };
+        transfer(&de, &resolve_dir(&a, &dir)?.join(name), cut, dir.starts_with(drives_cmd::PREFIX), &mut Suivi::new(&stop, &mut dire))
+    }).await.map_err(|e| e.to_string());
+    if let Some(id) = id { app.state::<Copies>().0.lock().unwrap().remove(&id); }
+    r?
+}
+
+/// Arrête une copie : ce qui était à moitié copié est retiré, l'original reste en place.
+#[tauri::command]
+pub fn fs_transfer_stop(copies: tauri::State<Copies>, id: u32) {
+    if let Some(s) = copies.0.lock().unwrap().get(&id) { s.store(true, Ordering::Relaxed); }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+
+    fn transfer(a: &Path, b: &Path, cut: bool) -> Result<(), String> { super::transfer(a, b, cut, true, &mut Suivi::new(&AtomicBool::new(false), &mut |_, _| {})) }
+    fn provisoires(d: &Path) -> usize { fs::read_dir(d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(".lumen-")).count() }
+
+    #[test]
+    fn copie_tout_un_grand_dossier() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (d.path().join("a"), d.path().join("b"));
+        fs::create_dir(&a).unwrap();
+        for i in 0..6000 { fs::write(a.join(format!("f{i}")), "x").unwrap(); }
+        let stop = AtomicBool::new(false);
+        let mut rien = |_, _| {};
+        let mut s = Suivi::new(&stop, &mut rien);
+        super::transfer(&a, &b, false, false, &mut s).unwrap();
+        assert_eq!((s.fichiers, s.octets), (6000, 6000));
+        assert_eq!(fs::read_dir(&b).unwrap().count(), 6000);
+    }
+
+    #[test]
+    fn une_copie_arretee_ne_laisse_rien() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (d.path().join("a"), d.path().join("b"));
+        fs::create_dir(&a).unwrap();
+        for i in 0..3 { fs::write(a.join(format!("f{i}")), vec![7u8; 3 << 20]).unwrap(); }
+        let stop = AtomicBool::new(false);
+        let mut vus = 0;
+        let mut dire = |octets, _| { vus = octets; stop.store(true, Ordering::Relaxed); };
+        let mut s = Suivi::new(&stop, &mut dire);
+        s.dit = Instant::now() - Duration::from_secs(1);
+        // `cut` : le nom provisoire est écrit à côté, comme d'un disque à l'autre ; l'original ne bouge pas.
+        assert_eq!(copy_tree(&a, &b, true, true, &mut s).unwrap_err().to_string(), ANNULE);
+        assert!(vus > 0 && vus < 9 << 20);
+        fs::remove_dir_all(&b).unwrap();
+        let mut rien = |_, _| {};
+        assert_eq!(super::transfer(&a, &b, false, true, &mut Suivi::new(&stop, &mut rien)).unwrap_err(), ANNULE);
+        assert!(!b.exists() && provisoires(d.path()) == 0 && a.join("f2").exists());
+    }
 
     #[test]
     fn deplace_et_copie_sans_rien_perdre() {
@@ -205,12 +327,12 @@ mod tests {
         assert!(transfer(&a, &a.join("sous/a"), true).is_err());
         // Déplacement par copie (autre disque) : les éléments cachés suivent.
         let c = d.path().join("c");
-        copy_tree(&a, &c, true).unwrap();
+        copy_tree(&a, &c, true, true, &mut Suivi::new(&AtomicBool::new(false), &mut |_, _| {})).unwrap();
         assert!(c.join(".cache").exists());
         transfer(&a, &d.path().join("e"), true).unwrap();
         assert!(!a.exists() && d.path().join("e/.cache").exists());
         // Rien d'incomplet ni de provisoire ne reste.
-        assert!(!fs::read_dir(d.path()).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with(".lumen-")));
+        assert_eq!(provisoires(d.path()), 0);
     }
 
     #[test]

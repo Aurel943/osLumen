@@ -1,11 +1,11 @@
-import { BaseDirectory, copyFile, exists, mkdir as fsMkdir, readDir, readFile, rename as fsRename, stat as fsStat, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
+import { BaseDirectory, exists, mkdir as fsMkdir, readDir, readFile, rename as fsRename, stat as fsStat, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
 import { audioDir, desktopDir, documentDir, downloadDir, homeDir, pictureDir } from '@tauri-apps/api/path';
 import { invoke } from '@tauri-apps/api/core';
 import { decoderTexte, nomRefuse, plier } from './texte';
 import { emit } from '../core/bus';
 import { copyName } from './tree';
 import { onDisk, onNet, roots, sameDisk, segLabel } from './disks';
-import { FsError, isImageName, mimeOf, sameOrInside, type Entry, type FileSystem, type Mesure, type Path, type Place, type TrashBin, type TrashItem } from './types';
+import { FsError, isImageName, mimeOf, sameOrInside, type Entry, type Avance, type FileSystem, type Mesure, type Options, type Path, type Place, type TrashBin, type TrashItem } from './types';
 
 const Home = { baseDir: BaseDirectory.Home };
 /** Dossiers ignorés par la recherche (lourds ou techniques). */
@@ -51,6 +51,7 @@ function wrap(e: unknown): FsError {
   if (e instanceof FsError) return e;
   const m = String(e);
   if (/not allowed|forbidden|denied|scope/i.test(m)) return new FsError('denied', m);
+  if (/copie annulée/.test(m)) return new FsError('cancel');
   if (/existe déjà/.test(m)) return new FsError('exists');
   if (/plus assez de place|no space left/i.test(m)) return new FsError('full');
   if (/not found|no such file|cannot find|introuvable|débranché/i.test(m)) return new FsError('not-found', m);
@@ -88,7 +89,21 @@ export async function createTauriFS(): Promise<FileSystem> {
     empty: async () => { await sys('trash_empty'); changed(); }
   };
 
-  const transfer = (p: Path, dir: Path, name: string, cut: boolean) => invoke('fs_transfer', { from: rel(p), dir: rel(dir), name, cut });
+  /** Copie en cours (numéro → avancement) : la commande Rust les annonce toutes dans le même événement. */
+  const copies = new Map<number, (a: Avance) => void>();
+  let numero = 0, ecoute: Promise<unknown> | null = null;
+  const transfer = async (p: Path, dir: Path, name: string, cut: boolean, o?: Options) => {
+    const args = { from: rel(p), dir: rel(dir), name, cut };
+    if (!o?.avance && !o?.signal) { await invoke('fs_transfer', args); return; }
+    ecoute ??= import('@tauri-apps/api/event').then(({ listen }) => listen<Avance & { id: number }>('lumen:copie', e => copies.get(e.payload.id)?.(e.payload)));
+    await ecoute.catch(() => { /* sans avancement, la copie se fait quand même */ });
+    if (o.signal?.aborted) throw new FsError('cancel');
+    const id = ++numero, arreter = () => { void invoke('fs_transfer_stop', { id }).catch(() => { /* déjà finie */ }); };
+    if (o.avance) copies.set(id, o.avance);
+    o.signal?.addEventListener('abort', arreter);
+    try { await invoke('fs_transfer', { ...args, id }); }
+    finally { copies.delete(id); o.signal?.removeEventListener('abort', arreter); }
+  };
 
   const self: FileSystem = {
     kind: 'tauri',
@@ -147,39 +162,27 @@ export async function createTauriFS(): Promise<FileSystem> {
       if (await has(to)) throw new FsError('exists', name);
       await fsRename(...pair(p, to)); changed();
     }),
-    copy: (p, dir) => guard(async () => {
+    copy: (p, dir, o) => guard(async () => {
       check(p); check(dir);
       if (!p.length || (onDisk(p) && p.length === 1)) throw new FsError('denied');
       const st = await fsStat(...loc(p));
       if (st.isDirectory && sameOrInside(dir, p)) throw new FsError('denied', p.at(-1));
       const names = (await readDir(...loc(dir))).map(e => e.name);
-      const nn = copyName(names, p.at(-1)!);
-      if (onDisk(p) || onDisk(dir)) { await transfer(p, dir, nn, false); changed(); return nn; }
-      // Copie récursive bornée : au plus 5000 éléments, fichiers cachés ignorés.
-      let budget = 5000;
-      const rec = async (from: Path, to: Path, isDir: boolean): Promise<void> => {
-        if (--budget < 0) throw new FsError('full', 'trop d’éléments à copier');
-        if (!isDir) { await copyFile(...pair(from, to)); return; }
-        await fsMkdir(...loc(to));
-        for (const e of await readDir(...loc(from))) {
-          if (hidden(e.name) || e.isSymlink) continue;
-          await rec([...from, e.name], [...to, e.name], e.isDirectory);
-        }
-      };
-      await rec(p, [...dir, nn], st.isDirectory);
+      const nn = copyName(names, o?.nom ?? p.at(-1)!);
+      await transfer(p, dir, nn, false, o);
       changed();
       return nn;
     }),
-    move: (p, dir) => guard(async () => {
+    move: (p, dir, o) => guard(async () => {
       check(p); check(dir);
       if (!p.length || (onDisk(p) && p.length === 1)) throw new FsError('denied');
       if (sameOrInside(dir, p)) throw new FsError('denied', p.at(-1));
       if (dir.join('/') === p.slice(0, -1).join('/')) return;
-      const to = [...dir, p.at(-1)!];
-      if (await has(to)) throw new FsError('exists', p.at(-1));
+      const nv = o?.nom ?? p.at(-1)!, to = [...dir, nv];
+      if (await has(to)) throw new FsError('exists', nv);
       // D'un disque à l'autre : copie complète, puis l'original est retiré (commande Rust).
       if (sameDisk(p, dir)) await fsRename(...pair(p, to));
-      else await transfer(p, dir, p.at(-1)!, true);
+      else await transfer(p, dir, nv, true, o);
       changed();
     }),
     remove: p => guard(async () => {

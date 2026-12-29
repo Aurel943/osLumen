@@ -2,10 +2,14 @@
 import { fs, freeName, sameOrInside, type Path } from '../../fs';
 import { emit } from '../../core/bus';
 import { toast } from '../../shell/toast';
-import { undoCreate, undoMove } from '../undo';
+import { undoCreate, undoPut, type Fait } from '../undo';
 import { memeNom, nomRefuse } from '../../fs/texte';
+import { uniqName } from '../../fs/tree';
+import { same } from './chemins';
+import { prevoir, type Prevu } from './conflits';
+import { transferer } from './transfert';
 
-export const same = (a: Path, b: Path): boolean => a.length === b.length && a.every((s, i) => s === b[i]);
+export { same };
 export const many = (n: number): string => `${n} élément${n > 1 ? 's' : ''}`;
 
 /** Presse-papiers des fichiers. */
@@ -23,28 +27,52 @@ export function take(l: Path[], cut: boolean): void {
   emit('clip');
 }
 
-/** Déplace (ou copie) les éléments dans le dossier dir ; renvoie les chemins obtenus. */
+/** Où retrouver, dans la corbeille, l'élément qu'on vient d'y envoyer ; '' si elle n'est pas consultable. */
+async function dansCorbeille(p: Path): Promise<string> {
+  if (!(await fs().bin.canList().catch(() => false))) return '';
+  const l = (await fs().bin.list().catch(() => [])).filter(i => memeNom(i.name, p.at(-1)!) && same(i.origin, p.slice(0, -1)));
+  return l.sort((a, b) => b.deletedAt - a.deletedAt)[0]?.id ?? '';
+}
+
+/** Déplace (ou copie) les éléments dans le dossier dir ; renvoie les chemins obtenus. Un nom déjà pris est demandé avant de commencer. */
 export async function put(src: Path[], dir: Path, cut: boolean): Promise<Path[]> {
   if (src.some(p => sameOrInside(dir, p))) { toast('Impossible', 'Un dossier ne peut pas aller dans lui-même.', 'error'); return []; }
-  const todo = cut ? src.filter(p => !same(p.slice(0, -1), dir)) : src, ok: Path[] = [], made: Path[] = [], ko: string[] = [];
+  const todo = cut ? src.filter(p => !same(p.slice(0, -1), dir)) : src;
   if (!todo.length) return [];
-  const slow = setTimeout(() => toast(cut ? 'Déplacement en cours…' : 'Copie en cours…', many(todo.length), null), 1200);
-  for (const p of todo) {
-    try {
-      if (cut) { await fs().move(p, dir); ok.push(p); made.push([...dir, p.at(-1)!]); }
-      else made.push([...dir, await fs().copy(p, dir)]);
-    } catch (e) { ko.push(`${p.at(-1)} : ${(e as Error).message}`); }
-  }
-  clearTimeout(slow);
+  let l: Prevu[] | null;
+  try { l = await prevoir(todo, dir, cut); }
+  catch (e) { toast(cut ? 'Déplacement impossible' : 'Copie impossible', (e as Error).message, 'error'); return []; }
+  if (!l?.length) return [];
+  const faits: Fait[] = [], noms = new Set((await fs().list(dir).catch(() => [])).map(e => e.name));
+  // Remplacement : le nouveau arrive d'abord sous un autre nom. L'ancien ne part à la corbeille qu'une fois tout copié.
+  const taches = l.map(x => { const nom = x.ancien ? uniqName([...noms, ...l!.map(y => y.nom)], x.nom, ' (nouveau)') : x.nom; noms.add(nom); return { p: x.p, dir, nom }; });
+  const { ko, annule } = await transferer(taches, cut, async (i, nom) => {
+    const x = l![i], arrive = [...dir, nom];
+    if (!x.ancien) { faits.push({ de: x.p, vers: arrive }); return; }
+    let sorti: 'trash' | 'deleted';
+    try { sorti = await fs().remove(x.ancien); }
+    catch (e) {
+      // L'ancien ne peut pas partir : le nouveau retourne d'où il vient, rien n'a changé.
+      if (cut) await fs().move(arrive, x.p.slice(0, -1), { nom: x.p.at(-1)! }); else await fs().remove(arrive);
+      throw new Error(`l’ancien n’a pas pu être remplacé (${(e as Error).message})`);
+    }
+    const ancien = sorti === 'trash' ? await dansCorbeille(x.ancien) : '';
+    try { await fs().rename(arrive, x.nom); faits.push({ de: x.p, vers: [...dir, x.nom], ancien }); }
+    catch (e) { faits.push({ de: x.p, vers: arrive, ancien }); throw e; }
+  });
   if (ko.length) toast(cut ? 'Déplacement impossible' : 'Copie impossible', ko.slice(0, 3).join(' · ') + (ko.length > 3 ? '…' : ''), 'error');
-  if (made.length) { if (cut) undoMove(ok, dir); else undoCreate(made, 'copie'); }
-  return made;
+  if (annule) toast(cut ? 'Déplacement annulé' : 'Copie annulée', faits.length ? `${many(faits.length)} déjà ${cut ? 'déplacé' : 'copié'}${faits.length > 1 ? 's' : ''}. Ctrl + Z pour revenir en arrière.` : 'Rien n’a changé.', null);
+  if (faits.length) undoPut(faits, cut);
+  return faits.map(f => f.vers);
 }
 
 export async function paste(dir: Path): Promise<Path[]> {
   if (!clip) return [];
   const c = clip; if (c.cut) { clip = null; emit('clip'); }
-  return put(c.items, dir, c.cut);
+  const made = await put(c.items, dir, c.cut);
+  // Rien n'a bougé (question annulée, erreur) : on peut recoller ailleurs.
+  if (c.cut && !made.length && !clip) { clip = c; emit('clip'); }
+  return made;
 }
 
 /** Éléments en train d'être glissés depuis une fenêtre Fichiers. */

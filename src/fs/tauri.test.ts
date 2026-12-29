@@ -14,6 +14,8 @@ const parent = (rel: string): [Node & { dir: true }, string] => {
 const invoke = vi.fn(async (_cmd: string, args: { path: string }) => { const [p, n] = parent(args.path); delete p.c[n]; });
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (c: string, a: { path: string }) => invoke(c, a) }));
+let annoncer: (e: unknown) => void = () => {};
+vi.mock('@tauri-apps/api/event', () => ({ listen: async (_: string, f: (e: unknown) => void) => { annoncer = f; } }));
 vi.mock('@tauri-apps/api/path', () => ({
   homeDir: async () => '/home/ana',
   desktopDir: async () => '/home/ana/Bureau',
@@ -122,5 +124,23 @@ describe('système de fichiers Tauri', () => {
       await expect(f.remove(['disque:CLE'])).rejects.toMatchObject({ code: 'denied' });
       await expect(f.move(['disque:CLE'], ['Documents'])).rejects.toMatchObject({ code: 'denied' });
     } finally { roots.clear(); }
+  });
+  it('dans le dossier personnel aussi, la copie est confiée à la commande Rust, sans limite de nombre', async () => {
+    const f = await createTauriFS();
+    invoke.mockImplementation(async () => {});
+    expect(await f.copy(['Documents', 'Sous'], ['Images'])).toBe('Sous');
+    expect(invoke).toHaveBeenLastCalledWith('fs_transfer', { from: 'Documents/Sous', dir: 'Images', name: 'Sous', cut: false });
+  });
+  it('copie suivie : avancement reçu, puis arrêt demandé', async () => {
+    const f = await createTauriFS(), stop = new AbortController(), vus: number[] = [];
+    let refuser: (e: string) => void = () => {};
+    invoke.mockImplementation(((c: string) => (c === 'fs_transfer' ? new Promise((_, ko) => { refuser = ko; }) : (refuser('copie annulée'), Promise.resolve()))) as never);
+    const p = f.copy(['Documents', 'note.txt'], ['Images'], { signal: stop.signal, avance: a => vus.push(a.octets) });
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('fs_transfer', expect.objectContaining({ id: 1 })));
+    annoncer({ payload: { id: 1, octets: 7, fichiers: 0 } }); annoncer({ payload: { id: 9, octets: 8, fichiers: 0 } });
+    stop.abort();
+    await expect(p).rejects.toMatchObject({ code: 'cancel' });
+    expect(vus).toEqual([7]);
+    expect(invoke).toHaveBeenLastCalledWith('fs_transfer_stop', { id: 1 });
   });
 });

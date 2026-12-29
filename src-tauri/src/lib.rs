@@ -100,6 +100,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .manage(files_cmd::Copies::default())
         .manage(av_cmd::Av::default())
         .manage(sysinfo_cmd::SysState::default())
         .manage(pty_cmd::PtyState::default())
@@ -154,7 +155,7 @@ pub fn run() {
             drives_cmd::drive_eject, drives_cmd::drive_format, partages_cmd::tel_ouvrir, partages_cmd::tel_fermer,
             capteurs::cameras, capteurs::camera_debut, capteurs::camera_image, capteurs::camera_fin, capteurs::dictee_debut, capteurs::dictee_niveau, capteurs::dictee_fin,
             files_cmd::dir_details,
-            files_cmd::fs_transfer, files_cmd::fs_mesure,
+            files_cmd::fs_transfer, files_cmd::fs_transfer_stop, files_cmd::fs_mesure,
             niveaux::niveau_touche, frappe::clavier_zone, frappe::clavier_texte, frappe::clavier_touche, frappe::coller_dans,
             backup_cmd::backup_create,
             enregistrement::enregistrer_debut, enregistrement::enregistrer_fin, contenu::contenu_indexer, contenu::contenu_chercher, materiel_cmd::energie_get, materiel_cmd::energie_set, materiel_cmd::disques_sante, materiel_cmd::micrologiciels, materiel_cmd::micrologiciel_maj, backup_cmd::backup_chiffree, backup_cmd::backup_mot_de_passe, backup_cmd::backup_settings,

@@ -18,6 +18,8 @@ export interface Events {
   'confid': [];
   /** Presse-papiers des fichiers : éléments coupés, copiés ou collés. */
   'clip': [];
+  /** Dossiers épinglés dans la colonne de Fichiers. */
+  'favoris': [];
   /** Applis épinglées à la barre des tâches ou au menu Démarrer, ou posées sur le bureau. */
   'epingles': [];
   /** Applis installées sur l'ordinateur : liste, icônes ou démarrage en cours. */
