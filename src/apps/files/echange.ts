@@ -1,18 +1,25 @@
 /** Couper, copier, coller, glisser et déposer : communs à toutes les fenêtres Fichiers et au bureau. */
 import { fs, freeName, sameOrInside, type Path } from '../../fs';
-import { emit } from '../../core/bus';
+import { emit, on } from '../../core/bus';
 import { toast } from '../../shell/toast';
 import { undoCreate, undoMove } from '../undo';
+import { publier, vider } from '../../system/presse';
 import { memeNom, nomRefuse } from '../../fs/texte';
 
 export const same = (a: Path, b: Path): boolean => a.length === b.length && a.every((s, i) => s === b[i]);
 export const many = (n: number): string => `${n} élément${n > 1 ? 's' : ''}`;
 
-/** Presse-papiers des fichiers. */
-let clip: { items: Path[]; cut: boolean } | null = null;
+/** Presse-papiers des fichiers, commun avec les autres applis dans la session Lumen OS. */
+let clip: { items: Path[]; cut: boolean; /** Éléments copiés ailleurs que Lumen ne peut pas ouvrir. */ ailleurs?: number } | null = null;
+on('presse', p => {
+  // Un texte ou une image copiés remplacent les fichiers, comme partout ailleurs.
+  const neuf = p.genre === 'fichiers' && p.chemins.length + p.ailleurs ? { items: p.chemins.map(c => c.split('/')), cut: p.couper, ailleurs: p.ailleurs } : null;
+  if (!clip && !neuf) return;
+  clip = neuf; emit('clip');
+});
 export const getClip = (): typeof clip => clip;
 /** « Coller « a.txt » », ou null s'il n'y a rien à coller. */
-export const pasteLabel = (): string | null => clip && `Coller ${clip.items.length === 1 ? `« ${clip.items[0].at(-1)} »` : many(clip.items.length)}`;
+export const pasteLabel = (): string | null => clip && !clip.items.length ? 'Coller' : clip && `Coller ${clip.items.length === 1 ? `« ${clip.items[0].at(-1)} »` : many(clip.items.length)}`;
 /** Élément en attente de déplacement (affiché plus clair). */
 export const isCut = (p: Path): boolean => !!clip?.cut && clip.items.some(x => same(x, p));
 
@@ -21,6 +28,7 @@ export function take(l: Path[], cut: boolean): void {
   clip = { items: l, cut };
   toast(cut ? 'Coupé' : 'Copié', (l.length === 1 ? l[0].at(-1) : many(l.length)) + ' · Ctrl + V pour coller', null);
   emit('clip');
+  void publier(l, cut);
 }
 
 /** Déplace (ou copie) les éléments dans le dossier dir ; renvoie les chemins obtenus. */
@@ -43,7 +51,10 @@ export async function put(src: Path[], dir: Path, cut: boolean): Promise<Path[]>
 
 export async function paste(dir: Path): Promise<Path[]> {
   if (!clip) return [];
-  const c = clip; if (c.cut) { clip = null; emit('clip'); }
+  const c = clip;
+  if (c.ailleurs) toast(c.items.length ? 'Collage incomplet' : 'Collage impossible', `${many(c.ailleurs)} hors de votre dossier personnel et des disques branchés, ou cachés : Lumen n’y a pas accès.`, 'error');
+  if (!c.items.length) return [];
+  if (c.cut) { clip = null; emit('clip'); if (!c.ailleurs) void vider(); }
   return put(c.items, dir, c.cut);
 }
 

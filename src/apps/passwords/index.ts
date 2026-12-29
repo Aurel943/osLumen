@@ -9,10 +9,11 @@ import type { Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { toast } from '../../shell/toast';
 import { errText } from '../../system/controls';
+import { copierSecret } from '../../system/presse';
 import { generate, vault, type VaultItem, type VaultStatus } from '../../system/passwords';
 
 /** Le presse-papiers est vidé après ce délai, si le mot de passe y est encore. */
-const CLEAR = 30_000;
+const CLEAR = 30;
 /** Un mot de passe montré se cache tout seul. */
 const HIDE = 20_000;
 
@@ -64,13 +65,14 @@ export function initPasswords(w: Win): void {
 
   const copy = async (id: string) => {
     const p = await vault.reveal(id);
-    await navigator.clipboard.writeText(p);
+    const suivi = await copierSecret(p, CLEAR);
+    if (!suivi) await navigator.clipboard.writeText(p);
     toast('Mot de passe copié', 'Le presse-papiers sera vidé dans 30 secondes.');
-    setTimeout(async () => {
+    if (!suivi) setTimeout(async () => {
       // Sans autorisation de lecture, on vide quand même : mieux vaut perdre une copie que laisser un mot de passe.
       const now = await navigator.clipboard.readText().catch(() => p);
       if (now === p) await navigator.clipboard.writeText('').catch(() => { /* fenêtre en arrière-plan */ });
-    }, CLEAR);
+    }, CLEAR * 1000);
   };
   const importFile = () => {
     const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,text/csv';
