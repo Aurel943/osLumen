@@ -1,0 +1,8 @@
+# Lumen OS : micrologiciels et pilotes ajoutés par une nouvelle version, installés dès qu'Internet est là.
+[Unit]
+Description=Pilotes manquants de Lumen OS
+ConditionPathExists=!/run/live/medium
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lumen-os/lumen-maj complements

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Menu de démarrage : Lumen OS sans pilote de carte graphique, quand l'écran reste noir ou se brouille.
+# La première entrée de 10_linux (racine, chiffrement et Btrfs compris), avec d'autres paramètres.
+set -e
+[ -x /etc/grub.d/10_linux ] || exit 0
+GRUB_CMDLINE_LINUX_DEFAULT="nomodeset module_blacklist=nvidia,nvidia_drm,nvidia_modeset" /etc/grub.d/10_linux 2>/dev/null \
+  | awk '/^menuentry / { n++ } n == 1 { print } n == 1 && /^}/ { exit }' \
+  | sed "s/^menuentry .*/menuentry 'Lumen OS (affichage de secours)' --class gnu-linux --id lumen-secours {/"

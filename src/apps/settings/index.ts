@@ -41,6 +41,7 @@ import { versionsClick, versionsLoad, versionsSection } from './versions';
 import { MOTEURS } from '../../web/moteurs';
 import { defautsSection, demarrageSection, pointeurSection, sesChange, sesClick, sesInput, sesLoad } from './session';
 import { disksSection, firmwareSection, matClick, matLoad, powerSection } from './materiel';
+import { pilotesClick, pilotesLoad, pilotesSection } from './pilotes';
 import { majContenu } from '../../system/contenu';
 import { barreClick, barreSection } from './barre';
 import { card, group, minutes, select, toggle } from './cartes';
@@ -154,7 +155,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       + (exe && !exe.native ? group('Programmes .exe', card('Programmes .exe', exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? ''), exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : '', 'désinstaller')) : '')
       + disksSection(),
     admin: adminSection,
-    maj: () => group('Mises à jour', updatesCard(app)) + firmwareSection() + rollbackSection(),
+    maj: () => group('Mises à jour', updatesCard(app)) + pilotesSection() + firmwareSection() + rollbackSection(),
     donnees: () => backupSection() + versionsSection() + group('Réinitialisation', card(fs().reset ? 'Tout effacer' : 'Réglages de départ', fs().reset ? 'Efface fichiers, dessins et réglages, et revient à l’état de départ' : 'Vos fichiers, votre agenda, vos alarmes et vos notes ne sont pas touchés', '<button class="danger" data-reset>Réinitialiser</button>', 'remettre à zéro effacer'))
   };
 
@@ -205,7 +206,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     if (t.dataset.cat) return open(t.dataset.cat as Cat);
-    if (racClick(w, t) || versionsClick(w, t) || espacesClick(w, t) || sesClick(w, t) || matClick(w, t) || hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
+    if (racClick(w, t) || versionsClick(w, t) || espacesClick(w, t) || sesClick(w, t) || matClick(w, t) || pilotesClick(w, t) || hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
     const d = t.dataset;
     if ('accueil' in d) { openWelcome(); return; }
     if ('secu' in d) { openApp('security'); return; }
@@ -298,6 +299,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   void sysLoad(w);
   void sesLoad(w);
   void matLoad(w);
+  void pilotesLoad(w);
   rollbackLoad();
   void netLoad(w);
   void versionsLoad(w);

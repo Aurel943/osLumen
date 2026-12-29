@@ -47,6 +47,7 @@ mod frappe;
 mod lecture;
 mod niveaux;
 mod materiel_cmd;
+mod pilotes_cmd;
 mod navigateurs;
 mod pointeur;
 mod presse;
@@ -168,7 +169,7 @@ pub fn run() {
             niveaux::niveau_touche, frappe::clavier_zone, frappe::clavier_texte, frappe::clavier_touche, frappe::coller_dans,
             presse::presse_fichiers, presse::presse_vider, presse::presse_secret, presse::presse_suivre,
             backup_cmd::backup_create,
-            enregistrement::enregistrer_debut, enregistrement::enregistrer_fin, contenu::contenu_indexer, contenu::contenu_chercher, materiel_cmd::energie_get, materiel_cmd::energie_set, materiel_cmd::disques_sante, materiel_cmd::micrologiciels, materiel_cmd::micrologiciel_maj, backup_cmd::backup_chiffree, backup_cmd::backup_mot_de_passe, backup_cmd::backup_settings,
+            enregistrement::enregistrer_debut, enregistrement::enregistrer_fin, contenu::contenu_indexer, contenu::contenu_chercher, materiel_cmd::energie_get, materiel_cmd::energie_set, materiel_cmd::disques_sante, materiel_cmd::micrologiciels, materiel_cmd::micrologiciel_maj, pilotes_cmd::pilotes_etat, pilotes_cmd::pilotes_action, backup_cmd::backup_chiffree, backup_cmd::backup_mot_de_passe, backup_cmd::backup_settings,
             backup_cmd::backup_restore,
             audio_cmd::audio_devices,
             audio_cmd::audio_busy,

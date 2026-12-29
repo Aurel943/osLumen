@@ -1,0 +1,8 @@
+# Lumen OS : l'écran de connexion n'arrive pas à s'ouvrir. Redémarre une seule fois, avec un affichage plus sûr.
+[Unit]
+Description=Affichage de secours de Lumen OS
+ConditionPathExists=!/run/live/medium
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lumen-os/lumen-pilotes secours
