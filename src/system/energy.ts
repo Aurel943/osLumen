@@ -11,7 +11,8 @@ import { isLocked, lock, lockSecured } from '../shell/session';
 import { depuis } from './enregistrement';
 import { idleMs, isLive, isSession, power } from './controls';
 import { lastInfo } from './live';
-import { batteryDue, energyDue } from './regles';
+import { bytes } from './info';
+import { batteryDue, energyDue, placeDue } from './regles';
 
 async function call<T = void>(cmd: string): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core');
@@ -53,7 +54,22 @@ async function tick(live: boolean): Promise<void> {
   if (d.off && !offDone) { offDone = true; await call('screen_off').catch(() => { /* écran non pilotable (machine virtuelle) */ }); }
 }
 
+/** Prévient avant que le disque soit plein : plus rien ne pourrait alors être enregistré. */
+function surveillerPlace(): void {
+  let dit = 0;
+  on('sys', i => {
+    // Tant que l'écran est verrouillé, l'alerte passerait inaperçue.
+    if (!i.diskTotal || i.diskFree === null || isLocked()) return;
+    const r = placeDue(i.diskFree, i.diskTotal, dit);
+    dit = r.dit;
+    const reste = `Il reste ${bytes(i.diskFree)}.`;
+    if (r.alert === 2) urgent('Disque plein', `${reste} Videz la corbeille ou supprimez de gros fichiers : vos documents ne pourront bientôt plus être enregistrés.`, 'error', ['settings', 'admin']);
+    else if (r.alert) toast('Disque presque plein', `${reste} Cliquez pour voir ce qui prend de la place.`, 'notif', ['settings', 'admin']);
+  });
+}
+
 export async function initEnergy(): Promise<void> {
+  if (inTauri()) surveillerPlace();
   let done = 100;
   on('sys', i => {
     if (!i.battery) return;

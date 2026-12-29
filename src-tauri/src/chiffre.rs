@@ -178,14 +178,7 @@ pub fn lire(p: &Path) -> Option<Cle> { serde_json::from_slice(&std::fs::read(p).
 pub fn garder(p: &Path, c: &Cle) -> Result<(), String> {
     let e = |e: Error| crate::files_cmd::io_text(&e);
     if let Some(d) = p.parent() { std::fs::create_dir_all(d).map_err(e)?; }
-    let tmp = p.with_extension("tmp");
-    let _ = std::fs::remove_file(&tmp);
-    let mut o = std::fs::OpenOptions::new();
-    o.write(true).create_new(true);
-    #[cfg(unix)]
-    { use std::os::unix::fs::OpenOptionsExt; o.mode(0o600); }
-    o.open(&tmp).and_then(|mut f| { f.write_all(&serde_json::to_vec(c)?)?; f.sync_all() }).map_err(e)?;
-    std::fs::rename(&tmp, p).map_err(e)
+    crate::sur::ecrire(p, &serde_json::to_vec(c).map_err(|e| e.to_string())?, Some(0o600)).map_err(e)
 }
 
 #[cfg(test)]

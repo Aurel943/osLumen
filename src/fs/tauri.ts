@@ -199,6 +199,11 @@ export async function createTauriFS(): Promise<FileSystem> {
       await invoke('move_to_trash', { path: rel(p) }); changed();
       return 'trash' as const;
     }),
+    removeForGood: p => guard(async () => {
+      check(p);
+      if (!p.length || (onDisk(p) && p.length === 1)) throw new FsError('denied');
+      await invoke('fs_remove_definitif', { path: rel(p) }); changed();
+    }),
     async search(q, limit, from) {
       // Parcours en largeur, borné : 4 niveaux (12 dans un dossier choisi), 1500 dossiers lus au plus.
       const s = plier(q), out: Path[] = [], start = from ?? [], depth = start.length + (from ? 12 : 4), queue: Path[] = [start];

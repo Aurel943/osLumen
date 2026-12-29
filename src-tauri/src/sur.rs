@@ -7,7 +7,7 @@
 
 use serde::{de::DeserializeOwned, Serialize};
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime};
@@ -50,11 +50,47 @@ fn droits(f: &File, mode: Option<u32>) -> io::Result<()> {
     Ok(())
 }
 /// Le renommage lui-même est écrit sur le disque (au mieux : tous les systèmes de fichiers ne le permettent pas).
-fn sync_dossier(p: &Path) { if let Some(d) = p.parent() { if let Ok(d) = File::open(d) { let _ = d.sync_all(); } } }
+pub fn sync_dossier(p: &Path) { if let Some(d) = p.parent() { if let Ok(d) = File::open(d) { let _ = d.sync_all(); } } }
 
-pub fn sur_place(p: &Path, b: &[u8]) -> io::Result<()> {
+/// Dossier d'arrivée d'une copie, ouvert avant elle : `vider` attend que tout ce que son disque a reçu soit vraiment écrit,
+/// et dit si une écriture a raté depuis l'ouverture. Sans ça, « terminé » voudrait seulement dire « en mémoire ».
+pub struct Disque(File);
+impl Disque {
+    pub fn ouvrir(dir: &Path) -> io::Result<Disque> { File::open(dir).map(Disque) }
+    pub fn vider(&self) -> io::Result<()> {
+        #[cfg(target_os = "linux")]
+        // SAFETY : descripteur ouvert, à nous.
+        if unsafe { libc::syncfs(std::os::fd::AsRawFd::as_raw_fd(&self.0)) } != 0 {
+            let e = io::Error::last_os_error();
+            // Certains disques en réseau ne connaissent pas cet ordre.
+            if !matches!(e.raw_os_error(), Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP)) { return Err(e); }
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = self.0.sync_all();
+        Ok(())
+    }
+}
+
+/// Écriture directe, pour un appareil qui n'accepte rien d'autre (téléphone).
+pub fn d_un_bloc(p: &Path, b: &[u8]) -> io::Result<()> {
     let mut f = OpenOptions::new().write(true).create(true).truncate(true).open(p)?;
     f.write_all(b)?; f.sync_all()
+}
+/// Change un fichier sans pouvoir passer par un nom provisoire. La place est retenue avant de toucher au contenu, et
+/// l'ancien est remis si l'écriture échoue quand même. Seule une coupure de courant à cet instant peut l'abîmer.
+fn sur_place(p: &Path, b: &[u8]) -> io::Result<()> {
+    let ancien = fs::read(p)?;
+    let mut f = OpenOptions::new().write(true).open(p)?;
+    let remettre = |f: &mut File, avec: bool| { let _ = f.rewind().and_then(|()| if avec { f.write_all(&ancien) } else { Ok(()) }).and_then(|()| f.set_len(ancien.len() as u64)).and_then(|()| f.sync_all()); };
+    #[cfg(target_os = "linux")]
+    // SAFETY : descripteur ouvert, à nous. Un disque qui ne sait pas retenir de la place est essayé quand même.
+    if !b.is_empty() && unsafe { libc::fallocate(std::os::fd::AsRawFd::as_raw_fd(&f), 0, 0, b.len() as libc::off_t) } != 0 {
+        let e = io::Error::last_os_error();
+        if matches!(e.raw_os_error(), Some(libc::ENOSPC | libc::EDQUOT | libc::EFBIG)) { remettre(&mut f, false); return Err(e); }
+    }
+    let r = f.write_all(b).and_then(|()| f.set_len(b.len() as u64)).and_then(|()| f.sync_all());
+    if r.is_err() { remettre(&mut f, true); }
+    r
 }
 /// Remplace le contenu de `p` (ou le crée) d'un seul coup. `mode` : droits d'un nouveau fichier ; ceux d'un fichier
 /// existant sont conservés. Un lien symbolique reste un lien : c'est le fichier qu'il montre qui change.
@@ -73,7 +109,7 @@ pub fn ecrire(p: &Path, b: &[u8], mode: Option<u32>) -> io::Result<()> {
     let mut f = match OpenOptions::new().write(true).create_new(true).open(&tmp) {
         Ok(f) => f,
         // Dossier protégé, ou appareil sans nom provisoire (téléphone) : il ne reste que l'écriture directe.
-        Err(e) if avant.is_some() && !matches!(e.kind(), io::ErrorKind::StorageFull | io::ErrorKind::NotFound) => return sur_place(p, b),
+        Err(e) if avant.is_some() && !matches!(e.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded | io::ErrorKind::NotFound) => return sur_place(p, b),
         Err(e) => return Err(e),
     };
     #[cfg(unix)]
@@ -133,16 +169,20 @@ mod tests {
         if let Ok(p) = std::env::var("LUMEN_ESSAI_PLEIN") {
             // SAFETY : appels simples, dans un programme d'essai.
             unsafe { libc::signal(libc::SIGXFSZ, libc::SIG_IGN); let l = libc::rlimit { rlim_cur: 1000, rlim_max: 1000 }; libc::setrlimit(libc::RLIMIT_FSIZE, &l); }
-            assert!(ecrire(Path::new(&p), &[b'x'; 5000], None).is_err());
+            for f in [p, std::env::var("LUMEN_ESSAI_DUR").unwrap()] { assert!(ecrire(Path::new(&f), &[b'x'; 5000], None).is_err()); }
             return;
         }
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("lettre.txt");
         fs::write(&p, "précieux").unwrap();
-        let s = std::process::Command::new(std::env::current_exe().unwrap()).args(["disque_plein_l_ancien_reste", "--test-threads=1"]).env("LUMEN_ESSAI_PLEIN", &p).stdout(std::process::Stdio::null()).status().unwrap();
+        // Fichier à deux noms : il est écrit sur place, et l'ancien contenu doit rester aussi.
+        let dur = d.path().join("dur.txt");
+        fs::write(&dur, "double").unwrap(); fs::hard_link(&dur, d.path().join("autre.txt")).unwrap();
+        let s = std::process::Command::new(std::env::current_exe().unwrap()).args(["disque_plein_l_ancien_reste", "--test-threads=1"]).env("LUMEN_ESSAI_PLEIN", &p).env("LUMEN_ESSAI_DUR", &dur).stdout(std::process::Stdio::null()).status().unwrap();
         assert!(s.success());
         assert_eq!(fs::read_to_string(&p).unwrap(), "précieux");
-        assert_eq!(fs::read_dir(d.path()).unwrap().count(), 1);
+        assert_eq!(fs::read_to_string(d.path().join("autre.txt")).unwrap(), "double");
+        assert_eq!(fs::read_dir(d.path()).unwrap().count(), 3);
     }
 
     #[cfg(unix)]

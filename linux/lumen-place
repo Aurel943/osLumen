@@ -1,0 +1,40 @@
+#!/bin/sh
+# Disque plein : garder de quoi ouvrir la session. Sans un peu de place, la connexion échoue et l'écran de connexion revient
+# sans fin : impossible alors de supprimer quoi que ce soit.
+#   lumen-place garder      met 300 Mo de côté quand la place ne manque pas (lumen-complements.timer)
+#   lumen-place connexion   juste avant l'ouverture de session (LightDM) : rend cette réserve si le disque est plein
+# La réserve est dans /home : les copies du système (lumen-retour) ne la retiennent donc jamais.
+set -u
+export LC_ALL=C
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+MAISONS="${LUMEN_MAISONS:-/home}"
+RESERVE="$MAISONS/.lumen-reserve"
+
+libre() { df -k --output=avail "$1" 2>/dev/null | tail -1 | tr -dc 0-9; }
+plein() { l="$(libre "$1")"; [ -n "$l" ] && [ "$l" -lt 102400 ]; }
+
+case "${1:-}" in
+  garder)
+    [ ! -e "$RESERVE" ] && [ ! -d /run/live/medium ] || exit 0
+    l="$(libre "$MAISONS")"
+    [ -n "$l" ] && [ "$l" -gt 5000000 ] || exit 0
+    (umask 077; fallocate -l 300M "$RESERVE") 2>/dev/null || rm -f "$RESERVE"
+    ;;
+  connexion)
+    # LightDM refuserait d'ouvrir la session si ce programme échouait : il réussit toujours.
+    maison="${HOME:-$MAISONS}"
+    if plein "$maison"; then
+      echo "lumen-place : disque plein, la réserve est rendue" >&2
+      rm -f "$RESERVE"
+      # Paquets déjà installés et vieux journaux : rien qui appartienne à la personne.
+      if plein "$maison"; then
+        timeout 10 apt-get clean 2>/dev/null
+        timeout 10 journalctl -q --vacuum-size=50M 2>/dev/null
+      fi
+      # Btrfs ne rend la place qu'à l'écriture suivante.
+      timeout 20 sync -f "$MAISONS" 2>/dev/null
+    fi
+    exit 0
+    ;;
+  *) echo "usage : lumen-place garder | connexion" >&2; exit 64 ;;
+esac

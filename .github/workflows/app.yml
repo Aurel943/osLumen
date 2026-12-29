@@ -38,6 +38,14 @@ jobs:
       - run: sudo linux/test-lumen-admin.sh
       # Retour en arrière après une mise à jour, essayé sur une vraie image Btrfs.
       - run: sudo linux/test-lumen-retour.sh
+      # Mises à jour coupées en route, puis coupures de courant et disque plein sur de vrais systèmes de fichiers.
+      - run: sudo linux/test-maj-coupee.sh
+      - name: Coupures de courant et disque plein
+        working-directory: src-tauri
+        run: |
+          sudo apt-get install -y exfatprogs linux-modules-extra-$(uname -r) || true
+          P="$(cargo test --lib --no-run --message-format=json | jq -r 'select(.executable != null and .target.name == "lumen_os_lib") | .executable' | tail -1)"
+          sudo ../linux/test-coupure.sh "$P"
 
   # Moteur de l'assistant hors ligne (moteur/, llama.cpp) : recompilé seulement quand il change. Compilateur récent,
   # demandé par les variantes de calcul pour processeurs ARM.

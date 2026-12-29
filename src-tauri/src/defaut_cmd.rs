@@ -124,10 +124,9 @@ fn changer(types: &[&str], id: &str) -> Result<(), String> {
     let id = if id == "lumen" { LUMEN } else { id };
     if !applis().iter().any(|a| a.id == id) { return Err("Cette appli n’est plus installée.".into()); }
     let p = config();
-    let t = std::fs::read_to_string(&p).unwrap_or_default();
+    let t = match std::fs::read_to_string(&p) { Ok(t) => t, Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(), Err(e) => return Err(format!("Réglage impossible à lire : {e}")) };
     if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); }
-    let tmp = p.with_extension("list.tmp");
-    std::fs::write(&tmp, fixer(&t, types, id)).and_then(|_| std::fs::rename(&tmp, &p)).map_err(|e| format!("Réglage impossible à enregistrer : {e}"))
+    crate::sur::ecrire(&p, fixer(&t, types, id).as_bytes(), None).map_err(|e| format!("Réglage impossible à enregistrer : {}", crate::files_cmd::io_text(&e)))
 }
 
 #[tauri::command]

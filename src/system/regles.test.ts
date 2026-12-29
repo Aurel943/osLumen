@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backupDue, batteryDue, energyDue, inRange, alerteDisques, ecoDue, horodate, modeVoulu } from './regles';
+import { backupDue, batteryDue, energyDue, inRange, placeDue, alerteDisques, ecoDue, horodate, modeVoulu } from './regles';
 
 const M = 60_000, base = { screenOff: 10, sleepAfter: 20, locked: false, playing: false };
 describe('alimentation', () => {
@@ -18,6 +18,15 @@ describe('alimentation', () => {
     let done = 100;
     const seen = [[50, false], [20, false], [19, false], [10, false], [9, false], [9, true], [18, false]].map(([l, c]) => { const r = batteryDue(l as number, c as boolean, done); done = r.done; return r.alert; });
     expect(seen).toEqual([null, 20, null, 10, null, null, 20]);
+  });
+});
+describe('disque', () => {
+  it('annonce presque plein, puis plein, sans se répéter', () => {
+    let dit = 0;
+    const T = 100e9, vus = [50e9, 4.9e9, 5.1e9, 4.9e9, 4e8, 4.5e8, 6e8, 4e8, 2e9, 4e8, 20e9, 1e9].map(l => { const r = placeDue(l, T, dit); dit = r.dit; return r.alert; });
+    expect(vus).toEqual([null, 1, null, null, 2, null, null, null, null, 2, null, 1]);
+    // Petit disque : pas d'alerte permanente.
+    expect(placeDue(3e9, 16e9, 0).alert).toBe(null);
   });
 });
 describe('horaires', () => {

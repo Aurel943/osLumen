@@ -183,8 +183,25 @@ impl Reserve {
         self.limiter(&mut i);
         self.ecrire(&i);
     }
+    /// Coupure de courant : la liste a pu être écrite sans la copie qu'elle annonce. Celle-ci est oubliée, et l'état actuel
+    /// du fichier sera gardé de nouveau.
+    fn verifier(&self) {
+        let l: Vec<(String, String, Vec<Version>)> = self.index.lock().unwrap().fichiers.iter().map(|(k, f)| (k.clone(), f.cle.clone(), f.versions.clone())).collect();
+        let entiere = |cle: &str, v: &Version| fs::metadata(self.base.join(cle).join(v.id.to_string())).map_or_else(|e| e.kind() != std::io::ErrorKind::NotFound, |m| m.len() == v.taille);
+        // Disque lu sans bloquer la liste ; seules les fiches douteuses sont revues.
+        let mut change = false;
+        for (k, cle, v) in l {
+            if v.iter().all(|v| entiere(&cle, v)) { continue; }
+            let mut i = self.index.lock().unwrap();
+            let Some(f) = i.fichiers.get_mut(&k).filter(|f| f.cle == cle) else { continue };
+            f.versions.retain(|v| entiere(&cle, v) || { let _ = fs::remove_file(self.base.join(&cle).join(v.id.to_string())); false });
+            f.ns = 0; change = true;
+        }
+        if change { let i = self.index.lock().unwrap(); self.ecrire(&i); }
+    }
     /// Début de session : tout ce qui a changé sans Lumen, les disparus et l'âge des copies.
     pub fn passage(&self, dirs: &[PathBuf], stop: &AtomicBool) {
+        self.verifier();
         let mut todo = dirs.to_vec();
         let mut lot = Vec::new();
         while let Some(d) = todo.pop() {
@@ -215,6 +232,8 @@ impl Reserve {
         if suivi(Path::new(rel)) && self.assez() && self.garder_un(&mut i, rel, maintenant()) { self.ecrire(&i); }
         Liste { present: self.home.join(rel).is_file(), versions: i.fichiers.get(rel).map(|f| f.versions.clone()).unwrap_or_default() }
     }
+    #[cfg(test)]
+    pub fn identifiants(&self, rel: &str) -> Vec<i64> { self.index.lock().unwrap().fichiers.get(rel).map(|f| f.versions.iter().map(|v| v.id).collect()).unwrap_or_default() }
     fn trouver(&self, rel: &str, id: i64) -> Result<PathBuf, String> {
         let i = self.index.lock().unwrap();
         let f = i.fichiers.get(rel).filter(|f| f.versions.iter().any(|v| v.id == id)).ok_or("cette version n’existe plus")?;
@@ -232,10 +251,11 @@ impl Reserve {
         let dir = p.parent().ok_or("dossier inconnu")?;
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         if !dir.canonicalize().map_err(|e| e.to_string())?.starts_with(self.home.canonicalize().map_err(|e| e.to_string())?) { return Err("hors du dossier personnel".into()); }
-        let tmp = dir.join(format!(".version-{id}.part"));
-        let _ = fs::remove_file(&tmp);
+        let tmp = crate::sur::provisoire(&p);
         copier(&de, &tmp, p.metadata().map_or(0o644, |m| m.mode() & 0o777)).map_err(|e| e.to_string())?;
-        fs::rename(&tmp, &p).map_err(|e| { let _ = fs::remove_file(&tmp); e.to_string() })?;
+        // Le document actuel n'est remplacé qu'une fois l'ancien état vraiment écrit.
+        File::open(&tmp).and_then(|f| f.sync_all()).and_then(|()| fs::rename(&tmp, &p)).map_err(|e| { let _ = fs::remove_file(&tmp); e.to_string() })?;
+        crate::sur::sync_dossier(&p);
         self.garder(&[p]);
         Ok(avant)
     }

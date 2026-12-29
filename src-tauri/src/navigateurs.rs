@@ -53,20 +53,11 @@ fn preparer_dossier(d: &Path) {
 
 /// D'un seul coup, lisible par la personne seulement, comme le fait le navigateur.
 fn ecrire(f: &Path, t: &str) -> std::io::Result<()> {
-    use std::io::Write;
     let mut dossiers = std::fs::DirBuilder::new();
-    let mut o = std::fs::OpenOptions::new();
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-        dossiers.mode(0o700);
-        o.mode(0o600);
-    }
+    std::os::unix::fs::DirBuilderExt::mode(&mut dossiers, 0o700);
     if let Some(d) = f.parent() { dossiers.recursive(true).create(d)?; }
-    let tmp = f.with_extension("lumen");
-    let r = o.write(true).create(true).truncate(true).open(&tmp).and_then(|mut s| s.write_all(t.as_bytes())).and_then(|_| std::fs::rename(&tmp, f));
-    if r.is_err() { let _ = std::fs::remove_file(&tmp); }
-    r
+    crate::sur::ecrire(f, t.as_bytes(), Some(0o600))
 }
 
 fn lieux() -> Option<(PathBuf, PathBuf)> {

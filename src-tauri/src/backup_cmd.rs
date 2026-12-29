@@ -109,6 +109,8 @@ pub fn pack(items: &[(PathBuf, String)], settings: &str, dir: &Path, name: &str,
         };
         f.sync_all().map_err(io)?;
         std::fs::rename(&tmp, dir.join(&fin)).map_err(io)?;
+        // Son nom aussi doit être écrit : la clé est souvent débranchée aussitôt, et les plus anciennes sauvegardes partent ensuite.
+        crate::sur::sync_dossier(&tmp);
         made.size = f.metadata().map(|m| m.len()).unwrap_or(0);
         made.name = fin.clone();
         Ok(made)
@@ -163,6 +165,7 @@ pub fn unpack(mut z: ZipArchive<Box<dyn Source>>, items: &[(PathBuf, String)], h
     let coupes: Vec<String> = z.by_name(COUPES).ok().and_then(|f| serde_json::from_reader(f).ok()).unwrap_or_default();
     let dates: BTreeMap<String, u64> = z.by_name(DATES).ok().and_then(|f| serde_json::from_reader(f).ok()).unwrap_or_default();
     let mut r = Restored::default();
+    let mut nettoyes = std::collections::HashSet::new();
     for i in 0..z.len() {
         let mut f = z.by_index(i).map_err(zerr)?;
         let name = f.name().to_string();
@@ -174,6 +177,8 @@ pub fn unpack(mut z: ZipArchive<Box<dyn Source>>, items: &[(PathBuf, String)], h
         let dir = if f.is_dir() { to.clone() } else { to.parent().map(Path::to_path_buf).unwrap_or_default() };
         // Un lien symbolique ne doit pas faire écrire hors du dossier personnel.
         if std::fs::create_dir_all(&dir).is_err() || !dir.canonicalize().is_ok_and(|d| d.starts_with(&home)) { r.failed += 1; continue; }
+        // Morceau laissé par une restauration coupée.
+        if nettoyes.insert(dir.clone()) { crate::sur::nettoyer(&dir); }
         if f.is_dir() { continue; }
         let mut beside = false;
         if let Ok(m) = to.symlink_metadata() {

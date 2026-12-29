@@ -23,7 +23,7 @@ demarre() {
   for d in usr proc dev; do mount --rbind "/$d" "$T/sys/$d"; done
   for d in bin sbin lib lib64; do [ -d "/$d" ] && mount --bind "/$d" "$T/sys/$d"; done
   mount -t tmpfs t "$T/sys/run"; mkdir -p "$T/sys/run/systemd/system"
-  mount -t tmpfs t "$T/sys/tmp"; cp "$ICI/lumen-retour" "$T/sys/tmp/r"
+  mount -t tmpfs t "$T/sys/tmp"; cp "${LUMEN_RETOUR:-$ICI/lumen-retour}" "$T/sys/tmp/r"
   echo "BOOT_IMAGE=/@/boot/vmlinuz-6.10 root=UUID=abc ro rootflags=subvol=@ quiet splash mitigations=auto" > "$T/sys/run/ligne"
   mount --bind "$T/sys/run/ligne" "$T/sys/proc/cmdline"
 }
@@ -69,6 +69,22 @@ ok "garder la copie" r garder
 ok "elle est devenue le système" test "$(findmnt -no FSROOT "$T/sys")" = /@
 demarre @
 ok "système gardé" grep -qx v2 "$T/sys/etc/etat"
+
+# Coupé juste après chaque déplacement de sous-volume : il reste toujours un système à démarrer, et on peut recommencer.
+# Avec un « mv » trop ancien pour échanger d'un seul geste (avant coreutils 9.5), l'essai n'a pas de sens.
+if mv --help | grep -q -- --exchange; then
+  C="$(premiere head -1)"
+  for k in 1 2 3; do
+    sed "s|^set -eu|&\nmv() { command mv \"\$@\" \|\| return; case \"\$*\" in *@*) K=\$((\${K:-0} + 1)); [ \$K != $k ] \|\| { sync; kill -9 \$\$; } ;; esac; }|" "$T/sys/tmp/r" > "$T/sys/tmp/coupe"; chmod 755 "$T/sys/tmp/coupe"
+    chroot "$T/sys" /tmp/coupe restaurer "$C" >/dev/null 2>&1 || true
+    ok "retour coupé après le geste $k : un système à démarrer" test -s "$T/haut/@/etc/etat"
+    umount "$T"/sys/run/lumen-retour.* 2>/dev/null || true
+    demarre @
+    ok "  et le retour marche ensuite" r restaurer "$C"
+    demarre @
+    ok "  système lisible" test -s "$T/sys/etc/etat"
+  done
+else echo "« mv --exchange » absent ici : coupure pendant l'échange pas essayée"; fi
 
 btrfs -q subvolume create "$T/sys/x/interne"
 for i in 1 2 3 4 5 6; do r creer "copie $i"; done

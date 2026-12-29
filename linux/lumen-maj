@@ -1,6 +1,8 @@
 #!/bin/sh
 # Mises à jour de Lumen OS, lancé avec pkexec par Paramètres > Mises à jour (une seule demande de mot de passe).
 #   lumen-maj installer [paquet.deb SHA256]   met à jour le système, puis installe la nouvelle version de Lumen OS.
+#   lumen-maj interrompue                     réussit si une mise à jour a été coupée en route
+#   lumen-maj reparer                         la termine, sans Internet (lumen-reparer.service, au démarrage)
 #   lumen-maj complements                     pilotes et outils conseillés encore absents (lumen-complements.timer)
 set -eu
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C
@@ -33,27 +35,64 @@ complements() {
   for p in $vus; do echo "$p" >> "$deja"; done
 }
 
+# Paquet de Lumen OS en cours d'installation, gardé jusqu'au bout : coupé au mauvais moment, il faut le réinstaller, et apt
+# refuserait tout le reste sans lui.
+GARDE="${LUMEN_GARDE:-/var/lib/lumen-os/maj}"
+JOURNAL="${LUMEN_JOURNAL:-/var/log/lumen-maj.log}"
+PLACE_MIN="${LUMEN_PLACE_MIN:-2000000}" # Ko libres pour commencer : dpkg s'arrêterait au milieu d'un paquet
+
+interrompue() {
+  [ -z "$(ls -A /var/lib/dpkg/updates 2>/dev/null)" ] || return 0
+  dpkg-query -W -f '${db:Status-Status} ${db:Status-Eflag}\n' 2>/dev/null | grep -qE '^(half-|unpacked|triggers-)|reinstreq'
+}
+sain() { [ "$(dpkg-query -W -f '${db:Status-Status} ${db:Status-Eflag}' lumen-os 2>/dev/null || true)" = "installed ok" ]; }
+reparer() {
+  # Verrou abandonné, base à moitié écrite : dpkg s'y retrouve seul.
+  dpkg --force-confdef --force-confold --configure -a || true
+  if ! sain && [ -f "$GARDE/lumen-os.deb" ]; then dpkg --force-confdef --force-confold -i "$GARDE/lumen-os.deb" || true; fi
+  if interrompue; then apt-get -y -q --no-download -o DPkg::Lock::Timeout=60 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -f install || true; fi
+  if ! interrompue; then rm -rf "$GARDE"; fi
+}
+
 complete() { apt-get -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade; }
 
 case "${1:-}" in
   installer)
+    # Ni extinction ni veille au milieu, même écran rabattu.
+    if [ -z "${LUMEN_INHIBE:-}" ] && [ -d /run/systemd/system ] && systemd-inhibit --what=shutdown:sleep:handle-lid-switch true 2>/dev/null; then
+      LUMEN_INHIBE=1 exec systemd-inhibit --what=shutdown:sleep:handle-lid-switch --mode=block --who="Lumen OS" --why="Mise à jour en cours" "$0" "$@"
+    fi
+    # Si Lumen s'arrête pendant ce temps, la mise à jour continue : elle n'écrit que dans son journal. Seule la raison d'un
+    # échec est rendue.
+    trap '' HUP
+    exec 3>&2 > "$JOURNAL" 2>&1
+    trap 'c=$?; trap "" PIPE; [ "$c" = 0 ] || grep -v "^[[:space:]]*$" "$JOURNAL" | tail -1 >&3 || true; exit "$c"' EXIT
     paquet=""
     if [ -n "${2:-}" ]; then
       case "$2" in /*.deb) ;; *) echo "chemin de paquet invalide" >&2; exit 2 ;; esac
       # Copie hors du dossier personnel : apt lit le paquet avec son propre compte, et plus personne ne peut l'échanger.
-      tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-      paquet="$tmp/lumen-os.deb"
-      cp "$2" "$paquet"
-      chmod 755 "$tmp"; chmod 644 "$paquet"
-      [ "$(sha256sum < "$paquet" | cut -d' ' -f1)" = "${3:-}" ] || { echo "le paquet a changé depuis sa vérification" >&2; exit 2; }
-      [ "$(dpkg-deb -f "$paquet" Package)" = lumen-os ] || { echo "ce paquet n'est pas Lumen OS" >&2; exit 2; }
+      rm -rf "$GARDE"; mkdir -p "$GARDE"; chmod 755 "$GARDE"
+      paquet="$GARDE/nouveau.deb"
+      cp "$2" "$paquet"; chmod 644 "$paquet"
+      [ "$(sha256sum < "$paquet" | cut -d' ' -f1)" = "${3:-}" ] || { rm -rf "$GARDE"; echo "le paquet a changé depuis sa vérification" >&2; exit 2; }
+      [ "$(dpkg-deb -f "$paquet" Package)" = lumen-os ] || { rm -rf "$GARDE"; echo "ce paquet n'est pas Lumen OS" >&2; exit 2; }
+      # Sous son vrai nom seulement une fois vérifié et écrit sur le disque : « reparer » s'y fie.
+      sync "$paquet"; mv "$paquet" "$GARDE/lumen-os.deb"; paquet="$GARDE/lumen-os.deb"
     fi
     # Mise à jour précédente coupée en route (courant, arrêt) : elle est d'abord terminée, sinon apt refuse tout.
-    dpkg --force-confdef --force-confold --configure -a || true
+    if interrompue; then
+      reparer
+      # Le paquet gardé vient peut-être d'être installé, et sa copie retirée : il n'y a plus rien à faire pour lui.
+      if [ -n "$paquet" ] && [ ! -f "$paquet" ]; then paquet=""; fi
+    fi
     apt-get update -q
     # Copie du système, pour revenir en arrière si la mise à jour se passe mal (sans effet hors Btrfs).
     r=/usr/libexec/lumen-os/lumen-retour
     if [ -x "$r" ] && "$r" possible 2>/dev/null; then "$r" creer "Avant une mise à jour" || true; fi
+    # Vérifié après la copie du système, qui efface d'abord les plus anciennes quand la place manque.
+    libre="$(df -k --output=avail /var | tail -1 | tr -dc 0-9)"
+    if [ "${libre:-0}" -lt "$PLACE_MIN" ]; then apt-get clean; libre="$(df -k --output=avail /var | tail -1 | tr -dc 0-9)"; fi
+    if [ "${libre:-0}" -lt "$PLACE_MIN" ]; then echo "pas assez de place : il faut 2 Go libres pour une mise à jour" >&2; exit 1; fi
     if ! complete; then
       # Le pilote NVIDIA officiel ne se fabrique pas toujours pour un nouveau noyau : il ne doit pas bloquer les mises à jour.
       [ -n "$(dpkg-query -W -f '${db:Status-Status}' nvidia-kernel-dkms 2>/dev/null | grep -v not-installed)" ] || exit 1
@@ -62,10 +101,13 @@ case "${1:-}" in
       dpkg --force-confdef --force-confold --configure -a || true
       complete
     fi
-    if [ -n "$paquet" ]; then apt-get install -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$paquet"; fi
+    if [ -n "$paquet" ]; then apt-get install -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$paquet"; rm -rf "$GARDE"; fi
+    apt-get clean || true
     complements || true
     if command -v flatpak >/dev/null 2>&1; then flatpak update --system -y --noninteractive || true; fi
     ;;
+  interrompue) interrompue ;;
+  reparer) reparer ;;
   complements)
     # Une mise à jour en cours s'en chargera elle-même.
     if command -v fuser >/dev/null 2>&1 && fuser -s /var/lib/dpkg/lock-frontend 2>/dev/null; then exit 0; fi
@@ -76,7 +118,7 @@ case "${1:-}" in
     if systemctl -q is-active display-manager.service 2>/dev/null && ! grep -qw nomodeset /proc/cmdline; then rm -f /var/lib/lumen-os/secours-affichage; fi
     ;;
   *)
-    echo "usage : lumen-maj installer [paquet.deb SHA256] | complements" >&2
+    echo "usage : lumen-maj installer [paquet.deb SHA256] | interrompue | reparer | complements" >&2
     exit 64
     ;;
 esac
