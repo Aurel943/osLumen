@@ -29,7 +29,7 @@ disques() { # maison clé [taille de la maison]
   debrancher; rm -f "$T"/*.img "$T"/*.coupee "$DIT"
   truncate -s "${3:-2G}" "$T/maison.img"; truncate -s 100M "$T/cle.img"
   case "$1" in btrfs) mkfs.btrfs -q "$T/maison.img" ;; ext4) mkfs.ext4 -q -m 0 "$T/maison.img" ;; esac
-  case "$2" in vfat) mkfs.vfat "$T/cle.img" >/dev/null ;; exfat) mkfs.exfat -q "$T/cle.img" >/dev/null ;; ext4) mkfs.ext4 -q "$T/cle.img" ;; esac
+  case "$2" in vfat) mkfs.vfat "$T/cle.img" >/dev/null ;; exfat) mkfs.exfat "$T/cle.img" >/dev/null ;; ext4) mkfs.ext4 -q "$T/cle.img" ;; esac
   monter
   mkdir -p "$MAISON/Documents/Vacances/été" "$CLE/Photos/sous"
   for d in "$MAISON/Documents/Vacances" "$CLE/Photos"; do gros "$d/a.jpg" 6000000 a; gros "$d/b.jpg" 200000 b; done

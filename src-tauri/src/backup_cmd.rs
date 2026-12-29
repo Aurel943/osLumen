@@ -92,6 +92,7 @@ fn remplir<W: Write + Seek>(zip: ZipWriter<W>, items: &[(PathBuf, String)], sett
 pub fn pack(items: &[(PathBuf, String)], settings: &str, dir: &Path, name: &str, cle: Option<&Cle>) -> Result<Made, String> {
     let io = |e: std::io::Error| files_cmd::io_text(&e);
     std::fs::create_dir_all(dir).map_err(io)?;
+    let disque = crate::sur::Disque::ouvrir(dir).map_err(io)?;
     crate::sur::nettoyer(dir);
     let ext = if cle.is_some() { chiffre::EXT } else { "zip" };
     let mut fin = format!("{name}.{ext}");
@@ -109,8 +110,9 @@ pub fn pack(items: &[(PathBuf, String)], settings: &str, dir: &Path, name: &str,
         };
         f.sync_all().map_err(io)?;
         std::fs::rename(&tmp, dir.join(&fin)).map_err(io)?;
-        // Son nom aussi doit être écrit : la clé est souvent débranchée aussitôt, et les plus anciennes sauvegardes partent ensuite.
-        crate::sur::sync_dossier(&tmp);
+        // Son nom aussi doit être écrit, et celui du dossier s'il vient d'être créé : la clé est souvent débranchée aussitôt, et
+        // les plus anciennes sauvegardes partent ensuite.
+        disque.vider().map_err(io)?;
         made.size = f.metadata().map(|m| m.len()).unwrap_or(0);
         made.name = fin.clone();
         Ok(made)

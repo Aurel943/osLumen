@@ -295,7 +295,9 @@ pub async fn fs_write(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -
         let p = a_ecrire(&app, &path)?;
         #[cfg(target_os = "linux")]
         if sur_telephone(&p) { return crate::sur::d_un_bloc(&p, &b).map_err(|e| io_text(&e)); }
-        crate::sur::ecrire(&p, &b, None).map_err(|e| io_text(&e))
+        // Clé ou disque externe, peut-être débranché aussitôt : un dossier créé juste avant doit y être écrit lui aussi.
+        let disque = if path.starts_with("disque:") { p.parent().and_then(|d| crate::sur::Disque::ouvrir(d).ok()) } else { None };
+        crate::sur::ecrire(&p, &b, None).and_then(|()| disque.map_or(Ok(()), |d| d.vider())).map_err(|e| io_text(&e))
     }).await.map_err(|e| e.to_string())?
 }
 
