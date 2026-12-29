@@ -14,7 +14,7 @@ export const EXEMPLES: [string, string][] = [
   ['Quelle est la capitale de l’Italie ?', 'La capitale de l’Italie est Rome.'],
   ['on ne voit rien sur cet écran', '> monte la luminosité'],
   ['je dois penser à racheter du lait en rentrant vers 18h', '> rappelle-moi de racheter du lait à 18 h'],
-  ['réveil 8h samedi', '> réveille-moi à 8 h'],
+  ['réveil 8h samedi', '> réveille-moi à 8 h samedi'],
   ['j’aurais besoin du contrat que j’ai signé en juin', '> cherche contrat de juin'],
   ['je ne veux plus rien entendre', '> coupe le son'],
   ['je m’absente un moment', '> verrouille'],
@@ -38,7 +38,8 @@ export const EXEMPLES: [string, string][] = [
 export const GRAMMAIRE = String.raw`root ::= "> " action | [^> \n] [^\x00]*
 action ::= "cherche " texte | "ouvre " texte | "ferme " texte | "note : " texte | "rappelle-moi " ("de " | "d’") texte | "cherche sur internet " texte | reglage | temps | "fais une capture d’écran" | "filme l’écran" | "verrouille" | "annule"
 reglage ::= ("active " | "coupe ") ("le mode nuit" | "le wifi" | "le bluetooth" | "le mode avion" | "ne pas déranger" | "l’économiseur" | "le son") | "mets le mode nuit de " heure " à " heure | "passe en mode " ("sombre" | "clair") | ("monte " | "baisse ") ("le volume" | "la luminosité") | "mets " ("le volume" | "la luminosité") " à " nombre " %"
-temps ::= "minuteur de " nombre " minutes" | "réveille-moi à " heure (" tous les jours" | " en semaine")? | "qu’ai-je prévu " ("aujourd’hui" | "demain" | "lundi" | "mardi" | "mercredi" | "jeudi" | "vendredi" | "samedi" | "dimanche")
+temps ::= "minuteur de " nombre " minutes" | "réveille-moi à " heure (" tous les jours" | " en semaine" | " " jour)? | "qu’ai-je prévu " ("aujourd’hui" | jour)
+jour ::= "demain" | "lundi" | "mardi" | "mercredi" | "jeudi" | "vendredi" | "samedi" | "dimanche"
 heure ::= [0-9] [0-9]? " h" (" " [0-5] [0-9])?
 nombre ::= [1-9] [0-9]? [0-9]?
 texte ::= [^\n>]+`;

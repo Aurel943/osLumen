@@ -47,8 +47,9 @@ export const store = {
     } catch { /* stockage plein */ }
   },
   remove(k: string): void { try { B.remove(k); } catch { /* stockage indisponible */ } },
-  clear(): void {
-    try { B.keys().forEach(k => B.remove(k)); } catch { /* stockage indisponible */ }
+  /** `garder` : clés à laisser en place. */
+  clear(garder: string[] = []): void {
+    try { B.keys().filter(k => !garder.includes(k)).forEach(k => B.remove(k)); } catch { /* stockage indisponible */ }
   }
 };
 

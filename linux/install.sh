@@ -28,7 +28,7 @@ case "$ARCH" in amd64|arm64) ;; *) die "architecture $ARCH non prise en charge (
 USER_NAME="${LUMEN_USER:-${SUDO_USER:-}}"
 if [ -z "$USER_NAME" ] || [ "$USER_NAME" = root ]; then
   # Premier vrai compte : dossier dans /home et shell de connexion.
-  USER_NAME="$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $6 ~ /^\/home\// && $7 !~ /(nologin|false)$/ { print $1; exit }')"
+  USER_NAME="$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $6 ~ /^\/home\// && $7 !~ /(nologin|false)$/ && !u { u = $1 } END { print u }')"
 fi
 if [ -z "$USER_NAME" ] || ! id "$USER_NAME" >/dev/null 2>&1; then
   die "aucun compte utilisateur trouvé : créez-en un (adduser prenom) puis relancez."
@@ -39,7 +39,7 @@ say "Mise à jour de la liste des paquets"
 apt-get update -q
 
 # Paquet réellement installable (une simple mention dans les dépôts ne suffit pas).
-have() { LC_ALL=C apt-cache policy "$1" 2>/dev/null | grep -q "Candidate: [^(]"; }
+have() { LC_ALL=C apt-cache policy "$1" 2>/dev/null | grep "Candidate: [^(]" >/dev/null; }
 first() { for p in "$@"; do if have "$p"; then echo "$p"; return; fi; done; }
 
 PKGS=(xserver-xorg xinit x11-xserver-utils dbus-x11 lightdm lightdm-gtk-greeter openbox xdg-utils
@@ -51,7 +51,7 @@ PKGS+=("$(first firefox-esr epiphany-browser)")
 # Confort dans une machine virtuelle : presse-papiers et taille d'écran automatique (SPICE, VMware).
 for p in spice-vdagent open-vm-tools-desktop; do have "$p" && PKGS+=("$p"); done
 # Heure réglée par Internet, sauf si un autre service s'en charge déjà.
-dpkg-query -W -f '${Status}\n' chrony ntpsec ntp openntpd 2>/dev/null | grep -q 'ok installed' || { have systemd-timesyncd && PKGS+=(systemd-timesyncd); }
+dpkg-query -W -f '${Status}\n' chrony ntpsec ntp openntpd 2>/dev/null | grep 'ok installed' >/dev/null || { have systemd-timesyncd && PKGS+=(systemd-timesyncd); }
 # Boutique d'applis (Flatpak) et fenêtre de mot de passe des mises à jour.
 for p in flatpak lxpolkit; do have "$p" && PKGS+=("$p"); done
 # Sécurité : antivirus, correctifs automatiques, bacs à sable, pare-feu. Matériel : luminosité, Bluetooth, imprimantes, clés USB ; codecs pour le Lecteur (MP3, H.264…). Partages réseau, scanners et VPN.

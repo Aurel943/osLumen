@@ -12,6 +12,14 @@ export function decoderTexte(b: Uint8Array): string {
   catch { return new TextDecoder('windows-1252').decode(b); }
 }
 
+/** Ce qu'une zone de texte perd d'un fichier, à lui rendre à l'enregistrement : fins de ligne (Windows : « \r\n ») et marque UTF-8. */
+export interface Forme { fin: '\n' | '\r\n' | '\r'; bom: boolean }
+export function formeTexte(b: Uint8Array, t: string): Forme {
+  const win = t.match(/\r\n/g)?.length ?? 0, unix = (t.match(/\n/g)?.length ?? 0) - win, mac = t.match(/\r(?!\n)/g)?.length ?? 0;
+  return { fin: win > unix && win >= mac ? '\r\n' : mac > unix ? '\r' : '\n', bom: b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf };
+}
+export const rendreForme = (t: string, f: Forme): string => (f.bom ? '\ufeff' : '') + (f.fin === '\n' ? t : t.replace(/\n/g, f.fin));
+
 const INTERDITS = /[/\\:*?"<>|\u0000-\u001f\u007f]/u;
 
 /**

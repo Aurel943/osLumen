@@ -433,10 +433,20 @@ mod net {
                 return ok_for("nmcli", &["connection", "up", "uuid", &uuid], 45).map(|_| ()).map_err(|e| nmcli_error_fr(&e));
             }
         }
-        let mut a = vec!["device", "wifi", "connect", ssid];
-        if let Some(p) = password { a.extend(["password", p]); }
+        // Le mot de passe passe par l'entrée standard : dans les arguments, tout programme de l'ordinateur pourrait le lire.
+        let entree = password.map(|p| format!("{p}\n"));
+        if password.is_some_and(|p| p.contains(['\n', '\r'])) { return Err("Mot de passe incorrect.".into()); }
+        let mut a = if entree.is_some() { vec!["--ask"] } else { vec![] };
+        a.extend(["device", "wifi", "connect", ssid]);
         if cache { a.extend(["hidden", "yes"]); }
-        ok_for("nmcli", &a, 45).map(|_| ()).map_err(|e| nmcli_error_fr(&e))
+        let avant = connus();
+        let r = run_with("nmcli", &a, 45, entree.as_deref());
+        if r.as_ref().is_ok_and(|o| o.status.success()) { return Ok(()); }
+        // nmcli peut laisser le profil d'un essai raté : le réseau paraîtrait connu, avec un mauvais mot de passe.
+        for (uuid, s) in connus() { if s == ssid && !avant.iter().any(|(u, _)| *u == uuid) { let _ = ok("nmcli", &["connection", "delete", "uuid", &uuid]); } }
+        let o = r.map_err(|e| if e.contains("ne répond pas") { "Le réseau ne répond pas (délai dépassé).".into() } else { e })?;
+        let e = String::from_utf8_lossy(&o.stderr).trim().to_string();
+        Err(nmcli_error_fr(&if e.is_empty() { String::from_utf8_lossy(&o.stdout).trim().to_string() } else { e }))
     }
 
     pub fn disconnect() -> Result<(), String> {

@@ -129,9 +129,9 @@ export async function preparer(d: Demande): Promise<Action | null> {
       const m = Math.min(d.min, 1440), n = m < 1 ? `${Math.round(m * 60)} s` : m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${Math.round(m % 60)}` : ''}` : `${Math.round(m)} min`;
       return { titre: `Minuteur de ${n}`, ico: 'clock', faire: async () => { timer.end = Date.now() + m * 60_000; return { texte: `C’est parti pour ${n}. Le minuteur sonnera même si l’Horloge est fermée.` }; } };
     }
-    case 'alarme': return { titre: `${d.nom} à ${h(d.heure)}${d.jours.length ? `, ${daysText(d.jours).toLowerCase()}` : ''}`, ico: 'clock', faire: () => {
-      const a = arm({ id: newId(), time: d.heure, days: d.jours, label: d.nom, on: true });
-      return fait(`${d.nom} réglé${d.nom === 'Alarme' ? 'e' : ''} à ${h(d.heure)}${d.jours.length ? `, ${daysText(d.jours).toLowerCase()}` : a.last ? ', demain' : ', aujourd’hui'}. L’ordinateur doit être allumé et pas en veille.`, () => { changeAlarms([...loadAlarms(), a], `Alarme ajoutée : ${h(d.heure)}`); refreshApp('clock'); });
+    case 'alarme': return { titre: `${d.nom} à ${h(d.heure)}${d.jours.length ? `, ${daysText(d.jours).toLowerCase()}` : d.date ? `, ${quand(d.date)}` : ''}`, ico: 'clock', faire: () => {
+      const a = arm({ id: newId(), time: d.heure, days: d.jours, label: d.nom, on: true, date: d.date });
+      return fait(`${d.nom} réglé${d.nom === 'Alarme' ? 'e' : ''} à ${h(d.heure)}${d.jours.length ? `, ${daysText(d.jours).toLowerCase()}` : a.date ? `, ${quand(a.date)}` : a.last ? ', demain' : ', aujourd’hui'}. L’ordinateur doit être allumé et pas en veille.`, () => { changeAlarms([...loadAlarms(), a], `Alarme ajoutée : ${h(d.heure)}`); refreshApp('clock'); });
     } };
     case 'rappel': {
       const q = `${quand(d.date)}${d.heure ? ` à ${h(d.heure)}` : ''}`, avant = d.heure && /\b(rendez-vous|rdv|r[eé]union)\b/i.test(d.titre) ? 15 : 0;

@@ -4,7 +4,7 @@ import type { Win } from '../../wm/wm';
 import { toast } from '../../shell/toast';
 import { timer } from './timer';
 import { newId } from '../calendar/events';
-import { DAYS, arm, changeAlarms, daysText, loadAlarms } from './alarms';
+import { DAYS, arm, changeAlarms, loadAlarms, quandText } from './alarms';
 
 const f = (ms: number) => {
   const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60, d = Math.floor(ms / 100) % 10;
@@ -22,7 +22,7 @@ export function initClock(w: Win): void {
     const l = loadAlarms().sort((a, b) => a.time.localeCompare(b.time)), k = JSON.stringify(l);
     if (k === shown) return;
     shown = k;
-    $('.als', B).innerHTML = l.map(a => `<li class="${a.on ? '' : 'off'}"><b>${a.time}</b><span>${esc(a.label || 'Alarme')}<small>${daysText(a.days)}</small></span><button class="tg ${a.on ? 'on' : ''}" data-al="${a.id}" aria-label="Alarme de ${a.time}" aria-pressed="${a.on}"></button><button data-ax="${a.id}" aria-label="Supprimer l’alarme de ${a.time}">✕</button></li>`).join('');
+    $('.als', B).innerHTML = l.map(a => `<li class="${a.on ? '' : 'off'}"><b>${a.time}</b><span>${esc(a.label || 'Alarme')}<small>${quandText(a)}</small></span><button class="tg ${a.on ? 'on' : ''}" data-al="${a.id}" aria-label="Alarme de ${a.time}" aria-pressed="${a.on}"></button><button data-ax="${a.id}" aria-label="Supprimer l’alarme de ${a.time}">✕</button></li>`).join('');
   };
   $<HTMLFormElement>('.alf', B).onsubmit = e => {
     e.preventDefault();

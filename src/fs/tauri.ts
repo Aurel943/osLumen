@@ -97,14 +97,15 @@ export async function createTauriFS(): Promise<FileSystem> {
   let numero = 0, ecoute: Promise<unknown> | null = null;
   const transfer = async (p: Path, dir: Path, name: string, cut: boolean, o?: Options) => {
     const args = { from: rel(p), dir: rel(dir), name, cut };
-    if (!o?.avance && !o?.signal) { await invoke('fs_transfer', args); return; }
+    const dire = (n: unknown) => { if (typeof n === 'number' && n) o?.laisses?.(n); };
+    if (!o?.avance && !o?.signal) { dire(await invoke('fs_transfer', args)); return; }
     ecoute ??= import('@tauri-apps/api/event').then(({ listen }) => listen<Avance & { id: number }>('lumen:copie', e => copies.get(e.payload.id)?.(e.payload)));
     await ecoute.catch(() => { /* sans avancement, la copie se fait quand même */ });
     if (o.signal?.aborted) throw new FsError('cancel');
     const id = ++numero, arreter = () => { void invoke('fs_transfer_stop', { id }).catch(() => { /* déjà finie */ }); };
     if (o.avance) copies.set(id, o.avance);
     o.signal?.addEventListener('abort', arreter);
-    try { await invoke('fs_transfer', { ...args, id }); }
+    try { dire(await invoke('fs_transfer', { ...args, id })); }
     finally { copies.delete(id); o.signal?.removeEventListener('abort', arreter); }
   };
 
@@ -162,8 +163,12 @@ export async function createTauriFS(): Promise<FileSystem> {
       check(p); check([name]); nouveau(name);
       if (name === p.at(-1)) return;
       const to = [...p.slice(0, -1), name];
-      if (await has(to)) throw new FsError('exists', name);
-      await fsRename(...pair(p, to)); changed();
+      if (await has(to)) {
+        // Sur une clé USB, « photo.jpg » répond aussi au nom « Photo.jpg » : la commande Rust sait si c'est le même fichier.
+        if (name.toLowerCase() !== p.at(-1)!.toLowerCase()) throw new FsError('exists', name);
+        await transfer(p, p.slice(0, -1), name, true);
+      } else await fsRename(...pair(p, to));
+      changed();
     }),
     copy: (p, dir, o) => guard(async () => {
       check(p); check(dir);

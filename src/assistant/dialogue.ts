@@ -51,7 +51,7 @@ async function parModele(msgs: Message[], libre: boolean): Promise<void> {
     if (dite) {
       // Ce que dit le modèle repasse par la même lecture stricte ; rien ne se fait sans accord.
       const d = comprendre(dite), a = d && await preparer(d);
-      if (a?.lire) { B.splice(B.indexOf(b), 1); await executer(a); }
+      if (a?.lire) { B = B.filter(x => x !== b); await executer(a); }
       else if (a) Object.assign(b, { texte: 'Voulez-vous que je fasse ceci ?', action: a, ecran: changeEcran(d!), ia: false });
       else Object.assign(b, { texte: 'Je n’ai pas bien compris. Dites-le autrement ?', erreur: true, ia: false });
     } else if (!t) Object.assign(b, { texte: 'Réponse arrêtée.', ia: false });

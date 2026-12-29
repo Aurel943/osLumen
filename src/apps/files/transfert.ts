@@ -6,7 +6,7 @@ import { bytes } from '../../system/info';
 import { play } from '../../shell/sound';
 
 export interface Tache { p: Path; dir: Path; /** Nom à l'arrivée ; sans lui, celui d'origine (ou « nom - Copie »). */ nom?: string }
-export interface Bilan { ko: string[]; annule: boolean }
+export interface Bilan { ko: string[]; annule: boolean; /** Raccourcis et fichiers spéciaux que le disque n'a pas acceptés. */ laisses: number }
 
 /** Une copie plus courte que ça ne montre rien. */
 const DELAI = 700;
@@ -27,7 +27,7 @@ export function reste(fait: number, total: number, ms: number): string {
  */
 export async function transferer(taches: Tache[], cut: boolean, fini: (i: number, nom: string) => void | Promise<void>): Promise<Bilan> {
   const stop = new AbortController(), ko: string[] = [], debut = Date.now(), n = taches.length;
-  let faits = 0, octets = 0, fichiers = 0, ici: Avance = { octets: 0, fichiers: 0 }, total: Avance | null = null, carte: HTMLElement | null = null, image = 0;
+  let laisses = 0, faits = 0, octets = 0, fichiers = 0, ici: Avance = { octets: 0, fichiers: 0 }, total: Avance | null = null, carte: HTMLElement | null = null, image = 0;
   // La mesure se fait pendant la copie : elle ne la retarde pas.
   const aMesurer = fs().kind === 'tauri' && n <= MESURER ? taches.filter(t => !cut || !sameDisk(t.p, t.dir)) : [];
   if (aMesurer.length) void Promise.all(aMesurer.map(t => fs().measure(t.p))).then(l => {
@@ -66,7 +66,7 @@ export async function transferer(taches: Tache[], cut: boolean, fini: (i: number
     for (const [i, t] of taches.entries()) {
       if (stop.signal.aborted) break;
       try {
-        const o = { nom: t.nom, signal: stop.signal, avance: (a: Avance) => { ici = a; dessiner(); } };
+        const o = { nom: t.nom, signal: stop.signal, laisses: (x: number) => { laisses += x; }, avance: (a: Avance) => { ici = a; dessiner(); } };
         let nom = t.nom ?? t.p.at(-1)!;
         if (cut) await fs().move(t.p, t.dir, o); else nom = await fs().copy(t.p, t.dir, o);
         await fini(i, nom);
@@ -82,5 +82,5 @@ export async function transferer(taches: Tache[], cut: boolean, fini: (i: number
   }
   // Une longue attente se termine par un son : on était peut-être ailleurs.
   if (Date.now() - debut > 10_000 && !stop.signal.aborted && !ko.length) play('notif');
-  return { ko, annule: stop.signal.aborted && faits < n };
+  return { ko, laisses, annule: stop.signal.aborted && faits < n };
 }

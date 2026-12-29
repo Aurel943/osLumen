@@ -57,7 +57,7 @@ export async function put(src: Path[], dir: Path, cut: boolean): Promise<Path[]>
   const faits: Fait[] = [], noms = new Set((await fs().list(dir).catch(() => [])).map(e => e.name));
   // Remplacement : le nouveau arrive d'abord sous un autre nom. L'ancien ne part à la corbeille qu'une fois tout copié.
   const taches = l.map(x => { const nom = x.ancien ? uniqName([...noms, ...l!.map(y => y.nom)], x.nom, ' (nouveau)') : x.nom; noms.add(nom); return { p: x.p, dir, nom }; });
-  const { ko, annule } = await transferer(taches, cut, async (i, nom) => {
+  const { ko, annule, laisses } = await transferer(taches, cut, async (i, nom) => {
     const x = l![i], arrive = [...dir, nom];
     if (!x.ancien) { faits.push({ de: x.p, vers: arrive }); return; }
     let sorti: 'trash' | 'deleted';
@@ -72,6 +72,7 @@ export async function put(src: Path[], dir: Path, cut: boolean): Promise<Path[]>
     catch (e) { faits.push({ de: x.p, vers: arrive, ancien }); throw e; }
   });
   if (ko.length) toast(cut ? 'Déplacement impossible' : 'Copie impossible', ko.slice(0, 3).join(' · ') + (ko.length > 3 ? '…' : ''), 'error');
+  if (laisses) toast('Copie sans quelques éléments', `Ce disque n’accepte pas ${laisses > 1 ? `${laisses} raccourcis ou éléments cachés` : 'un raccourci ou un élément caché'}. L’original n’a pas changé.`, null);
   if (annule) toast(cut ? 'Déplacement annulé' : 'Copie annulée', faits.length ? `${many(faits.length)} déjà ${cut ? 'déplacé' : 'copié'}${faits.length > 1 ? 's' : ''}. Ctrl + Z pour revenir en arrière.` : 'Rien n’a changé.', null);
   if (faits.length) undoPut(faits, cut);
   return faits.map(f => f.vers);

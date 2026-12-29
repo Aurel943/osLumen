@@ -40,6 +40,8 @@ export function poser(o: HTMLElement, host: HTMLElement, fermer: () => void): vo
     if (avant?.isConnected && (!document.activeElement || document.activeElement === document.body)) avant.focus({ preventScroll: true });
   });
   mo.observe(host, { childList: true });
+  // Écran verrouillé : la question attend derrière, sans prendre le clavier au mot de passe.
+  if (host === document.body && host.classList.contains('verrouille')) o.inert = true;
   host.append(o);
   // Dès maintenant, même si le bouton n'est choisi qu'un instant plus tard : Échap ne part jamais dans la fenêtre d'en dessous.
   f.tabIndex = -1; f.style.outline = 'none'; f.focus({ preventScroll: true });
@@ -71,6 +73,17 @@ export function ask(host: HTMLElement, msg: string, val: string | null, cb: (v: 
     o.remove(); cb(v);
   };
   return o;
+}
+
+/** Demande un mot de passe : jamais montré, ni modifié, ni gardé. */
+export function askSecret(host: HTMLElement, msg: string, cb: (v: string) => void, onCancel: () => void): void {
+  const o = h('div', 'dlg', '<form><p></p><input type="password" autocomplete="off" aria-label="Mot de passe" placeholder="Mot de passe"><div><button type="button" class="ghost">Annuler</button><button class="pri">Ouvrir</button></div></form>');
+  $('p', o).textContent = msg;
+  const inp = $<HTMLInputElement>('input', o), annuler = () => { o.remove(); onCancel(); };
+  poser(o, host, annuler);
+  donnerClavier(() => inp.focus());
+  $('.ghost', o).onclick = annuler;
+  $('form', o).onsubmit = e => { e.preventDefault(); if (!inp.value) return; o.remove(); cb(inp.value); };
 }
 
 /** Fermeture d'un document modifié : enregistrer, fermer sans enregistrer, ou revenir au document. */

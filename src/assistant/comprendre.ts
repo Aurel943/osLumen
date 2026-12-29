@@ -16,7 +16,7 @@ export type Demande =
   | { t: 'ouvrir' | 'fermer' | 'espace'; nom: string }
   | { t: 'chercher'; mots: string[]; genre?: Genre; periode?: Periode }
   | { t: 'minuteur'; min: number }
-  | { t: 'alarme'; heure: string; jours: number[]; nom: string }
+  | { t: 'alarme'; heure: string; jours: number[]; nom: string; /** Un jour précis (« samedi », « demain »). */ date?: string }
   | { t: 'rappel'; titre: string; date: string; heure: string }
   | { t: 'agenda'; date: string }
   | { t: 'dire'; quoi: 'heure' | 'date' | 'batterie' | 'disque' | 'memoire' | 'reseau' }
@@ -168,8 +168,11 @@ export function comprendre(texte: string, now = new Date()): Demande | null {
   if (/\bminuteur\b|\bcompte a rebours\b|\bchrono(metre)? de\b/.test(plat)) { if (v === 'coupe') return { t: 'minuteur', min: 0 }; const m = duree(f); if (m) return { t: 'minuteur', min: m }; }
   const lever = /\b(me|m') (lever|reveiller|leve|reveille)\b/.test(plat);
   if (v === 'reveille' || lever || /\b(alarme|reveil)\b/.test(plat)) {
-    const jours = repetition(f), h = heure(f);
-    if (h && v !== 'coupe') return { t: 'alarme', heure: h, jours, nom: v === 'reveille' || lever || /\breveil\b/.test(plat) ? 'Réveil' : 'Alarme' };
+    // « Réveille-moi dans 8 heures » : une durée, pas huit heures du matin.
+    const dans = /\bdans (une |un |trois |\d+ ?)(demi|quart|h\b|heures?|min|mn)/.test(plat) ? moment(f, now) : null;
+    if (dans?.heure && v !== 'coupe') return { t: 'alarme', heure: dans.heure, jours: [], nom: v === 'reveille' || lever || /\breveil\b/.test(plat) ? 'Réveil' : 'Alarme', date: dans.date };
+    const jours = repetition(f), h = heure(f), date = jours.length ? undefined : jour(f, now) ?? undefined;
+    if (h && v !== 'coupe') return { t: 'alarme', heure: h, jours, nom: v === 'reveille' || lever || /\breveil\b/.test(plat) ? 'Réveil' : 'Alarme', ...(date && { date }) };
   }
   const rdv = /\b(rendez-vous|rdv|reunion|evenement|rappel|agenda|calendrier)\b/.test(plat);
   if (v === 'rappelle' || (rdv && (v === 'ajoute' || v === 'mets')) || /^(rendez-vous|rdv|reunion)\b/.test(plat)) {

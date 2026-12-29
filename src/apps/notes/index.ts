@@ -5,6 +5,7 @@ import { addRecent } from '../../fs/recent';
 import { close, openApp, type Win } from '../../wm/wm';
 import { ask, askSave } from '../../wm/dialog';
 import { store } from '../../core/store';
+import { decoderTexte, formeTexte, rendreForme, type Forme } from '../../fs/texte';
 import { isTextName } from '../../fs/textNames';
 import { choisir } from '../choisir';
 import { toast } from '../../shell/toast';
@@ -33,10 +34,11 @@ export function initNotes(w: Win, path?: unknown): void {
   };
   /** Le contenu du fichier n'est pas (encore) dans la fenêtre : rien ne s'écrit et rien n'est enregistré par-dessus. */
   let absent = false;
+  let forme: Forme = old?.[1].forme ?? { fin: '\n', bom: false };
   const attendre = (oui: boolean) => { absent = oui; ta.readOnly = oui; };
   const read = (open: Path) => {
     attendre(true);
-    return fs().readText(open).then(t => { if (p !== open) return; attendre(false); if (!dirty) { ta.value = t; upd(); marks(); } }, e => {
+    return fs().readBytes(open).then(b => { if (p !== open) return; const t = decoderTexte(b); forme = formeTexte(b, t); attendre(false); if (!dirty) { ta.value = t; upd(); marks(); } }, e => {
       if (p !== open) return;
       // Fenêtre laissée sans fichier : « Enregistrer » demandera un nom, au lieu de vider celui qu'on n'a pas pu lire.
       p = null; w.arg = undefined; attendre(false); upd();
@@ -46,7 +48,7 @@ export function initNotes(w: Win, path?: unknown): void {
 
   // ---------------------------------------------------------------- Brouillon : écrit peu après chaque frappe, effacé à l'enregistrement
   let dt = 0;
-  const keep = () => { clearTimeout(dt); dt = 0; if (dirty) keepDraft(id, { path: p, text: ta.value, at: Date.now() }); };
+  const keep = () => { clearTimeout(dt); dt = 0; if (dirty) keepDraft(id, { path: p, text: ta.value, at: Date.now(), forme }); };
   const onInput = () => { dirty = true; upd(); if (!bar.hidden) marks(); clearTimeout(dt); dt = window.setTimeout(keep, 700); };
   const clean = () => { clearTimeout(dt); dt = 0; dirty = false; dropDraft(id); rec.hidden = true; upd(); };
   const leaving = () => { if (dt) keep(); };
@@ -60,7 +62,7 @@ export function initNotes(w: Win, path?: unknown): void {
     const target = p!, parent = await fs().stat(target.slice(0, -1)), text = ta.value;
     if (!parent || !parent.dir) { p = null; return save(true, apres); }
     try {
-      await fs().writeText(target, text);
+      await fs().writeText(target, rendreForme(text, forme));
       w.arg = target; addRecent(target);
       // Du texte tapé pendant l'enregistrement reste à enregistrer.
       if (ta.value === text) clean();
@@ -179,7 +181,7 @@ export function initNotes(w: Win, path?: unknown): void {
   w.el.addEventListener('keydown', e => {
     if ($('.dlg', w.el)) return;
     const k = e.key.toLowerCase(), ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
-    const run = ctrl && k === 's' ? () => void save(e.shiftKey) : ctrl && k === 'o' ? () => void ouvrir() : ctrl && k === 'n' ? () => { openApp('notes'); } : ctrl && (k === '+' || k === '=') ? () => taille(1) : ctrl && k === '-' ? () => taille(-1) : ctrl && k === '0' ? () => taille(0) : ctrl && (k === 'f' || k === 'h') ? () => { findOpen(); if (k === 'h' && q.value) by.focus(); } : ctrl && k === 'p' ? print
+    const run = ctrl && k === 's' ? () => void save(e.shiftKey) : ctrl && k === 'o' ? () => void ouvrir() : ctrl && k === 'n' ? () => { openApp('notes'); } : ctrl && (k === '+' || k === '=') ? () => taille(1) : ctrl && k === '-' ? () => taille(-1) : ctrl && (k === '0' || e.code === 'Digit0') ? () => taille(0) : ctrl && (k === 'f' || k === 'h') ? () => { findOpen(); if (k === 'h' && q.value) by.focus(); } : ctrl && k === 'p' ? print
       : e.key === 'F3' ? () => { if (bar.hidden) findOpen(); else step(e.shiftKey); } : null;
     if (run) { e.preventDefault(); e.stopPropagation(); run(); }
   });

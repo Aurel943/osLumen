@@ -11,7 +11,7 @@ describe('consignes du modèle', () => {
     const bloc = /^reglage ::= (.*)$/m.exec(GRAMMAIRE)![1];
     for (const g of bloc.split(/ \| (?=\(|")/).slice(0, 2)) expect(g).toBeTruthy();
     for (const v of ['active', 'coupe']) for (const o of ['le mode nuit', 'le wifi', 'le bluetooth', 'le mode avion', 'ne pas déranger', 'l’économiseur', 'le son']) { expect(bloc).toContain(`"${o}"`); expect(comprendre(`${v} ${o}`), `${v} ${o}`).not.toBeNull(); }
-    for (const s of ['mets le mode nuit de 21 h à 7 h 30', 'passe en mode sombre', 'monte la luminosité', 'baisse le volume', 'mets la luminosité à 60 %', 'réveille-moi à 7 h en semaine', 'qu’ai-je prévu jeudi', 'fais une capture d’écran', 'filme l’écran', 'verrouille', 'annule', 'note : du pain']) expect(comprendre(s), s).not.toBeNull();
+    for (const s of ['mets le mode nuit de 21 h à 7 h 30', 'passe en mode sombre', 'monte la luminosité', 'baisse le volume', 'mets la luminosité à 60 %', 'réveille-moi à 7 h en semaine', 'réveille-moi à 8 h samedi', 'qu’ai-je prévu jeudi', 'fais une capture d’écran', 'filme l’écran', 'verrouille', 'annule', 'note : du pain']) expect(comprendre(s), s).not.toBeNull();
   });
   it('garde les derniers échanges, en commençant par la personne', () => {
     const e = Array.from({ length: 20 }, (_, i) => ({ role: i % 2 ? 'assistant' as const : 'user' as const, content: 'x'.repeat(600) })), c = conversation(e).slice(1 + EXEMPLES.length * 2);

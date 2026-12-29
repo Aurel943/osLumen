@@ -89,7 +89,7 @@ export function devicesSection(): string {
     out.push(`<div class="card"><span>Ajouter un appareil<br><small style="color:var(--mut)">${H.scanning ? 'Recherche pendant 10 secondes…' : 'Mettez le casque, la souris ou la manette en mode association, puis lancez la recherche.'}</small></span><span class="btns"><button data-btscan ${H.scanning ? 'disabled' : ''}>Rechercher</button></span></div>`);
     for (const d of found) {
       const busy = H.busy.has(d.mac);
-      out.push(`<div class="card"><span>${esc(d.name)}<br><small style="color:var(--mut)">${busy ? 'Association… acceptez sur l’appareil si demandé' : 'Trouvé à proximité'}</small></span>${busy ? '' : `<span class="btns"><button class="pri" data-bt="pair" data-mac="${d.mac}">Associer</button></span>`}</div>`);
+      out.push(`<div class="card"><span>${esc(d.name)}<br><small style="color:var(--mut)">${busy ? 'Association… acceptez sur l’appareil s’il le demande' : 'Trouvé à proximité'}</small></span>${busy ? '' : `<span class="btns"><button class="pri" data-bt="pair" data-mac="${d.mac}">Associer</button></span>`}</div>`);
     }
   }
   if (H.bt) out.push('</div>');
@@ -118,13 +118,31 @@ async function changeDisplay(w: Win, poser: () => Promise<{ garder: () => void; 
   setTimeout(() => { o.remove(); void revert(); }, 15_000);
 }
 
+/** Codes de l'association : à taper sur l'appareil, à comparer, ou à saisir ici. Rend de quoi arrêter l'écoute. */
+async function suivreCodes(w: Win, mac: string): Promise<() => void> {
+  const nom = H.bt?.find(d => d.mac === mac)?.name ?? 'l’appareil', { listen } = await import('@tauri-apps/api/event');
+  let boite: HTMLElement | null = null;
+  const dire = (code: string | null) => { boite = null; void call('bt_reponse', { mac, code }).catch(() => { /* association déjà finie */ }); };
+  const stop = await listen<{ genre: string; code: string }>('lumen:bt', ({ payload: { genre, code } }) => {
+    boite?.remove(); boite = null;
+    // Paramètres fermé entre-temps : la question se pose sur le bureau.
+    const host = w.el.isConnected ? w.el : document.body, non = () => dire(null);
+    if (genre === 'montrer') boite = ask(host, `Tapez ${code} sur « ${nom} », puis Entrée. Cette question se fermera toute seule.`, null, () => { boite = null; }, non, 'C’est fait');
+    else if (genre === 'comparer') boite = ask(host, `« ${nom} » affiche-t-il le code ${code} ?`, null, () => dire(''), non, 'Oui, le même');
+    else if (genre === 'chiffres' || genre === 'texte') boite = ask(host, `Code de « ${nom} » : celui qu’il affiche, ou celui de sa notice (souvent 0000 ou 1234)`, '', v => dire(v), non, 'Associer');
+  });
+  return () => { stop(); boite?.remove(); };
+}
+
 async function btDo(w: Win, mac: string, action: string): Promise<void> {
   H.busy.add(mac); w.refresh!();
+  const fini = action === 'pair' ? await suivreCodes(w, mac) : null;
   try {
-    await call('bt_action', { mac, action });
+    if (fini) await call('bt_pair', { mac }); else await call('bt_action', { mac, action });
     const label: Record<string, string> = { pair: 'Appareil associé et connecté', connect: 'Appareil connecté', disconnect: 'Appareil déconnecté', remove: 'Appareil oublié' };
     toast(label[action] ?? 'Fait');
   } catch (e) { toast('Bluetooth', errText(e), 'error'); }
+  finally { fini?.(); }
   H.busy.delete(mac);
   H.bt = await call<BtDevice[]>('bt_list').catch(() => H.bt);
   if (w.el.isConnected) w.refresh!();

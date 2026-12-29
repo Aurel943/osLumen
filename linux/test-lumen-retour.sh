@@ -77,7 +77,9 @@ ok "la plus récente en premier" test "$(head -1 "$T/sys/var/lib/lumen-os/retour
 ok "supprimer" r supprimer "$(premiere tail -1)"
 ok "il en reste quatre" test "$(nb)" = 4
 fallocate -l 3G "$T/sys/gros"
+derniere="$(premiere head -1)"
 ok "place insuffisante" refus 'pas assez de place' creer "trop"
+ok "la plus récente est gardée" test "$(nb) $(premiere head -1)" = "1 $derniere"
 ok "rien de monté à la fin" non grep -q lumen-retour. /proc/mounts
 rm -rf "$T/sys/run/systemd"
 ok "auto sans effet hors d'un système en marche" r auto
