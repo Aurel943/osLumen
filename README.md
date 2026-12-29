@@ -30,6 +30,8 @@ Volume et Wi-Fi sont réels dans Lumen OS installé : le curseur de volume et le
 
 **Programmes .exe** : dans Lumen OS installé sur Linux (Intel/AMD), un double-clic sur un `.exe` ou un `.msi` dans Fichiers l'installe ou le lance grâce à la couche de compatibilité Wine, installée par le script ; les programmes installés apparaissent dans le menu Démarrer. La plupart des logiciels courants marchent, pas tous. Sur le site, ils ne peuvent pas s'exécuter.
 
+**Applis .deb et .AppImage** : dans la session Lumen OS, un double-clic dans Fichiers les installe après confirmation et analyse de l'antivirus (mot de passe demandé pour un `.deb`), puis elles apparaissent dans le menu Démarrer et se désinstallent d'un clic droit. Prenez le fichier fait pour votre processeur : `amd64` ou `x86_64` sur un PC, `arm64` ou `aarch64` dans une machine virtuelle sur Mac à puce Apple.
+
 **Boutique et mises à jour** : dans Lumen OS installé sur Linux, la Boutique installe en un clic les applis de Flathub (Flatpak, pour l'utilisateur, sans mot de passe), et Paramètres → Mises à jour installe les mises à jour du système et la dernière version de Lumen OS (empreinte et signature vérifiées). Sur le site, la Boutique est une démo.
 
 **Administration** (Paramètres → Administration, dans Lumen OS installé) : comptes de l'ordinateur (ajouter, supprimer, mot de passe, droits d'administrateur ; le dernier administrateur ne peut pas être retiré), ouverture automatique d'une session, nom de l'ordinateur, pare-feu et ports ouverts, services en panne ou en marche, place utilisée et nettoyage, erreurs du système. Le mot de passe est demandé à chaque action. Sur le site, c'est une démo sur un ordinateur imaginaire.
