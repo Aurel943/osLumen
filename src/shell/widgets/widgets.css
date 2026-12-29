@@ -1,4 +1,4 @@
-#wdg{left:8px;width:min(380px,calc(100vw - 16px));max-height:calc(100vh - 70px);overflow:auto;padding:14px;gap:10px;align-content:start}
+#wdg{left:calc(var(--eg) + 8px);width:min(380px,calc(100vw - 16px - var(--eg) - var(--ed)));max-height:calc(100vh - var(--eh) - var(--eb) - 22px);overflow:auto;padding:14px;gap:10px;align-content:start}
 #wdg:not([hidden]){display:grid}
 #wdg header{display:flex;flex-direction:column;padding:2px 4px 4px}
 #wdg header b{font-size:16px}
@@ -32,7 +32,7 @@
 #wdg .wg-sys small{color:var(--mut);text-align:right;font-variant-numeric:tabular-nums}
 #wdg .wg-bar{height:6px;border-radius:4px;background:var(--win2);overflow:hidden}
 #wdg .wg-bar i{display:block;height:100%;background:var(--ac)}
-#wdgb{display:flex;align-items:center;gap:4px;height:40px;padding:0 10px;margin-left:6px;border-radius:6px;font-weight:600}
+#wdgb{display:flex;align-items:center;gap:4px;height:calc(var(--be) - 8px);padding:0 10px;margin-left:6px;border-radius:6px;font-weight:600}
 #wdgb:hover{background:var(--hov)}
 #wdgb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1))}
 #wdgb .wg-ico{font-size:18px}

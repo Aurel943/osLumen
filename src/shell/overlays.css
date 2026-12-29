@@ -10,7 +10,7 @@
 #ctx button:disabled{opacity:.45;cursor:default}
 #ctx .rouge{color:var(--dgr)}
 #ctx hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
-#toasts{position:fixed;right:12px;bottom:60px;z-index:9200;display:grid;gap:8px;width:min(340px,calc(100vw - 24px));pointer-events:none}
+#toasts{position:fixed;right:calc(var(--ed) + 12px);bottom:calc(var(--eb) + 12px);z-index:9200;display:grid;gap:8px;width:min(340px,calc(100vw - 24px));pointer-events:none}
 .toast{pointer-events:auto;background:var(--glass);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);border:1px solid var(--line);border-radius:10px;padding:12px 14px;box-shadow:var(--sh);color:var(--ink);animation:slide .25s ease-out;font-size:13px}
 .toast b{display:block;font-size:14px;margin-bottom:2px;padding-right:22px}
 .toast{position:relative;overflow-wrap:anywhere}
@@ -25,8 +25,10 @@
 #night{background:#ff9a3c;mix-blend-mode:multiply;opacity:0;transition:opacity .4s}
 #night.on{opacity:.25}
 /* Panneau rapide ou calendrier ouvert : les notifications s'affichent à côté plutôt que par-dessus. */
-#quick:not([hidden])~#toasts,#cal:not([hidden])~#toasts{right:380px}
-@media (max-width:760px){#quick:not([hidden])~#toasts,#cal:not([hidden])~#toasts{right:12px;bottom:auto;top:12px}}
+#quick:not([hidden])~#toasts,#cal:not([hidden])~#toasts{right:calc(var(--ed) + 380px)}
+body[data-barre=gauche] #toasts{right:12px!important}
+@media (max-width:760px){#quick:not([hidden])~#toasts,#cal:not([hidden])~#toasts{right:calc(var(--ed) + 12px);bottom:auto;top:calc(var(--eh) + 12px)}
+body[data-barre=haut] :is(#quick,#cal):not([hidden])~#toasts{top:auto;bottom:12px}}
 /* Menu Démarrer ouvert : elles se serrent à sa droite, ou passent dessous s'il n'y a pas la place. */
 @media (min-width:981px) and (max-width:1330px){#menu:not([hidden])~#toasts{width:calc(50vw - 334px)}}
 @media (max-width:980px){#menu:not([hidden])~#toasts{z-index:9050}}

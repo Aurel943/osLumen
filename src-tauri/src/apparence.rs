@@ -11,8 +11,12 @@
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
+/// Place gardée au bord de l'écran pour la barre des tâches (ou son bord sensible, quand elle se masque), en pixels.
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Marges { pub haut: u32, pub droite: u32, pub bas: u32, pub gauche: u32 }
+
 #[derive(Deserialize, Clone, Debug, PartialEq)]
-pub struct Apparence { pub sombre: bool, /** « #rrggbb » */ pub accent: String, /** Taille de l'affichage, en %. */ pub zoom: u32, /** Hauteur de la barre des tâches, en pixels de l'écran. */ pub barre: u32, #[serde(default)] pub contraste: bool }
+pub struct Apparence { pub sombre: bool, /** « #rrggbb » */ pub accent: String, /** Taille de l'affichage, en %. */ pub zoom: u32, pub marges: Marges, #[serde(default)] pub contraste: bool }
 
 impl Apparence {
     /// Agrandissement entier confié à GTK (×2 dès 200 %) ; le reste passe par les textes et le thème.
@@ -165,13 +169,16 @@ scrollbar slider {{ background-color: {gris}; }}
 {texte}"#, texte = if interne { format!("menu, .menu, window.popup, treeview, treeview.view, tooltip {{ font-size: {}px; }}\ntreeview.view {{ -GtkTreeView-vertical-separator: {}; -GtkTreeView-horizontal-separator: {h}; outline-style: none; }}\n", (40 * pct + 150) / 300, u(8)) } else { String::new() }, dark = if a.sombre { "-dark" } else { "" }, cases = cases_menu(), ca = u(14), ecart = u(7), coin = u(3), bh = u(24), bp = u(3), v2 = u(10))
 }
 
-/// Réglages d'Openbox de la session : le modèle livré, avec le thème, la police et la hauteur de la barre.
+/// Marges du modèle livré (linux/openbox-rc.xml) : celles de la barre d'origine.
+const MARGES: &str = "<margins><top>0</top><bottom>48</bottom><left>0</left><right>0</right></margins>";
+
+/// Réglages d'Openbox de la session : le modèle livré, avec le thème, la police et la place de la barre.
 pub fn openbox(modele: &str, a: &Apparence) -> String {
     let taille = 10 * a.zoom / 100;
     let police = ["ActiveWindow", "InactiveWindow", "MenuHeader", "MenuItem", "ActiveOnScreenDisplay", "InactiveOnScreenDisplay"].iter()
         .map(|p| format!("<font place=\"{p}\"><name>Noto Sans</name><size>{taille}</size><weight>normal</weight><slant>normal</slant></font>")).collect::<String>();
     modele.replace("<name>Clearlooks</name>", "<name>Lumen</name>").replace("</titleLayout></theme>", &format!("</titleLayout>{police}</theme>"))
-        .replace("<bottom>48</bottom>", &format!("<bottom>{}</bottom>", a.barre))
+        .replace(MARGES, &format!("<margins><top>{}</top><bottom>{}</bottom><left>{}</left><right>{}</right></margins>", a.marges.haut, a.marges.bas, a.marges.gauche, a.marges.droite))
 }
 
 /// Réglages lus par les applis GTK et Qt. Les tailles entières passent par l'échelle des fenêtres, le reste par les polices.
@@ -246,7 +253,7 @@ fn appliquer(a: &Apparence) {
 /// Applique le thème et la taille à toutes les applis de la session. Sans effet ailleurs.
 #[tauri::command]
 pub async fn apparence_set(app: tauri::AppHandle, a: Apparence) -> Result<(), String> {
-    if !(50..=400).contains(&a.zoom) || a.accent.len() != 7 || !a.accent[1..].bytes().all(|b| b.is_ascii_hexdigit()) { return Err("réglage inconnu".into()); }
+    if [a.marges.haut, a.marges.droite, a.marges.bas, a.marges.gauche].iter().any(|m| *m > 400) || !(50..=400).contains(&a.zoom) || a.accent.len() != 7 || !a.accent[1..].bytes().all(|b| b.is_ascii_hexdigit()) { return Err("réglage inconnu".into()); }
     crate::web_cmd::echelle(&app, a.zoom);
     #[cfg(target_os = "linux")]
     tauri::async_runtime::spawn_blocking(move || {
@@ -292,7 +299,7 @@ pub fn independant() {
 mod tests {
     use super::*;
 
-    fn a(zoom: u32) -> Apparence { Apparence { sombre: true, accent: "#2a9d8f".into(), zoom, barre: 48 * zoom / 100, contraste: false } }
+    fn a(zoom: u32) -> Apparence { Apparence { sombre: true, accent: "#2a9d8f".into(), zoom, marges: Marges { bas: 48 * zoom / 100, ..Default::default() }, contraste: false } }
 
     #[test]
     fn boutons_a_la_bonne_taille() {
@@ -314,7 +321,10 @@ mod tests {
     fn openbox_suit_les_reglages() {
         let m = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../linux/openbox-rc.xml")).unwrap();
         let s = openbox(&m, &a(150));
-        assert!(s.contains("<name>Lumen</name>") && s.contains("<size>15</size>") && s.contains("<bottom>72</bottom>"));
+        assert!(s.contains("<name>Lumen</name>") && s.contains("<size>15</size>") && s.contains("<top>0</top><bottom>72</bottom>"));
+        // Barre rangée à gauche.
+        let g = Apparence { marges: Marges { gauche: 60, ..Default::default() }, ..a(100) };
+        assert!(openbox(&m, &g).contains("<margins><top>0</top><bottom>0</bottom><left>60</left><right>0</right></margins>"));
     }
 
     #[test]
