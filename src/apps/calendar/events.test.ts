@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayKey, dueReminders, occursOn, repeatText, skipPast, startsOn, eventsOn, monthGrid, parseDay, remindAt, type CalEvent } from './events';
+import { dayKey, dueReminders, occursOn, repeatText, skipPast, startsOn, eventsOn, monthGrid, parseDay, remindAt, type CalEvent, moisVoisin } from './events';
 
 const ev = (o: Partial<CalEvent>): CalEvent => ({ id: Math.random().toString(36), date: '2026-12-21', time: '', title: 'x', remind: null, ...o });
 
@@ -64,6 +64,11 @@ describe('calendrier', () => {
     expect(dueReminders([{ ...e, doneOn: '2026-12-22' }], new Date(2026, 11, 22, 8, 0)).map((x) => x.day)).toEqual(['2026-12-23']);
     expect(dueReminders([skipPast(e, new Date(2026, 11, 22, 9, 0))], new Date(2026, 11, 22, 9, 0))).toEqual([]);
     expect(skipPast(ev({ time: '10:00', remind: 0, done: true }), now).done).toBeUndefined();
+  });
+
+  it('mois voisin : jamais un mois sauté', () => {
+    const de = (k: string, n: number) => { const d = parseDay(k); moisVoisin(d, n); return dayKey(d); };
+    expect([de('2027-01-31', 1), de('2028-01-31', 1), de('2027-03-31', -1), de('2027-12-15', 1)]).toEqual(['2027-02-28', '2028-02-29', '2027-02-28', '2028-01-15']);
   });
 
   it('décrit la répétition', () => {

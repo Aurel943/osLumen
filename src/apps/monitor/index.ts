@@ -61,6 +61,21 @@ ${journalHTML()}
   };
   const $t = (x: Win) => x.el.querySelector('.tt')?.textContent ?? '';
 
+  // Les mesures arrivent toutes les 2 secondes : ni le bouton choisi au clavier, ni un clic commencé, ni un texte sélectionné ne sont perdus.
+  let appui = false, retard = false;
+  const cle = (b: HTMLElement) => JSON.stringify({ ...b.dataset });
+  const redessiner = (i: SysInfo | null) => {
+    if (w.el.classList.contains('min')) return;
+    const s = getSelection();
+    if (appui || (s && !s.isCollapsed && w.body.contains(s.anchorNode))) { retard = true; return; }
+    const y = w.body.scrollTop, a = document.activeElement as HTMLElement | null, k = a && w.body.contains(a) ? cle(a) : '';
+    render(i); w.body.scrollTop = y;
+    if (k) [...w.body.querySelectorAll<HTMLElement>('button,a')].find(b => cle(b) === k)?.focus({ preventScroll: true });
+  };
+  const lache = () => { if (!appui) return; appui = false; if (retard) { retard = false; setTimeout(() => { if (alive && w.el.isConnected) redessiner(lastInfo()); }); } };
+  w.body.addEventListener('pointerdown', () => { appui = true; });
+  addEventListener('pointerup', lache); addEventListener('pointercancel', lache);
+
   const feed = (i: SysInfo) => {
     if (!alive) return;
     if (i.cpu !== null) { cpuH.push(i.cpu); if (cpuH.length > N) cpuH.shift(); }
@@ -70,12 +85,12 @@ ${journalHTML()}
       if (prev && t > prev.t) rate = [Math.max(0, i.netRx - prev.rx) / ((t - prev.t) / 1000), Math.max(0, i.netTx - prev.tx) / ((t - prev.t) / 1000)];
       prev = { rx: i.netRx, tx: i.netTx, t };
     }
-    if (!w.el.classList.contains('min')) { const y = w.body.scrollTop; render(i); w.body.scrollTop = y; }
+    redessiner(i);
   };
-  const abos = [on('sys', feed), on('wm:change', () => { if (alive && w.el.isConnected && !w.el.classList.contains('min')) { const y = w.body.scrollTop; render(lastInfo()); w.body.scrollTop = y; } }),
-    on('journal', () => { if (alive && w.el.isConnected && !w.el.classList.contains('min')) { const y = w.body.scrollTop; render(lastInfo()); w.body.scrollTop = y; } })];
+  const abos = [on('sys', feed), on('wm:change', () => { if (alive && w.el.isConnected) redessiner(lastInfo()); }),
+    on('journal', () => { if (alive && w.el.isConnected) redessiner(lastInfo()); })];
   // Fenêtre fermée : plus rien ne tourne pour elle.
-  w.onclose = () => { alive = false; abos.forEach(f => f()); };
+  w.onclose = () => { alive = false; abos.forEach(f => f()); removeEventListener('pointerup', lache); removeEventListener('pointercancel', lache); };
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     if ('jcopy' in t.dataset) {

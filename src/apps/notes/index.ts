@@ -31,7 +31,18 @@ export function initNotes(w: Win, path?: unknown): void {
     const v = ta.value, l = v.split('\n').length;
     st.textContent = `${l} ligne${l > 1 ? 's' : ''} · ${v.length} caractère${v.length > 1 ? 's' : ''}${p ? ' · ' + showPath(p.slice(0, -1)) : ' · non enregistré'}`;
   };
-  const read = (open: Path) => fs().readText(open).then(t => { if (!dirty && p === open) { ta.value = t; upd(); marks(); } }, e => toast('Lecture impossible', `${open.at(-1)} : ${(e as Error).message}`));
+  /** Le contenu du fichier n'est pas (encore) dans la fenêtre : rien ne s'écrit et rien n'est enregistré par-dessus. */
+  let absent = false;
+  const attendre = (oui: boolean) => { absent = oui; ta.readOnly = oui; };
+  const read = (open: Path) => {
+    attendre(true);
+    return fs().readText(open).then(t => { if (p !== open) return; attendre(false); if (!dirty) { ta.value = t; upd(); marks(); } }, e => {
+      if (p !== open) return;
+      // Fenêtre laissée sans fichier : « Enregistrer » demandera un nom, au lieu de vider celui qu'on n'a pas pu lire.
+      p = null; w.arg = undefined; attendre(false); upd();
+      toast('Lecture impossible', `${open.at(-1)} : ${(e as Error).message}`, 'error');
+    });
+  };
 
   // ---------------------------------------------------------------- Brouillon : écrit peu après chaque frappe, effacé à l'enregistrement
   let dt = 0;
@@ -58,6 +69,7 @@ export function initNotes(w: Win, path?: unknown): void {
     } catch (e) { toast('Enregistrement impossible', (e as Error).message, 'error'); }
   };
   const save = async (as?: boolean, apres?: () => void): Promise<void> => {
+    if (absent) { toast('Pas encore prêt', 'Le fichier est en cours de lecture.'); return; }
     if (p && !as) { void write(apres); return; }
     const c = await choisir(w.el, { titre: 'Enregistrer le texte', depart: p?.slice(0, -1) ?? fs().special.documents, nom: p?.at(-1) ?? 'Note.txt', filtre: e => isTextName(e.name) });
     if (!c) return;

@@ -71,6 +71,8 @@ export interface Events {
   'barre': [];
   /** Espaces : créé, modifié, supprimé ou affiché. */
   'espaces': [];
+  /** Les réglages ne peuvent pas être enregistrés : la raison. */
+  'stockage': [string];
   /** Le journal des erreurs a changé. */
   'journal': [];
 }

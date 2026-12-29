@@ -120,6 +120,8 @@ case "${1:-}" in
     valide "${2:-}"
     [ "$(racine)" = /@ ] || stop "l’ordinateur est démarré sur une copie : gardez-la ou redémarrez d’abord"
     n="$(nouvel_id)"
+    # Reste d'un retour interrompu : sans ça, la copie irait se ranger dedans et rien ne reculerait.
+    if [ -d "$H/@nouveau" ]; then btrfs subvolume delete "$H/@nouveau" >/dev/null; fi
     btrfs subvolume snapshot "$H/@retour-$2" "$H/@nouveau" >/dev/null
     modules "$H/@" "$H/@nouveau"
     rm -f "$H/@nouveau/etc/lumen-retour"

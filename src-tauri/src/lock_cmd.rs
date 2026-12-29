@@ -264,6 +264,9 @@ mod guard {
     /// Fenêtres réduites par le verrouillage (dans l'ordre), et celle qui avait le clavier : rendues au déverrouillage.
     static HIDDEN: Mutex<(Vec<u32>, Option<u32>)> = Mutex::new((Vec::new(), None));
 
+    /// Numéro du verrouillage en cours.
+    static TOUR: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
     fn main_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> { app.get_webview_window("main") }
 
     /// Capture clavier et souris pour la fenêtre de Lumen OS : les autres applis et Openbox ne reçoivent plus rien.
@@ -272,6 +275,8 @@ mod guard {
         let w2 = w.clone();
         let _ = w.run_on_main_thread(move || {
             use gtk::prelude::*;
+            // Déverrouillé avant que cette demande soit traitée : ne pas reprendre le clavier.
+            if on && !LOCKED.load(Ordering::SeqCst) { return; }
             let Ok(gw) = w2.gtk_window() else { return };
             let Some(seat) = gtk::gdk::Display::default().and_then(|d| d.default_seat()) else { return };
             if !on { seat.ungrab(); return; }
@@ -285,6 +290,8 @@ mod guard {
     fn hide_others() {
         let wins = ext_list();
         let mut h = HIDDEN.lock().unwrap_or_else(|e| e.into_inner());
+        // Déverrouillé pendant la lecture de la liste : `stop` a déjà rendu les fenêtres, aucune ne doit être réduite après.
+        if !LOCKED.load(Ordering::SeqCst) { return; }
         for w in wins.iter().filter(|w| !w.hidden) {
             if w.active { h.1 = Some(w.id); }
             if !h.0.contains(&w.id) { h.0.push(w.id); }
@@ -299,12 +306,14 @@ mod guard {
             let _ = w.set_focus();
         }
         crate::xwin_cmd::x::verrou(true);
+        let tour = TOUR.fetch_add(1, Ordering::SeqCst) + 1;
         // Les autres fenêtres de Lumen OS (outils du Navigateur…) sont cachées elles aussi.
         for (label, w) in app.webview_windows() { if label != "main" && !label.starts_with("fond-") { let _ = w.hide(); } }
         std::thread::spawn(move || {
             // Tant que l'écran est verrouillé : les fenêtres qui apparaissent sont réduites, et la capture est
             // reprise si elle a échoué (une autre appli tenait déjà le clavier, un menu ouvert…).
-            while LOCKED.load(Ordering::SeqCst) {
+            // Reverrouillé aussitôt : une seule boucle à la fois, la plus récente.
+            while LOCKED.load(Ordering::SeqCst) && TOUR.load(Ordering::SeqCst) == tour {
                 hide_others();
                 // Coin de l'écran de Lumen OS ; inconnu : l'écran principal.
                 let coin = main_window(&app).and_then(|w| w.current_monitor().ok().flatten()).map(|m| (m.position().x, m.position().y))

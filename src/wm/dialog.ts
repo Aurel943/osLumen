@@ -41,6 +41,8 @@ export function poser(o: HTMLElement, host: HTMLElement, fermer: () => void): vo
   });
   mo.observe(host, { childList: true });
   host.append(o);
+  // Dès maintenant, même si le bouton n'est choisi qu'un instant plus tard : Échap ne part jamais dans la fenêtre d'en dessous.
+  f.tabIndex = -1; f.style.outline = 'none'; f.focus({ preventScroll: true });
 }
 
 /**

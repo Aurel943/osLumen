@@ -1,12 +1,12 @@
 import { $ } from '../core/dom';
 import { emit } from '../core/bus';
-import { store } from '../core/store';
+import { enregistrerTout, store } from '../core/store';
 import { inTauri } from '../core/env';
 import { DEFAULTS, S, saveS } from '../settings/state';
 import { W, close, focusInside, getActive } from '../wm/wm';
 import { handleShortcut } from './shortcuts';
 import { switcherKey } from './switcher';
-import { restoreSession } from './restore';
+import { figerSession, reprendreSession, restoreSession } from './restore';
 import { closePanels } from './panelBase';
 import { closeTaskView } from './taskview';
 import { closeClipboard } from './clipboard';
@@ -104,6 +104,7 @@ function closeAll(force: boolean): boolean {
   for (const w of Object.values(W)) {
     if (!force && w.canClose && !w.canClose()) return false;
   }
+  if (!force) figerSession();
   Object.values(W).forEach(w => { w.canClose = null; close(w); });
   return true;
 }
@@ -135,7 +136,7 @@ async function realPower(a: PowerAction, sessionMode: boolean): Promise<void> {
   const msg = a === 'logout' ? (sessionMode ? 'Fermer la session ?' : 'Quitter Lumen OS ?') : LABEL[a][0];
   ask(document.body, msg + ' Les fenêtres ouvertes seront fermées.', null, () => {
     if (!closeAll(false)) { toast('Action annulée', 'Enregistrez ou fermez d’abord vos documents.', 'error'); return; }
-    power(a).catch(e => toast('Action impossible', errText(e), 'error'));
+    void enregistrerTout().then(() => power(a)).catch(e => { reprendreSession(); toast('Action impossible', errText(e), 'error'); });
   });
 }
 
@@ -234,7 +235,8 @@ export function initSession(): void {
     // Question posée, mais le clavier est ailleurs (clic à côté) : il y retourne, et rien n'agit derrière.
     const dlg = document.querySelector<HTMLElement>('body>.dlg') ?? a?.el.querySelector<HTMLElement>('.dlg');
     if (dlg) {
-      if (e.key === 'Escape') dlg.querySelector<HTMLElement>('.ghost')?.click();
+      // Une boîte sans « Annuler » (Propriétés) se ferme par sa propre touche Échap.
+      if (e.key === 'Escape') { const non = dlg.querySelector<HTMLElement>('.ghost'); if (non) non.click(); else dlg.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })); }
       else if (!dlg.contains(document.activeElement) && !/^(Shift|Control|Alt|Meta)/.test(e.key)) dlg.querySelector<HTMLElement>('input,.pri')?.focus();
       return;
     }

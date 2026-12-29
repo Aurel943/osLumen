@@ -50,6 +50,7 @@ mod pointeur;
 mod presse;
 mod retrait;
 mod roles;
+mod sur;
 mod xwin_cmd;
 
 use tauri::Manager;
@@ -140,6 +141,10 @@ pub fn run() {
                 }
             }
             bureau_x::start(app.handle());
+            // Ce qu'une coupure de courant a pu laisser à moitié copié la dernière fois.
+            let p = app.path();
+            let dossiers: Vec<_> = [p.home_dir(), p.document_dir(), p.desktop_dir(), p.picture_dir(), p.download_dir(), p.audio_dir(), p.video_dir()].into_iter().flatten().collect();
+            std::thread::spawn(move || dossiers.iter().for_each(|d| sur::nettoyer(d)));
             if session { defaut_cmd::ecouter(app.handle()); std::thread::spawn(navigateurs::preparer_tous); }
             // Relancé après un arrêt : verrouillé tout de suite, sans attendre que l'interface soit prête.
             if session && std::env::var("LUMEN_REPRISE").is_ok_and(|v| v == "1") && lock_cmd::account_mode() { lock_cmd::engage(app.handle()); }
@@ -157,7 +162,7 @@ pub fn run() {
             drives_cmd::drive_eject, drives_cmd::drive_format, partages_cmd::tel_ouvrir, partages_cmd::tel_fermer,
             capteurs::cameras, capteurs::camera_debut, capteurs::camera_image, capteurs::camera_fin, capteurs::dictee_debut, capteurs::dictee_niveau, capteurs::dictee_fin,
             files_cmd::dir_details,
-            files_cmd::fs_transfer, files_cmd::fs_transfer_stop, files_cmd::fs_mesure,
+            files_cmd::fs_write, files_cmd::fs_transfer, files_cmd::fs_transfer_stop, files_cmd::fs_mesure,
             niveaux::niveau_touche, frappe::clavier_zone, frappe::clavier_texte, frappe::clavier_touche, frappe::coller_dans,
             presse::presse_fichiers, presse::presse_vider, presse::presse_secret, presse::presse_suivre,
             backup_cmd::backup_create,

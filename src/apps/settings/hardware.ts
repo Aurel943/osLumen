@@ -33,14 +33,13 @@ function layoutOf(ds: Display[]): [string, string, string | undefined] {
 }
 
 export async function hwLoad(w: Win): Promise<void> {
-  if (!inTauri() || H.loaded) return;
-  H.loaded = true;
+  if (!inTauri()) return;
   const [d, b, p] = await Promise.all([
     call<Display[]>('displays').catch(() => []),
     call<BtDevice[]>('bt_list').catch(() => null),
     call<Printer[]>('printers').catch(() => null)
   ]);
-  H.displays = d; H.bt = b; H.printers = p;
+  H.displays = d; H.bt = b; H.printers = p; H.loaded = true;
   if (w.el.isConnected) w.refresh!();
 }
 
@@ -115,7 +114,8 @@ async function changeDisplay(w: Win, poser: () => Promise<{ garder: () => void; 
   let done = false;
   const revert = async () => { if (done) return; done = true; await c.annuler(); await refreshDisplays(w); };
   const o = ask(w.el, 'Garder cet affichage ? Sans réponse, l’ancien revient dans 15 secondes.', null, () => { done = true; c.garder(); }, revert);
-  setTimeout(() => { if (o.isConnected) { o.remove(); revert(); } }, 15_000);
+  // Même si Paramètres a été fermé entre-temps : seul « OK » garde le nouvel affichage.
+  setTimeout(() => { o.remove(); void revert(); }, 15_000);
 }
 
 async function btDo(w: Win, mac: string, action: string): Promise<void> {
@@ -153,7 +153,11 @@ export function hwClick(w: Win, t: HTMLElement): boolean {
       .finally(() => { H.scanning = false; if (w.el.isConnected) w.refresh!(); });
     return true;
   }
-  if ('prn' in d) { call('printer_setup').catch(e => toast('Ouverture impossible', errText(e), 'error')); return true; }
+  if ('prn' in d) {
+    // De retour dans Lumen, l'imprimante ajoutée est dans la liste.
+    call('printer_setup').then(() => addEventListener('focus', () => void call<Printer[]>('printers').then(p => { H.printers = p; if (w.el.isConnected) w.refresh!(); }).catch(() => { /* service arrêté */ }), { once: true }), e => toast('Ouverture impossible', errText(e), 'error'));
+    return true;
+  }
   return false;
 }
 

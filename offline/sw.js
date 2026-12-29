@@ -35,10 +35,10 @@ self.addEventListener('fetch', e => {
   }
   if (u.origin !== location.origin) return;
   if (r.mode === 'navigate') {
-    e.respondWith(fetch(r).then(res => {
-      if (res.ok) caches.open(CACHE).then(c => c.put('./', res.clone()));
-      return res;
-    }).catch(async () => (await caches.match('./', { ignoreSearch: true, ignoreVary: true })) || Response.error()));
+    // Hors ligne, chaque page est rendue telle qu'à l'installation, avec les fichiers qui vont avec. Celle du téléphone
+    // (cadre de l'appli Téléphone) est une autre page que l'accueil.
+    const page = u.pathname.endsWith('/telephone.html') ? './telephone.html' : './';
+    e.respondWith(fetch(r).catch(async () => (await caches.match(page, { ignoreSearch: true, ignoreVary: true })) || Response.error()));
     return;
   }
   e.respondWith(caches.match(r, { ignoreSearch: u.pathname.includes('/assets/'), ignoreVary: true }).then(hit => hit || fetch(r).then(res => {

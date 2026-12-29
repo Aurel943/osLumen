@@ -92,6 +92,7 @@ fn remplir<W: Write + Seek>(zip: ZipWriter<W>, items: &[(PathBuf, String)], sett
 pub fn pack(items: &[(PathBuf, String)], settings: &str, dir: &Path, name: &str, cle: Option<&Cle>) -> Result<Made, String> {
     let io = |e: std::io::Error| files_cmd::io_text(&e);
     std::fs::create_dir_all(dir).map_err(io)?;
+    crate::sur::nettoyer(dir);
     let ext = if cle.is_some() { chiffre::EXT } else { "zip" };
     let mut fin = format!("{name}.{ext}");
     for i in 2.. { if !dir.join(&fin).exists() { break; } fin = format!("{name} ({i}).{ext}"); }
@@ -167,7 +168,7 @@ pub fn unpack(mut z: ZipArchive<Box<dyn Source>>, items: &[(PathBuf, String)], h
         let name = f.name().to_string();
         let Some(parts) = safe(&name) else { continue };
         if coupes.contains(&name) { continue; }
-        let Some((base, _)) = items.iter().find(|(_, l)| l == parts[0]) else { continue };
+        let Some((base, _)) = items.iter().find(|(_, l)| l == parts[0]) else { if parts.len() > 1 && !f.is_dir() { r.failed += 1; } continue };
         let mut to = base.clone();
         to.extend(&parts[1..]);
         let dir = if f.is_dir() { to.clone() } else { to.parent().map(Path::to_path_buf).unwrap_or_default() };
@@ -197,6 +198,7 @@ pub fn unpack(mut z: ZipArchive<Box<dyn Source>>, items: &[(PathBuf, String)], h
             let mut o = std::fs::File::create(&tmp)?;
             std::io::copy(&mut f, &mut o)?;
             if let Some(d) = dates.get(&name) { let _ = o.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(*d)); }
+            o.sync_data()?;
             drop(o);
             std::fs::rename(&tmp, &to)
         };

@@ -128,4 +128,9 @@ describe('corbeille du navigateur', () => {
     expect(await g.bin.list()).toEqual([]);
     expect(await g.bin.canList()).toBe(true);
   });
+  it('un fichier ne prend jamais la place d’un dossier', async () => {
+    await expect(f.writeText(['Documents', 'Projets'], 'x')).rejects.toMatchObject({ code: 'exists' });
+    await expect(f.writeBytes(['Documents', 'Projets'], new Uint8Array([1]))).rejects.toMatchObject({ code: 'exists' });
+    expect((await f.list(['Documents', 'Projets'])).length).toBeGreaterThan(0);
+  });
 });

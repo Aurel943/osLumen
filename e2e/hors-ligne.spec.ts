@@ -20,5 +20,8 @@ test('hors ligne : après une première visite, le site se recharge et les appli
   // Une appli chargée à la demande (Terminal) vient elle aussi du cache.
   await ouvrir(page, 'Terminal');
   await expect(fenetre(page, 'Terminal').locator('.bd')).toContainText('Lumen OS');
+  // Le téléphone de démonstration s'ouvre aussi, et non Lumen OS dans son propre cadre.
+  await page.evaluate(() => { const f = document.createElement('iframe'); f.id = 'essai'; f.src = 'telephone.html#demo'; document.body.append(f); });
+  await expect(page.frameLocator('#essai').locator('#p')).toContainText('Photos et vidéos');
   expect(erreurs).toEqual([]);
 });

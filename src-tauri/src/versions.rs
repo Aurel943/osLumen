@@ -9,6 +9,7 @@
 //! - Avec l'âge, les états s'espacent : toutes les 10 minutes pendant un jour, un par jour pendant un mois, un par semaine
 //!   pendant un an. Un fichier supprimé est oublié au bout de 30 jours.
 
+use crate::sur::Lu;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -82,6 +83,12 @@ fn suivi(rel: &Path) -> bool {
         && !rel.extension().is_some_and(|e| ["part", "crdownload", "tmp", "swp", "lock", "wkdownload"].contains(&e.to_string_lossy().to_ascii_lowercase().as_str()))
 }
 
+/// Le numéro d'un fichier effacé sert de nouveau pour un autre (ext4) : celui-ci serait né après le dernier état connu.
+fn meme_fichier(f: &Fiche, m: &fs::Metadata) -> bool {
+    let ne = m.created().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
+    f.ns == ns(m) || ne.is_none_or(|t| f.versions.last().is_none_or(|v| t <= v.id))
+}
+
 impl Reserve {
     pub fn ouvrir(home: PathBuf, base: PathBuf, quota: u64) -> Result<Reserve, String> {
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&base).map_err(|e| e.to_string())?;
@@ -90,18 +97,25 @@ impl Reserve {
         let _ = fs::remove_file(&b);
         let reflink = fs::write(&a, [7u8; 8192]).is_ok() && File::open(&a).and_then(|x| Ok((x, File::create(&b)?))).is_ok_and(|(x, y)| partager(&x, &y));
         let _ = (fs::remove_file(&a), fs::remove_file(&b));
-        let index: Index = fs::read(base.join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut sain = false;
+        let index: Index = match crate::sur::lire_json(&base.join("index.json")) {
+            Lu::Bon(i) => { sain = true; i }
+            Lu::Abime(i) => i.unwrap_or_default(),
+            Lu::Rien => Index::default(),
+            // Disque en panne passagère : réécrire l'index effacerait la mémoire de toutes les versions.
+            Lu::Illisible(e) => return Err(e),
+        };
         // Dossiers sans fiche : restes d'un arrêt au mauvais moment.
         let connus: std::collections::HashSet<&str> = index.fichiers.values().map(|f| f.cle.as_str()).collect();
-        for e in fs::read_dir(&base).into_iter().flatten().flatten() {
+        // Seulement si la liste est sûre : avec une liste abîmée, ce sont peut-être toutes les versions.
+        for e in fs::read_dir(&base).into_iter().flatten().flatten().filter(|_| sain) {
             let n = e.file_name(); let n = n.to_string_lossy();
             if n.len() == 32 && n.bytes().all(|b| b.is_ascii_hexdigit()) && !connus.contains(n.as_ref()) { let _ = fs::remove_dir_all(e.path()); }
         }
         Ok(Reserve { home, base, index: Mutex::new(index), reflink, quota: Mutex::new(quota) })
     }
     fn ecrire(&self, i: &Index) {
-        let p = self.base.join("index.json.neuf");
-        if let Ok(b) = serde_json::to_vec(i) { if fs::write(&p, b).is_ok() { let _ = fs::rename(&p, self.base.join("index.json")); } }
+        let _ = crate::sur::ecrire_json(&self.base.join("index.json"), i);
     }
     fn copie(&self, f: &Fiche, id: i64) -> PathBuf { self.base.join(&f.cle).join(id.to_string()) }
 
@@ -112,7 +126,7 @@ impl Reserve {
         if !m.is_file() || m.len() == 0 && !i.fichiers.contains_key(rel) || m.len() > if self.reflink { MAX.0 } else { MAX.1 } { return false; }
         // Renommé ou déplacé : ses versions le suivent.
         if !i.fichiers.contains_key(rel) {
-            let ancien = i.fichiers.iter().find(|(k, f)| f.ino == m.ino() && !self.home.join(k).exists()).map(|(k, _)| k.clone());
+            let ancien = i.fichiers.iter().find(|(k, f)| f.ino == m.ino() && meme_fichier(f, &m) && !self.home.join(k).exists()).map(|(k, _)| k.clone());
             if let Some(f) = ancien.and_then(|k| i.fichiers.remove(&k)) { i.fichiers.insert(rel.into(), f); }
             else if i.fichiers.len() >= FICHIERS { return false; }
         }
@@ -411,6 +425,41 @@ mod tests {
         assert!(!d.join(".v").join("0".repeat(32)).exists());
         let c = r2.dupliquer("Documents/a.txt", t - JOUR, "a (hier).txt").unwrap();
         assert_eq!(fs::read_to_string(c).unwrap(), "x");
+    }
+
+    #[test]
+    fn un_index_abime_n_efface_aucune_version() {
+        let (d, r) = essai();
+        let (home, base) = (r.home.clone(), r.base.clone());
+        let p = home.join("Documents/lettre.txt");
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(&p, "un").unwrap(); r.garder(std::slice::from_ref(&p));
+        // Une session normale, puis un index coupé par une panne : le secours prend le relais, et aucune copie ne part.
+        drop(Reserve::ouvrir(home.clone(), base.clone(), 1 << 30).unwrap());
+        let copies = || fs::read_dir(&base).unwrap().flatten().filter(|e| e.file_name().len() == 32).count();
+        fs::write(base.join("index.json"), "{\"fichiers\":{\"Docu").unwrap();
+        let r = Reserve::ouvrir(home.clone(), base.clone(), 1 << 30).unwrap();
+        assert_eq!((copies(), r.liste("Documents/lettre.txt").versions.len()), (1, 1));
+        // Même sans secours, les copies restent sur le disque.
+        fs::write(base.join("index.json"), "").unwrap(); let _ = fs::remove_file(base.join("index.json.secours"));
+        drop(Reserve::ouvrir(home, base.clone(), 1 << 30).unwrap());
+        assert_eq!(copies(), 1);
+        drop(d);
+    }
+
+    #[test]
+    fn un_numero_de_fichier_reemploye_ne_vole_pas_les_versions() {
+        let (_d, r) = essai();
+        let (a, b) = (r.home.join("Documents/a.txt"), r.home.join("Documents/b.txt"));
+        fs::create_dir_all(a.parent().unwrap()).unwrap();
+        fs::write(&a, "précieux").unwrap(); r.garder(std::slice::from_ref(&a));
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        fs::remove_file(&a).unwrap(); fs::write(&b, "autre chose").unwrap();
+        // Tous les disques ne réemploient pas les numéros : le cas est imposé.
+        r.index.lock().unwrap().fichiers.get_mut("Documents/a.txt").unwrap().ino = b.metadata().unwrap().ino();
+        r.garder(std::slice::from_ref(&b));
+        assert_eq!(r.disparus("").iter().map(|x| x.chemin.as_str()).collect::<Vec<_>>(), ["Documents/a.txt"]);
+        assert_eq!(r.liste("Documents/b.txt").versions.len(), 1);
     }
 
     #[test]

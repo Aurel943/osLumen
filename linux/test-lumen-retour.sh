@@ -51,6 +51,7 @@ for m in '' 'a|b' "$(printf 'a\nb')"; do ok "motif refusé" refus 'motif' creer 
 for i in '' ../@ '@home' 20200101-000000 '*'; do ok "copie refusée « $i »" refus 'copie inconnue' restaurer "$i"; done
 
 echo v2 > "$T/sys/etc/etat"; echo modules2 > "$T/sys/boot/grub/i386-pc/normal.mod"; echo perso > "$T/sys/home/doc"
+btrfs -q subvolume create "$T/haut/@nouveau"  # reste d'un retour interrompu
 ok "retour demandé" r restaurer "$A"
 demarre @
 ok "système d'avant" grep -qx v1 "$T/sys/etc/etat"
