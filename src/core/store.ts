@@ -4,8 +4,10 @@
  * dans le dossier de configuration (voir useFileBackend). Ne lève jamais d'exception.
  */
 const P = 'lumen.';
-/** Hors des sauvegardes : les fichiers du site (archivés à part) et les notifications déjà reçues. */
-const HORS = ['fs', 'notifs'];
+/** Hors des sauvegardes : les fichiers du site (archivés à part), les notifications déjà reçues et ce qui a été copié (peut-être un mot de passe). */
+const HORS = ['fs', 'notifs', 'clip'];
+/** Textes pas encore enregistrés : ceux d'aujourd'hui survivent à la restauration d'anciens réglages. */
+const BROUILLONS = 'brouillons';
 
 interface Backend {
   get(k: string): string | null;
@@ -38,8 +40,10 @@ export const store = {
   /** Remplace les réglages par ceux d'une sauvegarde ; celles de `HORS` ne sont pas touchées. */
   restore(o: Record<string, string>): void {
     try {
+      const ici = store.get<Record<string, unknown>>(BROUILLONS, {}), avant = JSON.parse(o[BROUILLONS] || '{}') as Record<string, unknown>;
       B.keys().filter(k => !HORS.includes(k)).forEach(k => B.remove(k));
       for (const [k, v] of Object.entries(o)) if (!HORS.includes(k) && typeof v === 'string') B.set(k, v);
+      if (Object.keys(ici).length) B.set(BROUILLONS, JSON.stringify({ ...avant, ...ici }));
     } catch { /* stockage plein */ }
   },
   remove(k: string): void { try { B.remove(k); } catch { /* stockage indisponible */ } },
@@ -55,21 +59,38 @@ export function localSnapshot(): Record<string, string> {
   return o;
 }
 
+let vider: () => Promise<boolean> = async () => true;
+/** Attend que tous les réglages soient sur le disque (avant d'éteindre) ; faux si ce n'est pas possible. */
+export const enregistrerTout = (): Promise<boolean> => vider();
+
 /**
  * Bascule sur un stockage en mémoire, enregistré par `save` peu après chaque modification
- * (et immédiatement quand la page se ferme). Renvoie la fonction qui force l'enregistrement.
+ * (et immédiatement quand la page se ferme), une écriture à la fois, la dernière gagnant toujours. Un échec (disque
+ * plein) est signalé une fois par `rate`, puis réessayé. Renvoie la fonction qui force l'enregistrement.
  */
-export function useFileBackend(initial: Record<string, string>, save: (json: string) => Promise<unknown>): () => void {
+export function useFileBackend(initial: Record<string, string>, save: (json: string) => Promise<unknown>, rate: (e: unknown) => void = () => {}): () => void {
   const m = new Map(Object.entries(initial));
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const flush = () => { clearTimeout(timer); timer = undefined; save(JSON.stringify(Object.fromEntries(m))).catch(() => { /* disque indisponible : on réessaiera au prochain changement */ }); };
-  const later = () => { clearTimeout(timer); timer = setTimeout(flush, 400); };
+  let timer: ReturnType<typeof setTimeout> | undefined, neuf = false, cours: Promise<boolean> | null = null, dit = false;
+  const ecrire = async (): Promise<boolean> => {
+    let ok = true;
+    while (neuf && ok) {
+      neuf = false;
+      try { await save(JSON.stringify(Object.fromEntries(m))); dit = false; }
+      catch (e) { ok = false; neuf = true; if (!dit) { dit = true; rate(e); } }
+    }
+    cours = null;
+    if (!ok) { clearTimeout(timer); timer = setTimeout(flush, 30_000); }
+    return ok;
+  };
+  const flush = () => { clearTimeout(timer); timer = undefined; cours ??= ecrire(); };
+  const later = () => { neuf = true; clearTimeout(timer); timer = setTimeout(flush, 400); };
   B = {
     get: k => m.get(k) ?? null,
     set: (k, v) => { m.set(k, v); later(); },
     keys: () => [...m.keys()],
     remove: k => { m.delete(k); later(); }
   };
+  vider = async () => { flush(); return (await cours) ?? true; };
   addEventListener('pagehide', () => { if (timer) flush(); });
-  return flush;
+  return () => { neuf = true; flush(); };
 }

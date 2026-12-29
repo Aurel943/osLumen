@@ -20,6 +20,8 @@ const TILES: [TileKey, string, string][] = [['wifi', 'Wi-Fi', G.wifi], ['bt', 'B
 
 /** État réel lu dans l'appli de bureau (null dans un navigateur ou si indisponible). */
 let radios: Radios | null = null;
+/** Dernier réglage du volume à la main. */
+let volBouge = 0;
 let netView = false, nets: Network[] | null = null, netErr = '', busy = '', openSsid = '', cache = false, lien: Lien | undefined;
 
 const app = inTauri();
@@ -40,7 +42,8 @@ export async function refreshReal(): Promise<void> {
   if (!app) { sync(); renderQuick(); return; }
   const [r, v] = await Promise.all([getRadios(), getVolume()]);
   radios = r;
-  if (v) { S.vol = v.level; Q.mute = v.muted; }
+  // Curseur en mouvement : la mesure date d'avant, elle le ferait reculer.
+  if (v && Date.now() - volBouge > 1500) { S.vol = v.level; Q.mute = v.muted; }
   sync(); apply(); renderQuick(); renderTray();
 }
 
@@ -183,6 +186,7 @@ async function pushVolume(v: number): Promise<void> {
 
 /** Nouveau volume (0 à 100), depuis les paramètres rapides ou l'appli Paramètres : le vrai volume dans l'appli. */
 export function changeVolume(v: number): void {
+  volBouge = Date.now();
   S.vol = v; if (v > 0 && !app) Q.mute = false;
   apply();
   if (app) { clearTimeout(volTimer); volTimer = setTimeout(() => pushVolume(S.vol), 60); }

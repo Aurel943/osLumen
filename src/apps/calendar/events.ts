@@ -29,6 +29,12 @@ const pad = (n: number): string => String(n).padStart(2, '0');
 
 export const dayKey = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+/** Même jour, un mois plus tôt ou plus tard ; le 31 janvier donne le 28 (ou 29) février, pas le 3 mars. */
+export function moisVoisin(d: Date, n: number): void {
+  const j = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n);
+  d.setDate(Math.min(j, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+}
+
 export function parseDay(k: string): Date {
   const [y, m, d] = k.split('-').map(Number);
   return new Date(y, m - 1, d);

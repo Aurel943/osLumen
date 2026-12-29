@@ -217,12 +217,7 @@ fn ecouter(app: &tauri::AppHandle) {
 fn sauver(e: &mut Etat, t: i64) {
     let Some(f) = &e.fichier else { return };
     e.ecrit = t; elaguer(&mut e.garde.journal, t);
-    if let Ok(b) = serde_json::to_vec(&e.garde) {
-        use std::io::Write; use std::os::unix::fs::OpenOptionsExt;
-        let n = f.with_extension("tmp");
-        // Lisible par la personne seulement.
-        if std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&n).and_then(|mut o| o.write_all(&b)).is_ok() { let _ = std::fs::rename(&n, f); }
-    }
+    let _ = crate::sur::ecrire_json(f, &e.garde);
 }
 static CAMERAS: Mutex<Option<HashSet<(String, Quoi)>>> = Mutex::new(None);
 /// Un relevé : `complet` relit aussi les programmes, sinon seulement les flux de PipeWire.
@@ -266,7 +261,7 @@ pub fn ouvrir(app: &tauri::AppHandle) {
     let mut g = ETAT.lock().unwrap();
     if g.is_some() { return; }
     let fichier = app.path().app_local_data_dir().ok().map(|d| { let _ = std::fs::create_dir_all(&d); d.join("confidentialite.json") });
-    let garde = fichier.as_ref().and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let garde = fichier.as_ref().map(|f| crate::sur::lire_ou_defaut(f)).unwrap_or_default();
     *g = Some(Etat { garde, fichier, vifs: HashSet::new(), ecrit: 0 });
 }
 

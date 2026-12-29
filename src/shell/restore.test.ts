@@ -2,9 +2,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { store } from '../core/store';
 import { S } from '../settings/state';
-import { W, initWM, minimize, openApp, resetWM, setApps, snapTo } from '../wm/wm';
+import { W, close, initWM, minimize, openApp, resetWM, setApps, snapTo } from '../wm/wm';
 import type { AppDef } from '../wm/types';
-import { restoreSession, snapshot, type SavedWin } from './restore';
+import { figerSession, initSessionStore, reprendreSession, restoreSession, snapshot, type SavedWin } from './restore';
 
 const app = (n: string, extra: Partial<AppDef> = {}): AppDef => ({ n, c: '#000', g: '', w: 400, h: 300, init: () => {}, ...extra });
 document.body.innerHTML = '<div id="wins"></div><div id="snap" hidden></div>';
@@ -48,5 +48,14 @@ describe('restauration de session', () => {
     S.restore = false;
     restoreSession(host);
     expect(Object.keys(W)).toHaveLength(0);
+  });
+  it('éteindre ferme tout, sans oublier ce qui était ouvert', () => {
+    initSessionStore(); restoreSession(host);
+    const w = openApp('notes', ['Documents', 'a.txt'])!;
+    vi.advanceTimersByTime(400);
+    figerSession(); close(w); vi.advanceTimersByTime(1000);
+    expect(store.get<SavedWin[]>('session', []).map(x => x.arg)).toEqual([['Documents', 'a.txt']]);
+    reprendreSession();
+    expect(store.get('session', null)).toEqual([]);
   });
 });

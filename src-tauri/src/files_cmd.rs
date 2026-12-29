@@ -198,9 +198,6 @@ pub(crate) fn io_text(e: &std::io::Error) -> String {
     }
 }
 
-/// Deux copies en même temps n'ont jamais le même nom provisoire.
-static NUMERO: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
 /// Copie ou déplace `from` sous `to`. La copie se fait sous un nom provisoire : en cas d'échec il ne reste rien
 /// d'incomplet, et l'original n'est retiré qu'une fois la copie terminée.
 pub fn transfer(from: &Path, to: &Path, cut: bool, sur: bool, s: &mut Suivi) -> Result<(), String> {
@@ -218,15 +215,39 @@ pub fn transfer(from: &Path, to: &Path, cut: bool, sur: bool, s: &mut Suivi) -> 
         if cut { retirer_copie(from).map_err(|e| format!("copié, mais l’original n’a pas pu être retiré ({})", io_text(&e)))?; }
         return Ok(());
     }
-    let name = to.file_name().ok_or("chemin refusé")?.to_string_lossy();
-    let tmp = to.with_file_name(format!(".lumen-{}-{}-{}", std::process::id(), NUMERO.fetch_add(1, Ordering::Relaxed), name.chars().take(60).collect::<String>()));
-    let _ = wipe(&tmp);
+    if let Some(d) = to.parent().filter(|d| !d.to_string_lossy().contains("/gvfs/")) { crate::sur::nettoyer(d); }
+    let tmp = crate::sur::provisoire(to);
     if let Err(e) = copy_tree(from, &tmp, cut, sur, s).and_then(|()| std::fs::rename(&tmp, to)) {
         let _ = wipe(&tmp);
         return Err(io_text(&e));
     }
     if cut { wipe(from).map_err(|e| format!("copié, mais l’original n’a pas pu être retiré ({})", io_text(&e)))?; }
     Ok(())
+}
+
+/// Fichier à écrire : son dossier existe, son nom est permis, et un raccourci ne mène pas hors du dossier personnel.
+fn a_ecrire(app: &tauri::AppHandle, path: &str) -> Result<PathBuf, String> {
+    let (dir, nom) = path.rsplit_once('/').unwrap_or(("", path));
+    if nom.is_empty() || nom.starts_with('.') || nom.contains('\0') { return Err("chemin refusé".into()); }
+    let p = resolve_dir(app, dir)?.join(nom);
+    if p.is_symlink() { return suivre_lien(app, path); }
+    Ok(p)
+}
+/// `invoke('fs_write', octets, { headers: { path } })` : enregistre un fichier. L'ancien contenu n'est remplacé qu'une
+/// fois le nouveau entier sur le disque.
+#[tauri::command]
+pub async fn fs_write(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let path = request.headers().get("path").and_then(|p| p.to_str().ok()).map(crate::partages_cmd::decoder).ok_or("chemin refusé")?;
+    let b = match request.body() {
+        tauri::ipc::InvokeBody::Raw(b) => b.clone(),
+        tauri::ipc::InvokeBody::Json(v) => serde_json::from_value(v.clone()).map_err(|e| e.to_string())?,
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = a_ecrire(&app, &path)?;
+        #[cfg(target_os = "linux")]
+        if sur_telephone(&p) { return crate::sur::sur_place(&p, &b).map_err(|e| io_text(&e)); }
+        crate::sur::ecrire(&p, &b, None).map_err(|e| io_text(&e))
+    }).await.map_err(|e| e.to_string())?
 }
 
 /// Copies en cours que l'interface peut arrêter, par numéro.

@@ -177,7 +177,8 @@ pub async fn updates_install(app: tauri::AppHandle, lumen: bool) -> Result<(), S
     tauri::async_runtime::spawn_blocking(move || {
         let deb = if lumen { Some(download_lumen(&cache.join("maj"), &key)?) } else { None };
         let mut args = vec![HELPER.to_string(), "installer".into()];
-        if let Some(d) = &deb { args.push(d.to_string_lossy().into_owned()); }
+        // L'empreinte est revérifiée par lumen-maj sur sa propre copie : personne n'a pu échanger le paquet entre-temps.
+        if let Some(d) = &deb { args.push(d.to_string_lossy().into_owned()); args.push(sha256(d)?); }
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
         let o = run_for("pkexec", &refs, 3600)?;
         if let Some(d) = &deb { let _ = std::fs::remove_file(d); }

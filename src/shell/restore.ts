@@ -35,6 +35,11 @@ export const snapshot = (): SavedWin[] => Object.values(W).sort((a, b) => +a.el.
 
 const save = (): void => { clearTimeout(timer); timer = undefined; store.set(KEY, S.restore ? snapshot() : []); };
 
+/** Avant d'éteindre : la disposition est gardée telle quelle, la fermeture des fenêtres qui suit n'y change rien. */
+export const figerSession = (): void => { if (ready) save(); ready = false; };
+/** L'ordinateur ne s'est finalement pas éteint : la disposition est suivie à nouveau. */
+export const reprendreSession = (): void => { ready = true; save(); };
+
 /** Rouvre les fenêtres de la dernière session (au premier déverrouillage), si le réglage est actif. */
 export function restoreSession(host: HTMLElement = document.querySelector<HTMLElement>('#wins')!): void {
   const list = S.restore ? store.get<SavedWin[]>(KEY, []) : [];

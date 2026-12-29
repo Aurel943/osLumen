@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { localSnapshot, store, useFileBackend } from './store';
+import { enregistrerTout, localSnapshot, store, useFileBackend } from './store';
 
 describe('stockage des réglages', () => {
   it('reprend le localStorage puis enregistre dans le fichier', async () => {
@@ -20,8 +20,37 @@ describe('stockage des réglages', () => {
     // Le localStorage n'est plus touché.
     expect(localStorage.getItem('lumen.ttt')).toBeNull();
     store.clear();
-    vi.advanceTimersByTime(500);
+    await vi.advanceTimersByTimeAsync(500);
     expect(JSON.parse(save.mock.calls.at(-1)![0])).toEqual({});
     vi.useRealTimers();
+  });
+
+  it('une écriture à la fois, la dernière gagne', async () => {
+    const ecrits: string[] = []; let laisser: () => void = () => {};
+    useFileBackend({}, json => new Promise<void>(ok => { laisser = () => { ecrits.push(json); ok(); }; }));
+    store.set('a', 1); const fin = enregistrerTout();
+    store.set('a', 2); laisser(); await vi.waitFor(() => expect(ecrits).toHaveLength(1));
+    laisser(); expect(await fin).toBe(true);
+    expect(ecrits.at(-1)).toBe('{"a":"2"}');
+  });
+
+  it('disque plein : signalé une fois, puis réessayé', async () => {
+    vi.useFakeTimers();
+    let plein = true; const rate = vi.fn(), save = vi.fn(async (_: string) => { if (plein) throw new Error('plein'); });
+    useFileBackend({}, save, rate);
+    store.set('a', 1); expect(await enregistrerTout()).toBe(false);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(rate).toHaveBeenCalledTimes(1); expect(save).toHaveBeenCalledTimes(2);
+    plein = false; await vi.advanceTimersByTimeAsync(31_000);
+    expect(JSON.parse(save.mock.calls.at(-1)![0])).toEqual({ a: '1' });
+    vi.useRealTimers();
+  });
+
+  it('restaurer d’anciens réglages garde les textes pas encore enregistrés', () => {
+    useFileBackend({ brouillons: '{"b":{"text":"en cours"}}', clip: '["copié"]' }, async () => {});
+    expect(store.dump()).not.toHaveProperty('clip');
+    store.restore({ set: '{"theme":"dark"}', brouillons: '{"a":{"text":"ancien"}}' });
+    expect(store.get('brouillons', {})).toEqual({ a: { text: 'ancien' }, b: { text: 'en cours' } });
+    expect(store.get('clip', [])).toEqual(['copié']);
   });
 });

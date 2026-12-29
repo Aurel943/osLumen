@@ -62,10 +62,10 @@ export const DEFAULTS: Readonly<Settings> = { theme: 'auto', accent: ACC[0], wal
   barreTaille: 'normale', barrePlace: 'bas', barreAuto: false };
 
 /** Réglages persistants (clé « set » du stockage), chargés par loadSettings au démarrage. */
-export const S: Settings = { ...DEFAULTS };
+export const S: Settings = structuredClone(DEFAULTS) as Settings;
 export function loadSettings(): void {
   const v = store.get<Partial<Settings>>('set', {});
-  Object.assign(S, DEFAULTS, v);
+  Object.assign(S, structuredClone(DEFAULTS), v);
   // Réglages restaurés ou modifiés à la main : une couleur illisible ne doit pas casser l'affichage.
   if (!estCouleur(S.accent)) S.accent = DEFAULTS.accent;
   S.couleurs = Array.isArray(S.couleurs) ? S.couleurs.filter(estCouleur) : [];
@@ -76,7 +76,8 @@ let vu: () => void = () => {};
 /** Appelée avant chaque enregistrement (historique des réglages, voir suivi.ts). */
 export const avantSaveS = (f: () => void): void => { vu = f; };
 export const saveS = (): boolean => { vu(); return store.set('set', S); };
-export function resetSettings(): void { Object.assign(S, DEFAULTS); saveS(); }
+// Copie : une liste de DEFAULTS remplie ensuite ne doit pas devenir la valeur d'origine.
+export function resetSettings(): void { Object.assign(S, structuredClone(DEFAULTS)); saveS(); }
 
 /** Bascules des paramètres rapides (non persistées). Wi-Fi, Bluetooth et sourdine reflètent le système dans l'appli. */
 export const Q = { wifi: true, bt: true, air: false, eco: false, dnd: false, mute: false };

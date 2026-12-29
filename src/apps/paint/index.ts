@@ -49,18 +49,21 @@ export function initPaint(w: Win, arg?: unknown): void {
   const paintRO = new ResizeObserver(size); paintRO.observe(box); w.onclose = () => paintRO.disconnect();
 
   // ---------------------------------------------------------------- Annuler, rétablir
+  /** Compte les gestes : un trait ajouté pendant l'enregistrement reste à enregistrer. */
+  let gestes = 0;
   let past: HTMLCanvasElement[] = [], next: HTMLCanvasElement[] = [];
   const buttons = () => { btn('undo').disabled = !past.length; btn('redo').disabled = !next.length; };
   const remember = (before: HTMLCanvasElement) => {
     past.push(before); next = [];
     let px = past.reduce((s, c) => s + c.width * c.height, 0);
     while (px > HISTORY && past.length > 3) { const c = past.shift()!; px -= c.width * c.height; }
-    dirty = true; buttons(); title();
+    dirty = true; gestes++; buttons(); title();
   };
   const back = (from: HTMLCanvasElement[], to: HTMLCanvasElement[]) => {
-    const c = from.pop(); if (!c || down) return;
+    if (down) return;
+    const c = from.pop(); if (!c) return;
     to.push(copy()); white(); ctx.drawImage(c, 0, 0);
-    dirty = true; buttons(); title();
+    dirty = true; gestes++; buttons(); title();
   };
   const undo = () => back(past, next), redo = () => back(next, past);
 
@@ -146,9 +149,10 @@ export function initPaint(w: Win, arg?: unknown): void {
   };
   const ecrire = async (p: Path, apres?: () => void) => {
     try {
+      const avant = gestes;
       await fs().writeImage(p, output().toDataURL('image/png'));
-      dirty = false; name = p.at(-1)!; file = p; title(); addRecent(p);
-      toast('Dessin enregistré', showPath(p), null); apres?.();
+      dirty = gestes !== avant || down; name = p.at(-1)!; file = p; title(); addRecent(p);
+      toast('Dessin enregistré', showPath(p), null); if (!dirty) apres?.();
     } catch (e) {
       if (e instanceof FsError && e.code === 'full') toast('Dessin gardé pour cette session', 'Le stockage du navigateur est plein.', 'error');
       else toast('Enregistrement impossible', (e as Error).message, 'error');

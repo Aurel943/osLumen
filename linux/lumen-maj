@@ -1,31 +1,35 @@
 #!/bin/sh
 # Mises à jour de Lumen OS, lancé avec pkexec par Paramètres > Mises à jour (une seule demande de mot de passe).
-#   lumen-maj installer [paquet.deb]   met à jour le système, puis installe la nouvelle version de Lumen OS.
+#   lumen-maj installer [paquet.deb SHA256]   met à jour le système, puis installe la nouvelle version de Lumen OS.
 set -eu
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 case "${1:-}" in
   installer)
+    paquet=""
+    if [ -n "${2:-}" ]; then
+      case "$2" in /*.deb) ;; *) echo "chemin de paquet invalide" >&2; exit 2 ;; esac
+      # Copie hors du dossier personnel : apt lit le paquet avec son propre compte, et plus personne ne peut l'échanger.
+      tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+      paquet="$tmp/lumen-os.deb"
+      cp "$2" "$paquet"
+      chmod 755 "$tmp"; chmod 644 "$paquet"
+      [ "$(sha256sum < "$paquet" | cut -d' ' -f1)" = "${3:-}" ] || { echo "le paquet a changé depuis sa vérification" >&2; exit 2; }
+      [ "$(dpkg-deb -f "$paquet" Package)" = lumen-os ] || { echo "ce paquet n'est pas Lumen OS" >&2; exit 2; }
+    fi
+    # Mise à jour précédente coupée en route (courant, arrêt) : elle est d'abord terminée, sinon apt refuse tout.
+    dpkg --force-confdef --force-confold --configure -a || true
     apt-get update -q
     # Copie du système, pour revenir en arrière si la mise à jour se passe mal (sans effet hors Btrfs).
     r=/usr/libexec/lumen-os/lumen-retour
     if [ -x "$r" ] && "$r" possible 2>/dev/null; then "$r" creer "Avant une mise à jour" || true; fi
     apt-get -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade
-    if [ -n "${2:-}" ]; then
-      case "$2" in /*.deb) ;; *) echo "chemin de paquet invalide" >&2; exit 2 ;; esac
-      [ "$(dpkg-deb -f "$2" Package)" = lumen-os ] || { echo "ce paquet n'est pas Lumen OS" >&2; exit 2; }
-      # Copie hors du dossier personnel : apt lit le paquet avec son propre compte.
-      tmp="$(mktemp -d)"
-      cp "$2" "$tmp/lumen-os.deb"
-      chmod 755 "$tmp"; chmod 644 "$tmp/lumen-os.deb"
-      apt-get install -y -q -o DPkg::Lock::Timeout=300 "$tmp/lumen-os.deb"
-      rm -rf "$tmp"
-    fi
+    if [ -n "$paquet" ]; then apt-get install -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$paquet"; fi
     if command -v flatpak >/dev/null 2>&1; then flatpak update --system -y --noninteractive || true; fi
     ;;
   *)
-    echo "usage : lumen-maj installer [paquet.deb]" >&2
+    echo "usage : lumen-maj installer [paquet.deb SHA256]" >&2
     exit 64
     ;;
 esac

@@ -140,7 +140,7 @@ impl Lien {
                 if x.pos != x.taille { let _ = std::fs::remove_file(&x.tmp); return Err("fichier incomplet".into()); }
                 if let Some(d) = x.date.filter(|d| *d > 0) { let _ = x.f.set_modified(std::time::UNIX_EPOCH + Duration::from_millis(d)); }
                 let _ = x.f.sync_all(); drop(x.f);
-                let p = poser(&x.tmp, &x.nom)?;
+                let p = poser(&x.tmp, &x.nom).inspect_err(|_| { let _ = std::fs::remove_file(&x.tmp); })?;
                 (self.dire)(json!({"t": "recu", "id": id, "nom": p.file_name().unwrap_or_default().to_string_lossy(), "taille": x.taille, "chemin": relatif(&self.home, &p)}));
                 vide(json!({}))
             }
@@ -302,6 +302,7 @@ pub async fn phone_start(app: tauri::AppHandle) -> Result<Depart, String> {
         let home = app.path().home_dir().map_err(|e| e.to_string())?;
         let images = app.path().picture_dir().unwrap_or_else(|_| home.join("Images")).join("Téléphone");
         let autres = app.path().download_dir().unwrap_or_else(|_| home.join("Téléchargements"));
+        for d in [&images, &autres] { crate::sur::nettoyer(d); } // envois coupés par un arrêt de l'ordinateur
         let nom = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default().trim().to_string();
         let (a, b) = (app.clone(), app.clone());
         let lien = Arc::new(Lien {

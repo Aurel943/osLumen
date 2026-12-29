@@ -37,6 +37,9 @@ async function trouver(racine: Path, vivant: () => boolean): Promise<Photo[]> {
   return out;
 }
 
+/** Nom d'origine et taille : une photo copiée sous un nom déjà pris s'appelle « IMG_0001 - Copie.jpg ». */
+export const cleImport = (nom: string, taille: number): string => `${nom.replace(/ - Copie( \(\d+\))?(?=\.[^.]*$|$)/, '')}|${taille}`;
+
 /** Photos d'un téléphone qui ne sont pas encore sur l'ordinateur, copiées dans Images › nom du téléphone. */
 async function importer(w: Win, i: number, dire: (t: string) => void): Promise<void> {
   const d = DRIVES[i], seg = d.seg ?? await openTel(d);
@@ -48,8 +51,10 @@ async function importer(w: Win, i: number, dire: (t: string) => void): Promise<v
     else if (e.dir && (await fs().stat([seg, e.name, 'DCIM']))) dcim.push([seg, e.name, 'DCIM']);
   }
   const cible = [...fs().special.pictures, d.name.replace(/[/\\:]/g, '-')];
-  const deja = new Set((await fs().stat(cible)) ? (await fs().list(cible)).map(e => e.name) : []);
-  const l = (await Promise.all(dcim.map(x => trouver(x, () => w.el.isConnected)))).flat().filter(x => !deja.has(x.p.at(-1)!));
+  // Même nom et même taille : déjà copiée. Un appareil redonne les mêmes noms (IMG_0001) à des photos différentes.
+  const la = (await fs().stat(cible)) ? await fs().details(cible) : {};
+  const deja = new Set(Object.entries(la).map(([n, x]) => cleImport(n, x.size)));
+  const l = (await Promise.all(dcim.map(x => trouver(x, () => w.el.isConnected)))).flat().filter(x => !deja.has(cleImport(x.p.at(-1)!, x.size)));
   dire('');
   if (!l.length) { toast('Rien à importer', dcim.length ? `Les photos de « ${d.name} » sont déjà sur cet ordinateur.` : `Aucune photo trouvée sur « ${d.name} » : est-il déverrouillé ?`); return; }
   ask(w.el, `Copier ${l.length} photo${l.length > 1 ? 's et vidéos' : ''} de « ${d.name} » dans Images › ${cible.at(-1)} ? Rien n’est effacé sur le téléphone.`, null, async () => {

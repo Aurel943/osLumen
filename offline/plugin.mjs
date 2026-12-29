@@ -13,7 +13,8 @@ const publicFiles = (dir = 'public') => readdirSync(dir).flatMap(f => {
 /** Liste des fichiers à garder pour le mode hors ligne, triée. */
 export function precacheList(bundleFiles, pub) {
   const appOnly = f => /^(barre|fond)\.html$/.test(f) || /^assets\/(barre|fond)-/.test(f);
-  return ['./', ...bundleFiles, ...pub].filter(f => !f.endsWith('.map') && f !== 'index.html' && f !== 'sw.js' && !appOnly(f)).sort();
+  // Les pages HTML ne sont pas encore dans la liste de Vite à ce moment-là.
+  return [...new Set(['./', 'telephone.html', ...bundleFiles, ...pub])].filter(f => !f.endsWith('.map') && f !== 'index.html' && f !== 'sw.js' && !appOnly(f)).sort();
 }
 
 export function offline() {

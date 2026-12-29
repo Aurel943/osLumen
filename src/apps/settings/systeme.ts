@@ -163,7 +163,7 @@ export function backupSection(): string {
   const when = (t: number) => new Date(t).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
   const where = app ? card('Emplacement', 'Sur une clé USB ou un disque externe, vos fichiers survivent à une panne de l’ordinateur. Dossier « Sauvegardes ».', select('bkdisk', 'Emplacement des sauvegardes', disks, S.backupDisk), 'clé usb disque externe') : '';
   return group('Sauvegarde',
-    card('Sauvegarder maintenant', `Bureau, Documents, Images, Musique et réglages, dans une archive ${X.enc ? 'chiffrée' : '.zip'}`, `<span class="btns"><button class="pri" data-bk ${X.busy ? 'disabled' : ''}>${X.busy === 'bk' ? 'Sauvegarde…' : 'Sauvegarder'}</button></span>`, 'archive copie'),
+    card('Sauvegarder maintenant', `Bureau, Documents, Images, Musique${app ? ', Vidéos' : ''} et réglages, dans une archive ${X.enc ? 'chiffrée' : '.zip'}${app ? '. Pas les téléchargements, ni les dossiers créés ailleurs' : ''}`, `<span class="btns"><button class="pri" data-bk ${X.busy ? 'disabled' : ''}>${X.busy === 'bk' ? 'Sauvegarde…' : 'Sauvegarder'}</button></span>`, 'archive copie'),
     where,
     app ? protectionCard() : '',
     app ? card('Sauvegarde automatique', S.backupEvery === 'off' ? 'Les 3 dernières sont gardées, les plus anciennes sont effacées' : `Les 3 dernières sont gardées, les plus anciennes sont effacées. ${a.last ? `Dernière : ${when(a.last)}.` : 'Première dans quelques minutes.'}`, select('bkevery', 'Sauvegarde automatique', [['off', 'Jamais'], ['day', 'Chaque jour'], ['week', 'Chaque semaine']], S.backupEvery)) : '')
@@ -190,11 +190,12 @@ export function sysClick(w: Win, t: HTMLElement): boolean {
   if ('kbdsys' in d && X.region) { const [k, v] = (S.kbd || `${X.region.layout}:${X.region.variant}`).split(':'); void system(w, 'clavier', k, v); return true; }
   if ('bk' in d) {
     X.busy = 'bk'; redraw(w);
-    backupNow(S.backupDisk && DRIVES.some(x => x.seg === S.backupDisk) ? S.backupDisk : '').then(
+    const ici = !!S.backupDisk && !DRIVES.some(x => x.seg === S.backupDisk);
+    backupNow(ici ? '' : S.backupDisk).then(
       async p => {
         X.pick = p;
         const size = (await fs().details(p.slice(0, -1)).catch(() => ({} as Record<string, { size: number }>)))[p.at(-1)!]?.size;
-        toast('Sauvegarde terminée', `${sansExt(p.at(-1)!)}${size ? ` (${bytes(size)})` : ''}. Cliquez pour l’afficher.`, 'notif', ['files', p.slice(0, -1)]);
+        toast(ici ? 'Sauvegarde faite sur cet ordinateur' : 'Sauvegarde terminée', `${ici ? `« ${S.backupDisk.replace(/^disque:/, '')} » n’est pas branché. ` : ''}${sansExt(p.at(-1)!)}${size ? ` (${bytes(size)})` : ''}. Cliquez pour l’afficher.`, 'notif', ['files', p.slice(0, -1)]);
       },
       e => toast('Sauvegarde impossible', errText(e), 'error')
     ).finally(() => { X.busy = ''; void relist(w); });

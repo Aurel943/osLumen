@@ -171,11 +171,13 @@ impl Coffre {
         if e.password.is_empty() { return Err("mot de passe vide".into()); }
         if [&e.user, &e.password].iter().any(|s| s.len() > 4096 || s.contains('\0')) || e.note.len() > 20_000 { return Err("texte trop long".into()); }
         let neuf = hasard::<8>()?.iter().map(|x| format!("{x:02x}")).collect::<String>();
+        // Entrée ouverte puis modifiée : sa note vidée l'est pour de bon. Mot de passe repris d'une page : la note reste.
+        let choisie = !e.id.is_empty();
         self.modifier(p, |c| {
             e.t = maintenant();
             let i = if e.id.is_empty() { c.entrees.iter().position(|x| x.site == e.site && x.user == e.user) } else { Some(c.entrees.iter().position(|x| x.id == e.id).ok_or("ce mot de passe n’existe plus")?) };
             match i {
-                Some(i) => { let x = &mut c.entrees[i]; e.id = x.id.clone(); if e.note.is_empty() { e.note = x.note.clone(); } *x = e.clone(); }
+                Some(i) => { let x = &mut c.entrees[i]; e.id = x.id.clone(); if e.note.is_empty() && !choisie { e.note = x.note.clone(); } *x = e.clone(); }
                 None => { e.id = neuf; c.entrees.push(e.clone()); }
             }
             Ok(e.id)
@@ -308,7 +310,8 @@ pub fn fermer(app: &tauri::AppHandle) { let _ = avec(app, |c, _| { c.fermer(); O
 pub fn compte_ouvert(app: &tauri::AppHandle, mdp: String) {
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(e) = avec(&app, |c, p| c.suivre_compte(p, &mdp)) { eprintln!("Mots de passe : {e}"); }
+        // Reverrouillé pendant l'ouverture, qui prend un instant : le coffre ne reste pas ouvert derrière l'écran.
+        if let Err(e) = avec(&app, |c, p| { let r = c.suivre_compte(p, &mdp); if crate::lock_cmd::verrouille() { c.fermer(); } r }) { eprintln!("Mots de passe : {e}"); }
         prevenir(&app);
     });
 }
@@ -385,6 +388,12 @@ mod tests {
         let id = c.garder(&p, e("https://www.Exemple.fr/connexion?x=1", "ada", "secret-introuvable")).unwrap();
         assert_eq!(c.garder(&p, e("exemple.fr", "ada", "secret-2")).unwrap(), id, "même site et même compte : mis à jour");
         c.garder(&p, e("exemple.fr", "zoe", "z")).unwrap();
+        // Note : gardée quand le Navigateur met le mot de passe à jour, vidée quand la personne la vide.
+        c.garder(&p, Entree { id: id.clone(), note: "code 12".into(), ..e("exemple.fr", "ada", "secret-2") }).unwrap();
+        c.garder(&p, e("exemple.fr", "ada", "secret-2")).unwrap();
+        assert_eq!(c.contenu().unwrap().entrees.iter().find(|x| x.id == id).unwrap().note, "code 12");
+        c.garder(&p, Entree { id: id.clone(), ..e("exemple.fr", "ada", "secret-2") }).unwrap();
+        assert_eq!(c.contenu().unwrap().entrees.iter().find(|x| x.id == id).unwrap().note, "");
         let brut = std::fs::read_to_string(&p).unwrap();
         for x in ["exemple", "ada", "secret"] { assert!(!brut.contains(x), "{x} lisible dans le fichier"); }
         #[cfg(unix)]

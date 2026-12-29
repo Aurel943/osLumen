@@ -206,11 +206,8 @@ fn free_name(dir: &Path, name: &str) -> PathBuf {
 }
 
 impl Quarantine {
-    fn load(&self) -> Index { fs::read(self.0.join("index.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
-    fn save(&self, i: &Index) -> Result<(), String> {
-        let t = self.0.join("index.json.tmp");
-        fs::write(&t, serde_json::to_vec(i).map_err(|e| e.to_string())?).and_then(|()| fs::rename(&t, self.0.join("index.json"))).map_err(|e| e.to_string())
-    }
+    fn load(&self) -> Index { crate::sur::lire_ou_defaut(&self.0.join("index.json")) }
+    fn save(&self, i: &Index) -> Result<(), String> { crate::sur::ecrire_json(&self.0.join("index.json"), i) }
     fn file(&self, id: &str) -> Result<PathBuf, String> {
         if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { return Err("élément inconnu".into()); }
         Ok(self.0.join(format!("{id}.q")))

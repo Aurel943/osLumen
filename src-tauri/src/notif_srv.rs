@@ -60,12 +60,14 @@ mod srv {
     }
 
     /// org.freedesktop.ScreenSaver : Inhibit / UnInhibit, utilisés par les lecteurs vidéo et les navigateurs.
-    struct Saver { next: AtomicU32 }
+    struct Saver;
+    /// Numéros communs aux deux adresses du service : sinon deux applis recevraient le même, et la première qui finit lèverait la demande de l'autre.
+    static NUMERO: AtomicU32 = AtomicU32::new(1);
 
     #[zbus::interface(name = "org.freedesktop.ScreenSaver")]
     impl Saver {
         fn inhibit(&self, _app: String, _reason: String, #[zbus(header)] h: zbus::message::Header<'_>) -> u32 {
-            let c = self.next.fetch_add(1, Ordering::Relaxed);
+            let c = NUMERO.fetch_add(1, Ordering::Relaxed);
             super::inhibit_add(c, h.sender().map(|s| s.to_string()).unwrap_or_default());
             c
         }
@@ -87,7 +89,7 @@ mod srv {
 
     pub async fn run_saver() -> zbus::Result<()> {
         let mut b = zbus::connection::Builder::session()?.name("org.freedesktop.ScreenSaver")?;
-        for path in ["/org/freedesktop/ScreenSaver", "/ScreenSaver"] { b = b.serve_at(path, Saver { next: AtomicU32::new(1) })?; }
+        for path in ["/org/freedesktop/ScreenSaver", "/ScreenSaver"] { b = b.serve_at(path, Saver)?; }
         let conn = b.build().await?;
         watch_owners(&conn).await
     }

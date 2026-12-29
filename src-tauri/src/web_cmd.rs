@@ -113,7 +113,7 @@ fn fichier_donnees(app: &AppHandle) -> Option<PathBuf> { app.path().app_data_dir
 /// État du Navigateur : fenêtres, téléchargements en cours, données enregistrées.
 #[derive(Default)]
 pub struct WebState {
-    dl: Mutex<HashMap<String, PathBuf>>,
+    dl: Mutex<Vec<(String, PathBuf)>>,
     fen: Mutex<HashMap<String, Fen>>,
     donnees: Mutex<Option<Donnees>>,
 }
@@ -124,16 +124,12 @@ fn avec_donnees<T>(app: &AppHandle, f: impl FnOnce(&mut Donnees) -> T, enregistr
     let st = app.state::<WebState>();
     let mut g = st.donnees.lock().unwrap();
     if g.is_none() {
-        let d = fichier_donnees(app).and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let d = fichier_donnees(app).map(|p| crate::sur::lire_ou_defaut(&p)).unwrap_or_default();
         *g = Some(d);
     }
     let r = f(g.as_mut().unwrap());
     if enregistrer {
-        if let (Some(p), Ok(b)) = (fichier_donnees(app), serde_json::to_vec(g.as_ref().unwrap())) {
-            if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); }
-            let tmp = p.with_extension("json.tmp");
-            if std::fs::write(&tmp, b).is_ok() { let _ = std::fs::rename(tmp, p); }
-        }
+        if let Some(p) = fichier_donnees(app) { let _ = crate::sur::ecrire_json(&p, g.as_ref().unwrap()); }
     }
     r
 }
@@ -193,17 +189,23 @@ pub fn web_url(s: &str) -> Option<Url> {
 }
 
 /// Nom de fichier libre dans le dossier : « photo.jpg », puis « photo (2).jpg »…
-pub fn unique(dir: &Path, name: &str) -> PathBuf {
+pub fn unique(dir: &Path, name: &str) -> PathBuf { libre(dir, name, &[]) }
+/// Comme `unique`, en évitant aussi les noms promis à des téléchargements en cours, dont le fichier n'existe pas encore.
+fn libre(dir: &Path, name: &str, promis: &[PathBuf]) -> PathBuf {
+    // Un nom de fichier ne peut pas dépasser 255 octets ; il faut la place de « (2) » et de l'extension.
+    let (tige, fin) = match name.rfind('.') { Some(i) if i > 0 && name.len() - i <= 20 => name.split_at(i), _ => (name, "") };
+    let name = &format!("{}{fin}", crate::sur::tronquer(tige, 200));
+    let pris = |p: &PathBuf| p.symlink_metadata().is_ok() || promis.contains(p);
     let clean: String = name.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect();
     let clean = clean.trim().trim_start_matches('.');
     let clean = if clean.is_empty() { "telechargement" } else { clean };
     let p = dir.join(clean);
-    if !p.exists() { return p; }
+    if !pris(&p) { return p; }
     let (stem, ext) = match clean.rfind('.') {
         Some(i) if i > 0 => (&clean[..i], &clean[i..]),
         _ => (clean, ""),
     };
-    (2..).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists()).unwrap()
+    (2..).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !pris(p)).unwrap()
 }
 
 fn nom_propose(url: &Url, dest: &Path) -> String {
@@ -527,17 +529,26 @@ fn telechargement(app: &AppHandle, bar: &str, prive: bool, ev: DownloadEvent<'_>
         DownloadEvent::Requested { url, destination } => {
             let dir = dossier_telechargements(app).unwrap_or_else(|| home.clone());
             let _ = std::fs::create_dir_all(&dir);
-            let p = unique(&dir, &nom_propose(&url, destination));
+            let mut dl = st.dl.lock().unwrap();
+            let promis: Vec<PathBuf> = dl.iter().map(|d| d.1.clone()).collect();
+            let p = libre(&dir, &nom_propose(&url, destination), &promis);
+            dl.push((url.to_string(), p.clone()));
+            drop(dl);
             *destination = p.clone();
             let nom = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let _ = app.emit_to(bar, "web:dl", Dl { etat: "en_cours", nom, url: url.to_string(), fichier: None, dossier: None });
-            st.dl.lock().unwrap().insert(url.to_string(), p);
             true
         }
         DownloadEvent::Finished { url, path, success } => {
-            let prevu = st.dl.lock().unwrap().remove(url.as_str());
+            let path = path.filter(|p| !p.as_os_str().is_empty());
+            let prevu = {
+                let mut dl = st.dl.lock().unwrap();
+                // Deux téléchargements de la même adresse : le chemin dit lequel vient de finir.
+                let i = path.as_ref().and_then(|p| dl.iter().position(|d| d.1 == *p)).or_else(|| dl.iter().position(|d| d.0 == url.as_str()));
+                i.map(|i| dl.remove(i).1)
+            };
             // macOS ne redonne pas le chemin : celui choisi au départ.
-            let p = path.filter(|p| !p.as_os_str().is_empty()).or(prevu).unwrap_or_default();
+            let p = path.or(prevu).unwrap_or_default();
             let nom = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let ok = success && p.is_file();
             let fichier = if ok { rel_txt(&home, &p) } else { None };
@@ -1396,6 +1407,20 @@ mod tests {
         assert_eq!(relatif(h, Path::new("/home/u/Téléchargements")), Some(vec!["Téléchargements".to_string()]));
         assert_eq!(relatif(h, Path::new("/tmp")), None);
         assert_eq!(rel_txt(h, Path::new("/home/u/A/b.txt")).as_deref(), Some("A/b.txt"));
+    }
+
+    #[test]
+    fn deux_telechargements_du_meme_nom() {
+        let d = tempfile::tempdir().unwrap();
+        // Le premier n'est pas fini : son fichier n'existe pas encore.
+        let un = libre(d.path(), "facture.pdf", &[]);
+        assert_eq!(libre(d.path(), "facture.pdf", &[un.clone()]), d.path().join("facture (2).pdf"));
+        assert_eq!(libre(d.path(), "facture.pdf", &[un, d.path().join("facture (2).pdf")]), d.path().join("facture (3).pdf"));
+        // Un nom trop long garde son extension et peut être écrit.
+        let p = libre(d.path(), &format!("{}.jpg", "é".repeat(200)), &[]);
+        std::fs::write(&p, "").unwrap();
+        assert!(p.to_string_lossy().ends_with(".jpg"));
+        std::fs::write(libre(d.path(), &format!("{}.jpg", "é".repeat(200)), &[]), "").unwrap();
     }
 
     #[test]

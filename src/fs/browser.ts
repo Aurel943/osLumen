@@ -94,10 +94,13 @@ export function createBrowserFS(idb?: { store: FsStore; root: DirNode }): FileSy
     chan?.postMessage('maj');
   };
   const put = (p: Path, n: FNode): Promise<void> => {
-    const [d, name] = parentOf(p), ex = d.c[name], avant = remplace && ex && ex.t !== 'dir' ? load(ex).catch(() => null) : null;
+    const [d, name] = parentOf(p), ex = d.c[name];
+    // Jamais un fichier à la place d'un dossier : tout son contenu serait perdu.
+    if (ex?.t === 'dir') return Promise.reject(new FsError('exists', name));
+    const avant = remplace && ex ? load(ex).catch(() => null) : null;
     d.c[name] = n;
     // L'ancien contenu est lu avant que l'enregistrement ne l'efface.
-    return avant ? avant.then(async c => { if (c !== null) await remplace?.(p, c, ex.t === 'dir' ? 0 : ex.m ?? 0).catch(() => { /* place manquante */ }); return commit(ex); }) : commit(...(ex ? [ex] : []));
+    return avant ? avant.then(async c => { if (c !== null) await remplace?.(p, c, ex.m ?? 0).catch(() => { /* place manquante */ }); return commit(ex); }) : commit(...(ex ? [ex] : []));
   };
   let info: TrashInfo = store.get<TrashInfo>('trashinfo', {});
   if (!info || typeof info !== 'object') info = {};

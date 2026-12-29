@@ -43,9 +43,12 @@ pub fn resolve_in_home(home: &Path, rel: &str) -> Result<PathBuf, String> {
 
 /// Commande appelée par l'interface : `invoke('move_to_trash', { path })`.
 #[tauri::command]
-pub fn move_to_trash(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    let target = crate::files_cmd::resolve(&app, &path)?;
-    trash::delete(&target).map_err(|e| format!("corbeille indisponible : {e}"))
+pub async fn move_to_trash(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    // À part : sur un disque lent, l'interface ne doit pas se figer.
+    tauri::async_runtime::spawn_blocking(move || {
+        let target = crate::files_cmd::resolve(&app, &path)?;
+        trash::delete(&target).map_err(|e| format!("corbeille indisponible : {e}"))
+    }).await.map_err(|e| e.to_string())?
 }
 
 /// Élément de la corbeille montré par l'appli Corbeille.
@@ -62,9 +65,23 @@ pub struct TrashDto {
     size: u64,
 }
 
-/// Dossier d'origine relatif au dossier personnel (déjà canonique), ou None s'il est ailleurs ou caché.
+/// Vrai chemin d'un dossier, même disparu depuis : le plus proche dossier encore là est résolu, la suite est gardée telle quelle.
+fn vrai_dossier(p: &Path) -> Option<PathBuf> {
+    let mut suite = Vec::new();
+    let mut d = p;
+    loop {
+        if let Ok(c) = d.canonicalize() { return Some(suite.iter().rev().fold(c, |c, s| c.join(s))); }
+        // Un lien qui ne mène plus nulle part, ou « .. » : on ne peut pas dire où cela menait.
+        if d.is_symlink() { return None; }
+        suite.push(d.file_name()?);
+        d = d.parent()?;
+    }
+}
+
+/// Dossier d'origine relatif au dossier personnel (déjà canonique), ou None s'il est ailleurs ou caché. Le dossier a pu
+/// être supprimé ou renommé entre-temps : l'élément reste dans la corbeille, il doit pouvoir y être vu.
 pub fn origin_in_home(home: &Path, parent: &Path) -> Option<Vec<String>> {
-    let parent = parent.canonicalize().ok()?;
+    let parent = vrai_dossier(parent)?;
     let rel = parent.strip_prefix(home).ok()?;
     let parts: Vec<String> = rel
         .components()
@@ -138,15 +155,16 @@ mod bin {
     }
 
     pub fn restore(home: &Path, ids: &[String]) -> Result<(), String> {
-        os::restore_all(pick(home, ids)?).map_err(|e| match e {
-            trash::Error::RestoreCollision { path, .. } => {
-                format!(
-                    "existe déjà : {}",
-                    path.file_name().unwrap_or_default().to_string_lossy()
-                )
+        // Un par un : celui qui ne peut pas revenir n'empêche pas les autres. Nom pris entre-temps : « nom (2) ».
+        let mut echec = None;
+        for mut i in pick(home, ids)? {
+            let nom = i.name.to_string_lossy().into_owned();
+            if i.original_path().symlink_metadata().is_ok() {
+                if let Some(n) = crate::web_cmd::unique(&i.original_parent, &nom).file_name() { i.name = n.to_owned(); }
             }
-            e => format!("restauration impossible : {e}"),
-        })
+            if let Err(e) = os::restore_all([i]) { echec.get_or_insert(format!("« {nom} » n’a pas pu être remis à sa place ({e})")); }
+        }
+        echec.map_or(Ok(()), Err)
     }
 
     pub fn purge(home: &Path, ids: &[String]) -> Result<(), String> {
@@ -247,7 +265,35 @@ mod tests {
         assert_eq!(origin_in_home(&base, dehors.path()), None);
         fs::create_dir_all(h.path().join(".cache/x")).unwrap();
         assert_eq!(origin_in_home(&base, &h.path().join(".cache/x")), None);
-        assert_eq!(origin_in_home(&base, &h.path().join("absent")), None);
+        // Dossier supprimé depuis : ce qu'il contenait reste visible dans la corbeille, mais jamais ce qui était caché ou ailleurs.
+        assert_eq!(origin_in_home(&base, &h.path().join("absent/sous")), Some(vec!["absent".into(), "sous".into()]));
+        assert_eq!(origin_in_home(&base, &h.path().join(".absent")), None);
+        assert_eq!(origin_in_home(&base, &h.path().join("absent/../../x")), None);
+        assert_eq!(origin_in_home(&base, &dehors.path().join("absent")), None);
+    }
+
+    /// Vraie corbeille, dans un programme à part : son emplacement vient de l'environnement.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn restaure_meme_sans_dossier_et_sans_rien_remplacer() {
+        if let Some(h) = std::env::var_os("LUMEN_ESSAI_CORBEILLE").map(PathBuf::from) {
+            let p = h.join("Documents/Projets/plan.txt");
+            for t in ["un", "deux"] { fs::write(&p, t).unwrap(); trash::delete(&p).unwrap(); }
+            fs::remove_dir(h.join("Documents/Projets")).unwrap();
+            let l = bin::list(&h).unwrap();
+            assert_eq!(l.iter().filter(|x| x.origin == ["Documents", "Projets"]).count(), 2);
+            bin::restore(&h, &l.iter().map(|x| x.id.clone()).collect::<Vec<_>>()).unwrap();
+            let mut t: Vec<String> = ["plan.txt", "plan (2).txt"].iter().map(|n| fs::read_to_string(h.join("Documents/Projets").join(n)).unwrap()).collect();
+            t.sort();
+            assert_eq!(t, ["deux", "un"]);
+            assert!(bin::list(&h).unwrap().is_empty());
+            return;
+        }
+        let d = tempfile::Builder::new().prefix("lumen").tempdir().unwrap();
+        let h = d.path().canonicalize().unwrap(); fs::create_dir_all(h.join("Documents/Projets")).unwrap();
+        let o = std::process::Command::new(std::env::current_exe().unwrap()).args(["restaure_meme_sans_dossier", "--test-threads=1", "--nocapture"])
+            .env("LUMEN_ESSAI_CORBEILLE", &h).env("HOME", &h).env("XDG_DATA_HOME", h.join(".local/share")).output().unwrap();
+        assert!(o.status.success(), "{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
     }
 
     #[test]

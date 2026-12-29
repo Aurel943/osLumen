@@ -48,8 +48,10 @@ export function undoPut(faits: Fait[], cut: boolean): void {
 }
 
 /** Éléments créés ou copiés : envoyés à la corbeille (jamais supprimés pour de bon). */
-export const undoCreate = (made: Path[], label: string): void =>
-  pushUndo(`${label} de ${what(made)}`, async () => { for (const p of made) await fs().remove(p); });
+export function undoCreate(made: Path[], label: string): void {
+  const reste = [...made]; // après une erreur, un deuxième essai reprend où on en était
+  pushUndo(`${label} de ${what(made)}`, async () => { while (reste.length) { await fs().remove(reste[0]); reste.shift(); } });
+}
 
 /** Suppressions : repris dans la corbeille, si elle est consultable ici. */
 export async function undoRemove(gone: Path[]): Promise<boolean> {

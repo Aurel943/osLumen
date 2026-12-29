@@ -41,7 +41,7 @@ pub fn adresse(s: &str) -> Option<(String, Option<String>)> {
 fn fichier(app: &tauri::AppHandle) -> Option<PathBuf> { app.path().app_config_dir().ok().map(|d| d.join("partages.json")) }
 fn retenus(app: &tauri::AppHandle) -> Vec<Partage> {
     RETENUS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| {
-        fichier(app).and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice::<Vec<Partage>>(&b).ok()).unwrap_or_default()
+        fichier(app).map(|f| crate::sur::lire_ou_defaut::<Vec<Partage>>(&f)).unwrap_or_default()
             .into_iter().filter(|p| adresse(&format!("{}/{}", p.server, p.share)) == Some((p.server.clone(), Some(p.share.clone())))).collect()
     }).clone()
 }
@@ -49,8 +49,7 @@ fn retenir(app: &tauri::AppHandle, f: impl FnOnce(&mut Vec<Partage>)) -> Result<
     let mut l = retenus(app);
     f(&mut l);
     let p = fichier(app).ok_or("dossier de réglages introuvable")?;
-    if let Some(d) = p.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
-    std::fs::write(&p, serde_json::to_vec_pretty(&l).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    crate::sur::ecrire_json(&p, &l)?;
     *RETENUS.lock().unwrap_or_else(|e| e.into_inner()) = Some(l);
     Ok(())
 }
@@ -61,7 +60,7 @@ fn est_dossier_de(nom: &str, p: &Partage) -> bool {
     let v = |k: &str| l.split(',').find_map(|x| x.strip_prefix(k)).map(decoder).unwrap_or_default().to_lowercase();
     v("server=") == p.server && v("share=") == p.share.to_lowercase()
 }
-fn decoder(s: &str) -> String {
+pub(crate) fn decoder(s: &str) -> String {
     let b = s.as_bytes();
     let (mut v, mut i) = (Vec::new(), 0);
     while i < b.len() {

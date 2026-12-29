@@ -1,10 +1,10 @@
-import { BaseDirectory, exists, mkdir as fsMkdir, readDir, readFile, rename as fsRename, stat as fsStat, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
-import { audioDir, desktopDir, documentDir, downloadDir, homeDir, pictureDir } from '@tauri-apps/api/path';
+import { BaseDirectory, exists, mkdir as fsMkdir, readDir, readFile, rename as fsRename, stat as fsStat } from '@tauri-apps/plugin-fs';
+import { audioDir, desktopDir, documentDir, downloadDir, homeDir, pictureDir, videoDir } from '@tauri-apps/api/path';
 import { invoke } from '@tauri-apps/api/core';
 import { decoderTexte, nomRefuse, plier } from './texte';
 import { emit } from '../core/bus';
 import { copyName } from './tree';
-import { onDisk, onNet, roots, sameDisk, segLabel } from './disks';
+import { onDisk, onNet, roots, segLabel } from './disks';
 import { FsError, isImageName, mimeOf, sameOrInside, type Entry, type Avance, type FileSystem, type Mesure, type Options, type Path, type Place, type TrashBin, type TrashItem } from './types';
 
 const Home = { baseDir: BaseDirectory.Home };
@@ -46,6 +46,9 @@ function bytesToDataURL(bytes: Uint8Array, mime: string): string {
   return `data:${mime};base64,${btoa(bin)}`;
 }
 
+/** Enregistre un fichier d'un seul coup : l'ancien contenu reste intact tant que le nouveau n'est pas entier sur le disque. */
+const ecrire = async (p: Path, data: Uint8Array): Promise<void> => { loc(p); await invoke('fs_write', data, { headers: { path: encodeURIComponent(rel(p)) } }); };
+
 /** Traduit les erreurs du plugin (texte) en FsError. */
 function wrap(e: unknown): FsError {
   if (e instanceof FsError) return e;
@@ -69,8 +72,8 @@ export async function createTauriFS(): Promise<FileSystem> {
   const at = async (get: () => Promise<string>, fallback: string): Promise<Path> => {
     try { return relativeToHome(home, await get()) ?? [fallback]; } catch { return [fallback]; }
   };
-  const [desktop, documents, pictures, downloads, music] = await Promise.all([
-    at(desktopDir, 'Desktop'), at(documentDir, 'Documents'), at(pictureDir, 'Pictures'), at(downloadDir, 'Downloads'), at(audioDir, 'Music')
+  const [desktop, documents, pictures, downloads, music, videos] = await Promise.all([
+    at(desktopDir, 'Desktop'), at(documentDir, 'Documents'), at(pictureDir, 'Pictures'), at(downloadDir, 'Downloads'), at(audioDir, 'Music'), at(videoDir, 'Videos')
   ]);
   const changed = () => emit('fs:changed');
   const has = async (p: Path) => { try { return await exists(...loc(p)); } catch { return false; } };
@@ -114,7 +117,7 @@ export async function createTauriFS(): Promise<FileSystem> {
     async places(): Promise<Place[]> {
       const all: Place[] = [
         { path: [], label: 'Dossier personnel' }, { path: desktop, label: 'Bureau' }, { path: documents, label: 'Documents' },
-        { path: pictures, label: 'Images' }, { path: music, label: 'Musique' }, { path: downloads, label: 'Téléchargements' }
+        { path: pictures, label: 'Images' }, { path: music, label: 'Musique' }, { path: videos, label: 'Vidéos' }, { path: downloads, label: 'Téléchargements' }
       ];
       const ok = await Promise.all(all.map(p => p.path.length ? has(p.path) : true));
       return [...all.filter((_, i) => ok[i]), ...[...roots.keys()].map(k => ({ path: [k], label: segLabel(k), disk: true }))];
@@ -142,10 +145,10 @@ export async function createTauriFS(): Promise<FileSystem> {
       check(p);
       return bytesToDataURL(await readFile(...loc(p)), mimeOf(p.at(-1)!));
     }),
-    writeText: (p, text) => guard(async () => { check(p); if (!(await has(p))) nouveau(p.at(-1)); const [f, o] = loc(p); await writeTextFile(f, text, o); changed(); }),
-    writeImage: (p, u) => guard(async () => { check(p); const [f, o] = loc(p); await writeFile(f, dataURLToBytes(u), o); changed(); }),
+    writeText: (p, text) => guard(async () => { check(p); if (!(await has(p))) nouveau(p.at(-1)); await ecrire(p, new TextEncoder().encode(text)); changed(); }),
+    writeImage: (p, u) => guard(async () => { check(p); await ecrire(p, dataURLToBytes(u)); changed(); }),
     readBytes: p => guard(() => { check(p); return readFile(...loc(p)); }),
-    writeBytes: (p, data) => guard(async () => { check(p); const [f, o] = loc(p); await writeFile(f, data, o); changed(); }),
+    writeBytes: (p, data) => guard(async () => { check(p); await ecrire(p, data); changed(); }),
     // Le lecteur audio et vidéo de WebKit ne sait pas lire les adresses « asset: ».
     // Le contenu est donc servi morceau par morceau par un petit serveur de cet ordinateur (media_srv.rs) : aucune limite de taille.
     mediaURL: p => guard(async () => { check(p); loc(p); return invoke<string>('media_open', { path: rel(p) }); }),
@@ -180,9 +183,8 @@ export async function createTauriFS(): Promise<FileSystem> {
       if (dir.join('/') === p.slice(0, -1).join('/')) return;
       const nv = o?.nom ?? p.at(-1)!, to = [...dir, nv];
       if (await has(to)) throw new FsError('exists', nv);
-      // D'un disque à l'autre : copie complète, puis l'original est retiré (commande Rust).
-      if (sameDisk(p, dir)) await fsRename(...pair(p, to));
-      else await transfer(p, dir, nv, true, o);
+      // Sur le même disque, un simple changement de place ; sinon copie complète, puis l'original est retiré (commande Rust).
+      await transfer(p, dir, nv, true, o);
       changed();
     }),
     remove: p => guard(async () => {

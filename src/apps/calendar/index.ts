@@ -5,7 +5,7 @@ import { ask } from '../../wm/dialog';
 import { fs, freeName, type Path } from '../../fs';
 import { toast } from '../../shell/toast';
 import type { Win } from '../../wm/types';
-import { REMINDERS, addDays, dayKey, eventsOn, monthGrid, newId, parseDay, remindText, repeatText, skipPast, startsOn, type CalEvent } from './events';
+import { REMINDERS, addDays, dayKey, eventsOn, monthGrid, newId, moisVoisin, parseDay, remindText, repeatText, skipPast, startsOn, type CalEvent } from './events';
 import { mergeEvents, parseIcs, toIcs } from './ics';
 import { changeEvents, loadEvents } from './store';
 
@@ -118,7 +118,7 @@ export function initCal(w: Win, arg?: unknown): void {
       ArrowLeft: () => d.setDate(d.getDate() - 1), ArrowRight: () => d.setDate(d.getDate() + 1),
       ArrowUp: () => d.setDate(d.getDate() - 7), ArrowDown: () => d.setDate(d.getDate() + 7),
       Home: () => d.setDate(d.getDate() - wd), End: () => d.setDate(d.getDate() + 6 - wd),
-      PageUp: () => d.setMonth(d.getMonth() - 1), PageDown: () => d.setMonth(d.getMonth() + 1)
+      PageUp: () => moisVoisin(d, -1), PageDown: () => moisVoisin(d, 1)
     };
     step[e.key](); pick(dayKey(d), true);
   };
