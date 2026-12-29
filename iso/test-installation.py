@@ -159,6 +159,23 @@ FIN""")
         self.ok(m.sh('ufw status | head -1').endswith('active'), 'pare-feu actif')
         self.ok('zram0' in m.sh('swapon --noheadings --show=NAME,PRIO'), 'mémoire compressée active')
 
+        # Matériel : ce que Debian ne fait que « recommander » et que l'image doit nommer.
+        attendus = ['/usr/lib/firmware/mediatek', '/usr/lib/firmware/regulatory.db', '/usr/share/alsa/ucm2/ucm.conf', '/usr/lib/*/spa-0.2/bluez5/libspa-bluez5.so']
+        if m.arch == 'amd64': attendus += ['/usr/lib/firmware/i915', '/usr/lib/firmware/xe', '/usr/lib/firmware/nvidia']
+        manque = [f for f in attendus if not m.sh(f'ls -d {f} >/dev/null 2>&1 && echo oui').endswith('oui')]
+        self.ok(not manque, f'micrologiciels et son du matériel réel présents {manque or ""}'.rstrip())
+
+        # Pilotes : outil prêt, matériel de la machine reconnu, et affichage de secours au menu de démarrage.
+        self.ok(m.sh('systemctl is-active lumen-complements.timer; systemctl show -p Result --value lumen-pilotes.service; systemctl show -p ExecMainExitTimestamp --value lumen-pilotes.service | grep -c .') == 'active\nsuccess\n1', 'pilotes vérifiés au démarrage, recherche des manquants programmée')
+        self.ok('"' in self.session('lspci -D -mm'), 'noms du matériel lisibles')
+        self.ok(m.sh("grep -c -- '--id lumen-secours' /boot/grub/grub.cfg") == '1', 'affichage de secours au menu de démarrage')
+
+        # Clé d'un pilote ajouté (NVIDIA) avec le démarrage sécurisé : demande acceptée par la machine, puis retirée.
+        if m.arch == 'amd64':
+            r = m.sh('cd /tmp; openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=essai -outform DER -keyout /dev/null -out cle.der 2>/dev/null; '
+                     'mokutil --generate-hash=12345678 > cle.mdp && mokutil --import cle.der --hash-file cle.mdp && mokutil --list-new | grep -q CN=essai && echo presentee; mokutil --revoke-import; rm -f cle.der cle.mdp')
+            self.ok('presentee' in r.split('\n'), f'clé de pilote présentée à la carte mère ({r})')
+
         # Ce que Lumen OS demande au système : modes d'alimentation, disques, micrologiciels, applis par défaut, vidéo de l'écran.
         def propriete(service: str, chemin: str, nom: str) -> str:
             return self.session(f'busctl --system get-property {service} {chemin} {service} {nom}')
@@ -223,6 +240,13 @@ FIN""")
         self.ok(m.attendre(f'P=$(pgrep -u ada -x lumen-os | head -1); test -n "$P" && test "$P" != {avant}', 60 * self.lent), 'bureau relancé après un arrêt brutal')
         self.ok(session != '' and m.sh('pgrep -u ada -x openbox | head -1') == session, 'la session et les autres applis sont restées ouvertes')
         time.sleep(10 * self.lent); self.capture('relance')
+        # Pilote graphique en cause : l'ordinateur s'ouvre quand même avec l'affichage de secours, une fois, puis normalement.
+        # Seulement avec KVM : un démarrage de plus prendrait trop longtemps sinon.
+        if m.kvm:
+            m.sh('grub-reboot lumen-secours')
+            self.eteindre()
+            self.ouvrir('secours')
+            self.ok(m.sh('grep -cw nomodeset /proc/cmdline; grub-editenv - list | grep -c next_entry=.') == '1\n0', 'ouvert avec l’affichage de secours, démarrage suivant normal')
         self.eteindre()
 
 

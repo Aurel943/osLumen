@@ -1,0 +1,11 @@
+# Lumen OS : si le pilote officiel d'une carte graphique ne se charge pas, le pilote libre prend sa place.
+[Unit]
+Description=Pilote graphique de Lumen OS
+Before=display-manager.service
+After=systemd-udev-trigger.service local-fs.target
+ConditionPathExists=!/run/live/medium
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lumen-os/lumen-pilotes demarrage
+TimeoutStartSec=60

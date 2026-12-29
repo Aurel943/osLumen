@@ -1,0 +1,118 @@
+#!/bin/sh
+# Pilotes du matériel, au-delà de ceux du noyau et des micrologiciels livrés avec Lumen OS.
+# Avec pkexec, depuis Paramètres > Mises à jour :
+#   lumen-pilotes nvidia      pilote officiel NVIDIA ; affiche « code 12345678 » si le démarrage sécurisé demande une confirmation
+#   lumen-pilotes libre       retire le pilote officiel et revient au pilote libre (marche sans Internet)
+#   lumen-pilotes recents     noyau, micrologiciels et affichage plus récents (dépôt « backports » de Debian)
+# Par le système, au démarrage :
+#   lumen-pilotes demarrage   pilote officiel qui ne se charge pas : le pilote libre prend sa place
+#   lumen-pilotes secours     l'écran de connexion ne s'ouvre pas : redémarre une fois avec un affichage plus sûr
+# Marque des pilotes récents : /var/lib/lumen-os/pilotes-recents.
+# L'interface lit /var/lib/lumen-os/nvidia (pilote officiel installé ; « cle » : confirmation demandée).
+set -eu
+export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+ETAT=/var/lib/lumen-os/nvidia
+RECENTS=/var/lib/lumen-os/pilotes-recents
+ESSAI=/var/lib/lumen-os/secours-affichage
+CLE=/var/lib/dkms/mok.pub
+
+stop() { echo "$1" >&2; exit 2; }
+installer() { apt-get install -y -q --no-install-recommends -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"; }
+present() { [ "$(dpkg-query -W -f '${db:Status-Status}' "$1" 2>/dev/null || true)" = installed ]; }
+# Paquets présents, même mal installés, dont la source correspond au motif (processeur compris : « libgl1-mesa-dri:i386 »).
+de_source() { dpkg-query -W -f '${db:Status-Status} ${source:Package} ${binary:Package}\n' | awk -v m="$1" '$1 != "not-installed" && $1 != "config-files" && $2 ~ m { print $3 }'; }
+copie() { r=/usr/libexec/lumen-os/lumen-retour; if [ -x "$r" ] && "$r" possible 2>/dev/null; then "$r" creer "$1" || true; fi; }
+securise() { mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; }
+retirer() {
+  # Sources « nvidia-… » seulement : les micrologiciels du pilote libre (firmware-nonfree) restent.
+  l="$(de_source '^nvidia-')"
+  # shellcheck disable=SC2086
+  if [ -n "$l" ]; then apt-get purge -y -q -o DPkg::Lock::Timeout=300 $l; fi
+  rm -f "$ETAT" /etc/apt/sources.list.d/lumen-nvidia.list
+  if command -v update-initramfs >/dev/null 2>&1; then update-initramfs -u -k all; fi
+}
+debian() {
+  # shellcheck source=/dev/null
+  . /etc/os-release
+  [ "${ID:-}" = debian ] && [ -n "${VERSION_CODENAME:-}" ] || stop "possible seulement sur Lumen OS installé depuis son image, ou sur Debian"
+}
+
+[ "$(id -u)" = 0 ] || stop "droits d’administrateur nécessaires"
+exec 9>/run/lumen-pilotes.verrou
+flock -n 9 || stop "une installation de pilote est déjà en cours"
+mkdir -p "$(dirname "$ETAT")"
+
+case "${1:-}" in
+  nvidia)
+    debian
+    [ "$(dpkg --print-architecture)" = amd64 ] || stop "NVIDIA ne publie pas ce pilote pour ce processeur"
+    # Essayé le 29 décembre 2026 : il ne se fabrique pas avec le noyau 7.3 des « backports ».
+    [ ! -e "$RECENTS" ] || stop "le pilote officiel ne marche pas encore avec les pilotes récents installés ici"
+    printf 'deb http://deb.debian.org/debian %s contrib non-free\ndeb http://deb.debian.org/debian %s-updates contrib non-free\ndeb http://security.debian.org/debian-security %s-security contrib non-free\n' \
+      "$VERSION_CODENAME" "$VERSION_CODENAME" "$VERSION_CODENAME" > /etc/apt/sources.list.d/lumen-nvidia.list
+    fait=""
+    rater() { [ -n "$fait" ] || rm -f /etc/apt/sources.list.d/lumen-nvidia.list; }
+    trap rater EXIT
+    apt-get update -q || stop "pas de connexion Internet, ou le serveur ne répond pas"
+    installer nvidia-detect mokutil || stop "téléchargement impossible"
+    # Debian sait quelles cartes son pilote prend en charge : trop anciennes ou trop récentes, elles gardent le pilote libre.
+    nvidia-detect 2>/dev/null | grep -Eq '^[[:space:]]*nvidia-driver[[:space:]]*$' || stop "le pilote officiel de Debian ne prend pas en charge cette carte : le pilote libre reste en place"
+    copie "Avant le pilote NVIDIA"
+    p="linux-headers-amd64 nvidia-kernel-dkms nvidia-driver nvidia-vulkan-icd nvidia-suspend-common"
+    # Programmes .exe en 32 bits : la même version des bibliothèques.
+    if present wine32:i386; then p="$p nvidia-driver-libs:i386 nvidia-vulkan-icd:i386"; fi
+    # shellcheck disable=SC2086
+    if ! installer $p; then retirer || true; stop "installation impossible : le pilote libre reste en place"; fi
+    # Fabriqué pour le noyau du prochain démarrage ? Sinon l'écran n'aurait plus d'accélération.
+    k="$(ls /boot | sed -n 's/^vmlinuz-//p' | sort -V | tail -1)"
+    if ! modinfo -k "$k" nvidia-current >/dev/null 2>&1; then retirer || true; stop "le pilote ne se fabrique pas pour ce système : le pilote libre reste en place"; fi
+    fait=1; echo pret > "$ETAT"
+    # Démarrage sécurisé : la carte mère refuse un pilote dont elle ne connaît pas la clé. La personne la confirme au
+    # redémarrage, avec un code à usage unique (des chiffres : l'écran de confirmation suppose un clavier américain).
+    if securise && ! mokutil --test-key "$CLE" 2>/dev/null | grep -qi 'already enrolled'; then
+      code="$(od -An -N4 -tu4 /dev/urandom | awk '{ printf "%08d", $1 % 100000000 }')"
+      h="$(mktemp)"
+      if mokutil --generate-hash="$code" > "$h" && mokutil --import "$CLE" --hash-file "$h" >/dev/null; then rm -f "$h"; echo cle > "$ETAT"; echo "code $code"
+      else rm -f "$h"; retirer || true; stop "la carte mère refuse d’enregistrer la clé du pilote : le pilote libre reste en place"; fi
+    fi
+    ;;
+  libre) retirer ;;
+  recents)
+    debian
+    ! present nvidia-kernel-dkms || stop "revenez d’abord au pilote libre : le pilote NVIDIA ne suit pas toujours un noyau plus récent"
+    d="$VERSION_CODENAME-backports"
+    if ! grep -rhsE "^(deb |Suites:).*$d" /etc/apt/sources.list /etc/apt/sources.list.d >/dev/null; then
+      printf 'deb http://deb.debian.org/debian %s main non-free-firmware\n' "$d" > /etc/apt/sources.list.d/lumen-recents.list
+    fi
+    apt-get update -q || stop "pas de connexion Internet, ou le serveur ne répond pas"
+    copie "Avant les pilotes récents"
+    # L'ancien noyau reste dans le menu de démarrage (options avancées).
+    if present "linux-image-$(uname -r)"; then apt-mark manual "linux-image-$(uname -r)" >/dev/null; fi
+    # shellcheck disable=SC2046
+    installer -t "$d" "linux-image-$(dpkg --print-architecture)" $(de_source '^(firmware-nonfree|mesa)$') || stop "installation impossible : vérifiez la connexion Internet, puis réessayez"
+    touch "$RECENTS"
+    ;;
+  demarrage)
+    # Redémarrage de secours passé : le prochain démarrage redevient normal.
+    if [ "$(grub-editenv - list 2>/dev/null | sed -n 's/^next_entry=//p')" = lumen-secours ]; then grub-editenv - unset next_entry || true; fi
+    present nvidia-kernel-dkms || exit 0
+    # Affichage de secours demandé : aucun pilote de carte graphique.
+    ! grep -qw nomodeset /proc/cmdline || exit 0
+    udevadm settle -t 15 || true
+    if [ -d /sys/module/nvidia ] || modprobe nvidia-drm 2>/dev/null; then echo pret > "$ETAT"; exit 0; fi
+    echo "lumen-pilotes : le pilote NVIDIA ne se charge pas, pilote libre utilisé" >&2
+    if [ "$(cat "$ETAT" 2>/dev/null || true)" != cle ]; then echo echec > "$ETAT"; fi
+    modprobe nouveau || true
+    ;;
+  secours)
+    # Une seule fois : jamais de redémarrages en boucle. La marque s'efface quand un écran de connexion s'est ouvert.
+    [ ! -d /run/live/medium ] && [ ! -e "$ESSAI" ] && ! grep -qw nomodeset /proc/cmdline || exit 0
+    touch "$ESSAI"
+    if present nvidia-kernel-dkms; then retirer || true
+    else grep -q -- '--id lumen-secours' /boot/grub/grub.cfg || update-grub; grub-reboot lumen-secours; fi
+    systemctl reboot
+    ;;
+  *) stop "action inconnue" ;;
+esac

@@ -1,9 +1,39 @@
 #!/bin/sh
 # Mises à jour de Lumen OS, lancé avec pkexec par Paramètres > Mises à jour (une seule demande de mot de passe).
 #   lumen-maj installer [paquet.deb SHA256]   met à jour le système, puis installe la nouvelle version de Lumen OS.
+#   lumen-maj complements                     pilotes et outils conseillés encore absents (lumen-complements.timer)
 set -eu
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+# Paquets conseillés par Lumen OS (micrologiciels, pilotes…) encore absents. L'image ISO règle apt pour ne pas les installer
+# de lui-même : sans ceci, un ordinateur déjà installé ne recevrait jamais ceux qu'une nouvelle version ajoute.
+# Chacun n'est proposé qu'une fois : un paquet que la personne a retiré ne revient pas.
+complements() {
+  deja="${LUMEN_COMPLEMENTS:-/var/lib/lumen-os/complements}"
+  mkdir -p "$(dirname "$deja")"; touch "$deja"
+  vm=""; if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt -q --vm; then vm=1; fi
+  vus=""; ajouts=""
+  for p in $(dpkg-query -W -f '${Recommends}' lumen-os 2>/dev/null | tr ',' '\n' | sed 's/|.*//; s/(.*//; s/[[:space:]]//g'); do
+    # Une machine virtuelle n'a ni carte Wi-Fi ni carte graphique à elle.
+    case "$vm$p" in 1firmware-*) continue ;; esac
+    if grep -qxF "$p" "$deja"; then continue; fi
+    if [ "$(dpkg-query -W -f '${db:Status-Status}' "$p" 2>/dev/null || true)" != installed ]; then
+      # Absent des dépôts de cet ordinateur : il sera proposé plus tard.
+      apt-cache policy "$p" 2>/dev/null | grep "Candidate: [^(]" >/dev/null || continue
+      ajouts="$ajouts $p"
+    fi
+    vus="$vus $p"
+  done
+  # shellcheck disable=SC2086
+  if [ -n "$ajouts" ]; then
+    echo "ajout de :$ajouts"
+    apt-get install -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold $ajouts || return 0
+  fi
+  for p in $vus; do echo "$p" >> "$deja"; done
+}
+
+complete() { apt-get -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade; }
 
 case "${1:-}" in
   installer)
@@ -24,12 +54,29 @@ case "${1:-}" in
     # Copie du système, pour revenir en arrière si la mise à jour se passe mal (sans effet hors Btrfs).
     r=/usr/libexec/lumen-os/lumen-retour
     if [ -x "$r" ] && "$r" possible 2>/dev/null; then "$r" creer "Avant une mise à jour" || true; fi
-    apt-get -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade
+    if ! complete; then
+      # Le pilote NVIDIA officiel ne se fabrique pas toujours pour un nouveau noyau : il ne doit pas bloquer les mises à jour.
+      [ -n "$(dpkg-query -W -f '${db:Status-Status}' nvidia-kernel-dkms 2>/dev/null | grep -v not-installed)" ] || exit 1
+      echo "pilote NVIDIA officiel retiré : il empêchait la mise à jour"
+      /usr/libexec/lumen-os/lumen-pilotes libre
+      dpkg --force-confdef --force-confold --configure -a || true
+      complete
+    fi
     if [ -n "$paquet" ]; then apt-get install -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$paquet"; fi
+    complements || true
     if command -v flatpak >/dev/null 2>&1; then flatpak update --system -y --noninteractive || true; fi
     ;;
+  complements)
+    # Une mise à jour en cours s'en chargera elle-même.
+    if command -v fuser >/dev/null 2>&1 && fuser -s /var/lib/dpkg/lock-frontend 2>/dev/null; then exit 0; fi
+    complements
+    # Menu de démarrage écrit avant cette version : il lui manque l'affichage de secours.
+    if [ -f /boot/grub/grub.cfg ] && [ -x /etc/grub.d/42_lumen-secours ] && ! grep -q -- '--id lumen-secours' /boot/grub/grub.cfg; then update-grub; fi
+    # L'écran s'est ouvert : un prochain échec d'affichage aura droit à son redémarrage de secours.
+    if systemctl -q is-active display-manager.service 2>/dev/null && ! grep -qw nomodeset /proc/cmdline; then rm -f /var/lib/lumen-os/secours-affichage; fi
+    ;;
   *)
-    echo "usage : lumen-maj installer [paquet.deb SHA256]" >&2
+    echo "usage : lumen-maj installer [paquet.deb SHA256] | complements" >&2
     exit 64
     ;;
 esac
