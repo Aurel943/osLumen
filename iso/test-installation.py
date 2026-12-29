@@ -159,6 +159,12 @@ FIN""")
         self.ok(m.sh('ufw status | head -1').endswith('active'), 'pare-feu actif')
         self.ok('zram0' in m.sh('swapon --noheadings --show=NAME,PRIO'), 'mémoire compressée active')
 
+        # Matériel : ce que Debian ne fait que « recommander » et que l'image doit nommer.
+        attendus = ['/usr/lib/firmware/mediatek', '/usr/lib/firmware/regulatory.db', '/usr/share/alsa/ucm2/ucm.conf', '/usr/lib/*/spa-0.2/bluez5/libspa-bluez5.so']
+        if m.arch == 'amd64': attendus += ['/usr/lib/firmware/i915', '/usr/lib/firmware/xe', '/usr/lib/firmware/nvidia']
+        manque = [f for f in attendus if not m.sh(f'ls -d {f} >/dev/null 2>&1 && echo oui').endswith('oui')]
+        self.ok(not manque, f'micrologiciels et son du matériel réel présents {manque or ""}'.rstrip())
+
         # Ce que Lumen OS demande au système : modes d'alimentation, disques, micrologiciels, applis par défaut, vidéo de l'écran.
         def propriete(service: str, chemin: str, nom: str) -> str:
             return self.session(f'busctl --system get-property {service} {chemin} {service} {nom}')
