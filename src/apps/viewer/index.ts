@@ -54,7 +54,7 @@ export function initViewer(w: Win, path?: unknown): void {
   const show = async (n: Path) => {
     const t = ++token; p = n; w.arg = n;
     w.title(`${n.at(-1)} – Visionneuse`); im.alt = n.at(-1)!;
-    try { const u = await fs().readImage(n); if (t === token && /^(data:image\/|blob:|asset:|https?:)/.test(u)) { im.src = u; addRecent(n); } }
+    try { const u = await fs().readImage(n); if (t === token && /^(data:image\/|blob:|https?:)/.test(u)) { im.src = u; addRecent(n); } }
     catch (e) { if (t === token) { info.textContent = 'Image illisible'; im.hidden = true; toast('Lecture impossible', `${n.at(-1)} : ${(e as Error).message}`, 'error'); } }
   };
   /** Images du même dossier, pour passer de l'une à l'autre. */

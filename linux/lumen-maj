@@ -1,6 +1,6 @@
 #!/bin/sh
 # Mises à jour de Lumen OS, lancé avec pkexec par Paramètres > Mises à jour (une seule demande de mot de passe).
-#   lumen-maj installer [paquet.deb SHA256]   met à jour le système, puis installe la nouvelle version de Lumen OS.
+#   lumen-maj installer [paquet.deb SHA256 SIGNATURE]   met à jour le système, puis installe la nouvelle version de Lumen OS.
 #   lumen-maj complements                     pilotes et outils conseillés encore absents (lumen-complements.timer)
 set -eu
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C
@@ -44,9 +44,13 @@ case "${1:-}" in
       tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
       paquet="$tmp/lumen-os.deb"
       cp "$2" "$paquet"
-      chmod 755 "$tmp"; chmod 644 "$paquet"
       [ "$(sha256sum < "$paquet" | cut -d' ' -f1)" = "${3:-}" ] || { echo "le paquet a changé depuis sa vérification" >&2; exit 2; }
       [ "$(dpkg-deb -f "$paquet" Package)" = lumen-os ] || { echo "ce paquet n'est pas Lumen OS" >&2; exit 2; }
+      # Vérifié ici, et pas seulement par l’interface : seul un paquet signé par Lumen OS s’installe.
+      [ -n "${4:-}" ] || { echo "signature du paquet absente : redémarrez l’ordinateur, puis recommencez la mise à jour" >&2; exit 2; }
+      /usr/bin/lumen-os --verifier-paquet "$paquet" "$4" "$(dpkg-deb -f "$paquet" Version)" || exit 2
+      # Lisible par le compte d'apt, seulement une fois vérifié : la copie d'un fichier privé ne doit pas être montrée.
+      chmod 755 "$tmp"; chmod 644 "$paquet"
     fi
     # Mise à jour précédente coupée en route (courant, arrêt) : elle est d'abord terminée, sinon apt refuse tout.
     dpkg --force-confdef --force-confold --configure -a || true
@@ -76,7 +80,7 @@ case "${1:-}" in
     if systemctl -q is-active display-manager.service 2>/dev/null && ! grep -qw nomodeset /proc/cmdline; then rm -f /var/lib/lumen-os/secours-affichage; fi
     ;;
   *)
-    echo "usage : lumen-maj installer [paquet.deb SHA256] | complements" >&2
+    echo "usage : lumen-maj installer [paquet.deb SHA256 SIGNATURE] | complements" >&2
     exit 64
     ;;
 esac

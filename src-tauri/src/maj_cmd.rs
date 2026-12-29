@@ -142,8 +142,36 @@ fn pubkey(app: &tauri::AppHandle) -> Option<String> {
     app.config().plugins.0.get("updater")?["pubkey"].as_str().map(str::to_string)
 }
 
+/// Clé publique fixée à la compilation : la vérification faite en administrateur ne lit rien que la personne puisse changer.
+fn cle_livree() -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).ok()?;
+    v["plugins"]["updater"]["pubkey"].as_str().map(str::to_string)
+}
+
+/// Numéro d'un paquet d'après sa version (« 1.1.90 »).
+fn numero(version: &str) -> Option<u32> { version.strip_prefix("1.1.")?.parse().ok() }
+
+fn verifier(paquet: &[u8], sig: &str, version: &str, cle: &str, actuel: Option<u32>) -> Result<(), String> {
+    let n = numero(version).ok_or("version du paquet non reconnue")?;
+    if actuel.is_some_and(|a| n <= a) { return Err("ce paquet n’est pas plus récent que la version installée".into()); }
+    check_signature(paquet, sig, cle, n)
+}
+
+/// « lumen-os --verifier-paquet PAQUET SIGNATURE VERSION », lancé par lumen-maj avec les droits d'administrateur sur sa
+/// propre copie : seul un paquet signé par Lumen OS et plus récent s'installe, quel que soit le programme qui le demande.
+pub fn client() -> Option<i32> {
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    if a.first().map(String::as_str) != Some("--verifier-paquet") { return None; }
+    let r = match a.as_slice() {
+        [_, p, sig, version] => std::fs::read(p).map_err(|e| e.to_string())
+            .and_then(|d| verifier(&d, sig, version, &cle_livree().ok_or("clé de vérification absente")?, build_number())),
+        _ => Err("usage : lumen-os --verifier-paquet PAQUET SIGNATURE VERSION".into()),
+    };
+    Some(match r { Ok(()) => 0, Err(e) => { eprintln!("{e}"); 2 } })
+}
+
 /// Télécharge la nouvelle version de Lumen OS et vérifie qu'elle vient bien de Lumen OS et n'a pas été modifiée.
-fn download_lumen(dir: &Path, pubkey: &str) -> Result<PathBuf, String> {
+fn download_lumen(dir: &Path, pubkey: &str) -> Result<(PathBuf, String), String> {
     let j = fetch(&format!("https://api.github.com/repos/{REPO}/releases/latest"), None, 20)?;
     let (n, _, asset) = parse_release(&j, deb_arch()).ok_or("réponse inattendue du serveur des versions")?;
     if build_number().is_some_and(|b| b >= n) { return Err("Lumen OS est déjà à jour".into()); }
@@ -163,7 +191,7 @@ fn download_lumen(dir: &Path, pubkey: &str) -> Result<PathBuf, String> {
         let _ = std::fs::remove_file(&p);
         return Err(e);
     }
-    Ok(p)
+    Ok((p, sig.trim().to_string()))
 }
 
 /// Installe les mises à jour du système, et la nouvelle version de Lumen OS si `lumen`. Demande le mot de passe une fois.
@@ -177,11 +205,12 @@ pub async fn updates_install(app: tauri::AppHandle, lumen: bool) -> Result<(), S
     tauri::async_runtime::spawn_blocking(move || {
         let deb = if lumen { Some(download_lumen(&cache.join("maj"), &key)?) } else { None };
         let mut args = vec![HELPER.to_string(), "installer".into()];
-        // L'empreinte est revérifiée par lumen-maj sur sa propre copie : personne n'a pu échanger le paquet entre-temps.
-        if let Some(d) = &deb { args.push(d.to_string_lossy().into_owned()); args.push(sha256(d)?); }
+        // Empreinte et signature sont revérifiées par lumen-maj sur sa propre copie : personne n'a pu échanger le paquet
+        // entre-temps, et aucun autre programme ne peut lui faire installer le sien.
+        if let Some((d, sig)) = &deb { args.extend([d.to_string_lossy().into_owned(), sha256(d)?, sig.clone()]); }
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
         let o = run_for("pkexec", &refs, 3600)?;
-        if let Some(d) = &deb { let _ = std::fs::remove_file(d); }
+        if let Some((d, _)) = &deb { let _ = std::fs::remove_file(d); }
         // Applis de la Boutique installées pour l'utilisateur : sans mot de passe.
         if which("flatpak").is_some() { let _ = run_for("flatpak", &["update", "--user", "-y", "--noninteractive"], 1800); }
         match o.status.code() {
@@ -221,8 +250,14 @@ mod tests {
         assert!(check_signature(b"paquet modifie\n", SIG, KEY, 60).is_err());
         assert!(check_signature(deb, SIG, KEY, 61).is_err());
         assert!(check_signature(deb, "", KEY, 60).is_err());
-        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        assert!(check_signature(deb, SIG, conf["plugins"]["updater"]["pubkey"].as_str().unwrap(), 60).is_err_and(|e| e.contains("signature")));
+        assert!(check_signature(deb, SIG, &cle_livree().unwrap(), 60).is_err_and(|e| e.contains("signature")));
+        // Ce que lumen-maj demande en administrateur.
+        assert_eq!(verifier(deb, SIG, "1.1.60", KEY, Some(59)), Ok(()));
+        assert_eq!(verifier(deb, SIG, "1.1.60", KEY, None), Ok(()));
+        assert!(verifier(deb, SIG, "1.1.60", KEY, Some(60)).is_err_and(|e| e.contains("récent")), "jamais de retour à une version plus ancienne");
+        assert!(verifier(deb, SIG, "1.1.61", KEY, Some(59)).is_err(), "version changée dans le paquet");
+        assert!(verifier(b"autre", SIG, "1.1.60", KEY, Some(59)).is_err() && verifier(deb, "", "1.1.60", KEY, Some(59)).is_err());
+        for v in ["", "2.0.60", "1.1.60-1", "1.1."] { assert!(verifier(deb, SIG, v, KEY, None).is_err(), "{v}"); }
     }
 
     #[test]
