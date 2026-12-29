@@ -155,7 +155,7 @@ export function initFiles(w: Win, start?: unknown): void {
     const s = items.filter(i => sel.has(i.key)), size = s.reduce((a, i) => a + i.size, 0);
     const picks = !s.length ? '' : s.length === 1 ? ` · « ${s[0].e.name} » sélectionné${s[0].e.dir ? '' : ` (${bytes(size)})`}` : ` · ${s.length} sélectionnés${size ? ` (${bytes(size)})` : ''}`;
     const clip = getClip();
-    stat.textContent = `${query && items.length >= FOUND ? `${FOUND} premiers résultats` : many(items.length)}${picks}${clip ? ` · ${clip.items.length === 1 ? `« ${clip.items[0].at(-1)} » ${clip.cut ? 'coupé' : 'copié'}` : `${many(clip.items.length)} ${clip.cut ? 'coupés' : 'copiés'}`}` : ''}`;
+    stat.textContent = `${query && items.length >= FOUND ? `${FOUND} premiers résultats` : many(items.length)}${picks}${clip?.items.length ? ` · ${clip.items.length === 1 ? `« ${clip.items[0].at(-1)} » ${clip.cut ? 'coupé' : 'copié'}` : `${many(clip.items.length)} ${clip.cut ? 'coupés' : 'copiés'}`}` : ''}`;
     btn('del').textContent = s.length && removalKind(path(s[0].key)) === 'deleted' ? 'Supprimer définitivement' : 'Supprimer';
     btn('ren').disabled = sel.size !== 1; btn('del').disabled = !sel.size;
     const u = undoLabel(), b = btn('undo');

@@ -5,7 +5,9 @@ import { oublier } from '../../core/historique';
 import { fs, setFS, FsError, type Path } from '../../fs';
 import { createBrowserFS } from '../../fs/browser';
 import { nomLibre, prevoir } from './conflits';
-import { put } from './echange';
+import { getClip, paste, put, take } from './echange';
+import { emit } from '../../core/bus';
+import * as presse from '../../system/presse';
 import { decaler, detacher, epingler, estFavori, favoris } from './favoris';
 import { reste, transferer } from './transfert';
 import { undo, undoRename } from '../undo';
@@ -76,6 +78,25 @@ describe('nom déjà pris', () => {
     expect(nomLibre(['a.txt'], 'a.txt', true, false)).toBe('a (2).txt');
     expect(nomLibre(['v1.2'], 'v1.2', true, true)).toBe('v1.2 (2)');
     expect(nomLibre(['a.txt'], 'a.txt', false, false)).toBe('a - Copie.txt');
+  });
+});
+
+describe('presse-papiers des fichiers', () => {
+  it('coupé puis collé : vidé après l’arrivée ; question annulée : on peut recoller', async () => {
+    const vider = vi.spyOn(presse, 'vider');
+    take([[...A, 'x.txt']], true);
+    let p = paste(B); await repondre('[data-non]'); expect(await p).toEqual([]);
+    expect([getClip()?.items, vider.mock.calls.length]).toEqual([[[...A, 'x.txt']], 0]);
+    p = paste(B); await repondre('[data-r=garder]'); expect((await p).length).toBe(1);
+    expect([getClip(), vider.mock.calls.length]).toEqual([null, 1]);
+    vider.mockRestore();
+  });
+  it('un texte copié pendant le déplacement n’est pas effacé', async () => {
+    const vider = vi.spyOn(presse, 'vider');
+    take([[...A, 'x.txt']], true);
+    const p = paste(B); emit('presse', { genre: 'texte', texte: 'mot' }); await repondre('[data-r=garder]'); await p;
+    expect(vider).not.toHaveBeenCalled();
+    vider.mockRestore();
   });
 });
 

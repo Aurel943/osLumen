@@ -55,7 +55,7 @@ export const SHORTCUTS: [string, string, string, Action][] = [
   ['u', 'Ctrl + Alt + U', 'Annuler un geste récent (réglage, fenêtre fermée, fichier…)', () => openApp('historique')],
   ['j', 'Ctrl + Alt + J', 'Émojis', () => toggleEmojis(ext && !ext.label ? ext.id : 0)],
   ['k', 'Ctrl + Alt + K', 'Clavier à l’écran', () => toggleClavier()],
-  ['v', 'Ctrl + Alt + V', 'Historique du presse-papiers', () => toggleClipboard()],
+  ['v', 'Ctrl + Alt + V', 'Historique du presse-papiers', () => toggleClipboard(ext && !ext.label ? ext.id : 0)],
   ['r', 'Ctrl + Alt + R', 'Enregistrer l’écran en vidéo, ou arrêter l’enregistrement', basculer],
   ['l', 'Ctrl + Alt + L', 'Verrouiller', lock]
 ];
