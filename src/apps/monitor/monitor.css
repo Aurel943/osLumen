@@ -5,7 +5,7 @@
 .mon h4{margin:0;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
 .mon .big{font-size:26px;font-weight:650;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mon .big.sm{font-size:18px;white-space:normal}
-.mon .big.ok{color:#2a9d8f}.mon .big.ko{color:#e0607e}
+.mon .big.ok{color:var(--ok)}.mon .big.ko{color:var(--dgr)}
 .mon small{color:var(--mut);font-size:12px;overflow-wrap:anywhere}
 .mon .spark{width:100%;height:40px;display:block}
 .mon .spark polyline{fill:none;stroke:var(--ac);stroke-width:calc(2px / var(--z, 1));stroke-linejoin:round}
@@ -23,9 +23,9 @@
 .mon .tr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mon .tr button{border:1px solid var(--line);background:var(--win);color:inherit;border-radius:6px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
 .mon .tr button:hover{background:var(--hov)}
-.mon .tr button.danger{color:#e0607e}
+.mon .tr button.danger{color:var(--dgr)}
 .mon .note{margin:16px 0 0;color:var(--mut);font-size:13px;line-height:1.5}
-.mon .note a{color:var(--ac)}
+.mon .note a{color:var(--act)}
 .mon .tr.jl{grid-template-columns:96px 110px minmax(0,1fr);font-size:12.5px}
 .mon .tr.jl .msg{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mon .jbtn{display:flex;gap:8px;justify-content:flex-end;margin:8px 0 0}

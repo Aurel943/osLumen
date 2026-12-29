@@ -1,6 +1,6 @@
 #bar{position:fixed;left:0;right:0;bottom:0;height:48px;z-index:9000;display:flex;align-items:center;background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);border-top:1px solid var(--line)}
 #mid{flex:1;display:flex;justify-content:center;align-items:center;gap:2px;overflow:hidden;padding:0 6px}
-#apps{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+#apps{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:none}
 .tbtn{position:relative;width:44px;height:42px;flex:none;display:grid;place-items:center;border-radius:6px;transition:background .12s}
 .tbtn:hover{background:var(--hov)}
 .tbtn:active .ico{transform:scale(.9)}
@@ -10,7 +10,9 @@
 .tbtn.act i{width:16px;background:var(--ac)}
 #start .logo{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--ac);color:#fff}
 #start .logo svg,#boot svg,#lock .lg svg{width:70%;height:70%}
-#srch svg,#tvb svg,.tray svg,#qs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1));stroke-linecap:round;stroke-linejoin:round}
+.tbtn[hidden],.tsep[hidden]{display:none}
+#plus{position:relative}
+#srch svg,#tvb svg,#plus svg,.tray svg,#qs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1));stroke-linecap:round;stroke-linejoin:round}
 .tray{display:flex;align-items:center;gap:2px;flex:none;align-self:stretch}
 .tray>button{height:40px;border-radius:6px;padding:0 9px;display:flex;align-items:center;gap:8px}
 .tray>button:hover{background:var(--hov)}

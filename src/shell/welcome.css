@@ -13,7 +13,7 @@
 #welcome footer li.on{background:var(--ac);width:22px;border-radius:4px}
 #welcome button.b,#welcome select,#welcome input{padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit}
 #welcome button.b:hover{background:var(--hov)}
-#welcome button.pri{background:var(--ac);border-color:transparent;color:#fff}
+#welcome button.pri{background:var(--ac);border-color:transparent;color:var(--acink)}
 #welcome button.b.pri:hover{background:color-mix(in srgb,var(--ac) 86%,#000)}
 #welcome button:disabled{opacity:.6}
 #welcome ul{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--win2)}
@@ -23,7 +23,7 @@
 #welcome ul small{display:block;color:var(--mut);margin-top:2px}
 #welcome ul form{display:flex;gap:8px;width:100%}
 #welcome ul form input{flex:1;min-width:0}
-#welcome .okk{color:#2a9d8f;font-weight:600}
+#welcome .okk{color:var(--ok);font-weight:600}
 #welcome h2{margin:22px 0 10px;font-size:15px}
 #welcome .themes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 #welcome .themes button{padding:14px;border-radius:10px;border:2px solid var(--line);background:var(--win2);color:var(--ink);font:inherit}

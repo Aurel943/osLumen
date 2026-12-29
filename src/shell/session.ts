@@ -1,5 +1,6 @@
 import { $ } from '../core/dom';
 import { emit } from '../core/bus';
+import { store } from '../core/store';
 import { inTauri } from '../core/env';
 import { DEFAULTS, S, saveS } from '../settings/state';
 import { W, close, focusInside, getActive } from '../wm/wm';
@@ -44,6 +45,13 @@ async function release(password?: string): Promise<boolean> {
   enter(); return true;
 }
 
+/** Mot de bienvenue : une seule fois, pas à chaque ouverture. */
+function premiereFois(): void {
+  if (store.get('bienvenue', false)) return;
+  store.set('bienvenue', true);
+  toast('Bienvenue sur Lumen OS', 'Double-cliquez une icône ou ouvrez le menu Démarrer.');
+}
+
 function enter(): void {
   setInert(false);
   $('#lock').classList.remove('ask');
@@ -53,7 +61,7 @@ function enter(): void {
     restoreSession();
     isLive().then(live => setTimeout(() => live
       ? toast('Bienvenue dans l’essai de Lumen OS', 'Rien n’est modifié sur cet ordinateur. Pour garder Lumen OS, double-cliquez sur « Installer Lumen OS ».')
-      : toast('Bienvenue sur Lumen OS', 'Double-cliquez une icône ou ouvrez le menu Démarrer.'), 600));
+      : premiereFois(), 600));
   }
 }
 

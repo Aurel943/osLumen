@@ -4,4 +4,4 @@
 .ringc p{margin:4px 0 14px;color:var(--mut)}
 .ringc div{display:flex;gap:8px;justify-content:center}
 .ringc button{padding:8px 18px;border-radius:6px;background:var(--hov)}
-.ringc .pri{background:var(--ac);color:#fff}
+.ringc .pri{background:var(--ac);color:var(--acink)}

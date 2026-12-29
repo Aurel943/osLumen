@@ -8,7 +8,7 @@
 .sec h3{margin:22px 0 8px;font-size:15px}
 .sec h3 span{font-weight:400}
 .sec .mut{color:var(--mut)}
-.sec .ko{color:#d93f3f}
+.sec .ko{color:var(--dgr)}
 .sec .note{margin:12px 0 0;padding:10px 14px;border-radius:8px;background:var(--win2);border:1px solid var(--line);font-size:13px}
 .sec ul{list-style:none;margin:0;padding:0;background:var(--win2);border:1px solid var(--line);border-radius:8px}
 .sec li{display:flex;align-items:center;gap:12px;padding:10px 14px}
@@ -30,6 +30,6 @@
 .sec .acts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
 .sec button:not(.tg),.sec select{padding:6px 14px;border-radius:6px;border:1px solid var(--line);background:var(--win);color:var(--ink);font:inherit}
 .sec button:not(.tg):hover{background:var(--hov)}
-.sec button.pri{background:var(--ac);color:#fff;border-color:transparent}
+.sec button.pri{background:var(--ac);color:var(--acink);border-color:transparent}
 .sec button:disabled{opacity:.6}
 .sec .foot{margin:22px 0 0;font-size:12.5px}

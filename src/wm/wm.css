@@ -29,7 +29,7 @@
 .dlg input{width:100%;font-size:16px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--win2)}
 .avec fieldset{border:0;margin:0;padding:0;max-height:220px;overflow:auto;display:grid;gap:2px}.avec label{display:flex;align-items:center;gap:10px;padding:8px;border-radius:6px}.avec label:hover{background:var(--hov)}.avec input{width:auto;accent-color:var(--ac)}.avec .tj{margin-top:8px;border-top:1px solid var(--line);border-radius:0;padding-top:12px}
 .dlg div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:14px}
-.pri.danger{background:#c9372c}
+.pri.danger{background:#c9372c;color:#fff}
 .dlg .ghost:hover{background:var(--line)}
 .dlg form{overflow-wrap:anywhere}
 .ghost{padding:7px 14px;border-radius:6px;background:var(--hov)}

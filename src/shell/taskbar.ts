@@ -15,6 +15,7 @@ import { appliDe, demarre, estInstallee, existe, extIco, icoAppli, nomAppli, ouv
 import { WEB, webAction, lastWeb, openWeb } from '../system/webwin';
 import { inTauri } from '../core/env';
 import { toggleTaskView } from './taskview';
+import { montres } from './debord';
 
 interface Bouton { cle: string; cls: string; nom: string; html: string; app?: string; ext?: number; bulle: string }
 
@@ -67,6 +68,28 @@ export function renderBar(): void {
     return { cle: 'a' + a, app: a, cls: `tbtn${n ? ' run' : ''}${act ? ' act' : ''}${n > 1 ? ' multi' : ''}`, nom: APPS[a].n + (n > 1 ? `, ${n} fenêtres` : ''), html: ico(a, 26) + '<i></i>', bulle: mine.length ? '' : APPS[a].n };
   });
   accorder($('#apps'), [...l, ...extButtons()]);
+  ajuster();
+}
+
+/** Barre trop courte pour toutes les applis : les dernières passent derrière « Autres applis », jamais celle qu'on utilise. */
+function ajuster(): void {
+  const mid = $('#mid'), plus = $('#plus'), l = $$('#apps .tbtn');
+  const pris = [...mid.children].filter(e => e !== plus && e.id !== 'apps' && (e as HTMLElement).offsetWidth).reduce((n, e) => n + (e as HTMLElement).offsetWidth + 2, 12);
+  const sep = document.querySelector<HTMLElement>('#apps .tsep');
+  const vus = montres(l.length, mid.clientWidth ? Math.max(1, mid.clientWidth - pris - (sep ? 11 : 0)) : 0, l.findIndex(b => b.classList.contains('act')));
+  l.forEach((b, i) => { b.hidden = !vus.has(i); });
+  const caches = l.filter(b => b.hidden);
+  if (sep) sep.hidden = caches.length > 0;
+  plus.hidden = !caches.length;
+  plus.classList.toggle('run', caches.some(b => b.classList.contains('run')));
+  const nom = `Autres applis (${caches.length})`;
+  if (plus.title !== nom) { plus.title = nom; plus.setAttribute('aria-label', nom); }
+}
+/** Liste des applis qui n'ont pas trouvé de place : un choix fait comme un clic sur leur bouton. */
+function menuPlus(): void {
+  const r = $('#plus').getBoundingClientRect();
+  menu(r.left, r.top - 6, $$('#apps .tbtn').filter(b => b.hidden).map((b): MenuItem => [
+    (b.getAttribute('aria-label') ?? '').slice(0, 45), () => b.click(), { ic: b.querySelector('.ico')?.outerHTML, on: b.classList.contains('run') }]), true);
 }
 
 /** Menu d'une fenêtre d'une autre appli : barre des tâches et vue des tâches. */
@@ -194,7 +217,7 @@ function initReorder(apps: HTMLElement): void {
       if (!on) {
         if (Math.abs(dx) < 7) return;
         on = true; hidePreview(); b.setPointerCapture(e.pointerId);
-        voisins = $$('[data-app]', apps); i0 = voisins.indexOf(b);
+        voisins = $$('[data-app]', apps).filter(v => !v.hidden); i0 = voisins.indexOf(b);
         apps.classList.add('ordre'); b.classList.add('tire');
       }
       if (!img) img = requestAnimationFrame(dessiner);
@@ -205,7 +228,7 @@ function initReorder(apps: HTMLElement): void {
       cancelAnimationFrame(img); if (garder) dessiner();
       apps.classList.remove('ordre'); b.classList.remove('tire'); voisins.forEach(v => { v.style.transform = ''; });
       avalerClic();
-      if (garder && but !== i0) pin(a, but);
+      if (garder && but !== i0) pin(a, $$('[data-app]', apps).indexOf(voisins[but]));
     };
     const up = () => fin(true), annuler = () => fin(false);
     addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', annuler);
@@ -292,6 +315,9 @@ export function initTaskbar(): void {
   for (const ev of ['wm:change', 'ext:change', 'desk', 'epingles', 'applis', 'espaces'] as const) on(ev, bientot);
   // Une fenêtre a été montrée depuis « Afficher le bureau » : la fois suivante réduit de nouveau.
   on('wm:change', () => { if (!enCours && cachees && deskWins().some(w => !isMin(w))) cachees = null; });
+  new ResizeObserver(bientot).observe($('#mid'));
+  $('#plus').innerHTML = `<svg viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="2.6"/></svg><i></i>`;
+  $('#plus').onclick = menuPlus;
   // Applis de l'ordinateur : la liste donne leur nom et leur icône à celles qui sont épinglées.
   void installedApps();
   $('#showd').onclick = showDesktop;

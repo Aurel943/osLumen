@@ -9,6 +9,8 @@ export interface MenuOpt {
   on?: boolean;
   /** Action qui efface : en rouge. */
   rouge?: boolean;
+  /** Icône (HTML sûr, venu de Lumen). */
+  ic?: string;
 }
 export type MenuItem = [string, () => void, MenuOpt?] | '-';
 
@@ -27,16 +29,17 @@ export function closeMenu(rendre = false): void {
   avant = null;
 }
 
-/** Ouvre le menu contextuel en (x, y), gardé dans l'écran. '-' ajoute un séparateur. Flèches, Entrée, Échap et première lettre au clavier. */
-export function menu(x: number, y: number, items: MenuItem[]): void {
+/** Ouvre le menu contextuel en (x, y), gardé dans l'écran. '-' ajoute un séparateur. Flèches, Entrée, Échap et première lettre au clavier. `dessus` : y est le bas du menu. */
+export function menu(x: number, y: number, items: MenuItem[], dessus = false): void {
   const m = $('#ctx'), l = ranger(items);
   if (m.hidden) avant = document.activeElement as HTMLElement | null;
   m.innerHTML = l.map((it, i) => it === '-' ? '<hr>'
-    : `<button data-i="${i}" role="menuitem" tabindex="-1"${it[2]?.off ? ' disabled' : ''}${it[2]?.rouge ? ' class="rouge"' : ''}>${it[2]?.on !== undefined ? `<i>${it[2].on ? '✓' : ''}</i>` : ''}<span>${esc(it[0])}</span>${it[2]?.k ? `<kbd>${esc(it[2].k)}</kbd>` : ''}</button>`).join('');
+    : `<button data-i="${i}" role="menuitem" tabindex="-1"${it[2]?.off ? ' disabled' : ''}${it[2]?.rouge ? ' class="rouge"' : ''}>${it[2]?.on !== undefined ? `<i>${it[2].on ? '✓' : ''}</i>` : ''}${it[2]?.ic ?? ''}<span>${esc(it[0])}</span>${it[2]?.k ? `<kbd>${esc(it[2].k)}</kbd>` : ''}</button>`).join('');
   m.hidden = false; m.tabIndex = -1;
   // Mesuré au coin de l'écran : près du bord droit, il se tasserait.
   m.style.left = m.style.top = '0px';
   const w = m.offsetWidth, t = m.offsetHeight;
+  if (dessus) y -= t;
   m.style.left = Math.max(6, x + w > innerWidth - 6 ? Math.min(x - w, innerWidth - w - 6) : x) + 'px';
   m.style.top = Math.max(6, y + t > innerHeight - 6 ? Math.min(y, innerHeight - t - 6) : y) + 'px';
   m.scrollTop = 0;

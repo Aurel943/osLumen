@@ -38,6 +38,11 @@ fn rgb(c: &str) -> [f64; 3] {
     let n = u32::from_str_radix(c.trim_start_matches('#'), 16).unwrap_or(0xff7a59);
     [(n >> 16 & 255) as f64, (n >> 8 & 255) as f64, (n & 255) as f64]
 }
+/// Texte lisible sur une couleur : blanc, ou foncé quand le blanc s'y perd (même règle que `surAccent` dans l'interface).
+fn sur_accent(c: &str) -> &'static str {
+    let l = rgb(c).map(|v| { let v = v / 255.0; if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } });
+    if 1.05 / (0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] + 0.05) < 3.0 { "#1b1d21" } else { "#ffffff" }
+}
 /// Mélange de deux couleurs, `p` de la première (comme color-mix dans l'interface).
 fn melange(a: &str, b: &str, p: f64) -> String {
     let (a, b) = (rgb(a), rgb(b));
@@ -103,8 +108,7 @@ pub fn theme_gtk(a: &Apparence, pct: u32, interne: bool) -> String {
     let survol = melange(encre, win, 0.09);
     let titre = melange(acc, win2, if a.contraste { 0.0 } else { 0.09 });
     // Texte lisible sur l'accent, clair ou foncé.
-    let lum = { let c = rgb(acc); c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114 };
-    let sur = if lum > 170.0 { "#1b1d21" } else { "#ffffff" };
+    let sur = sur_accent(acc);
     // Pas d'arrondi sur les menus et les bulles : sans gestionnaire de transparence, leurs coins seraient noirs.
     let (r, h, v, b) = (u(6), u(12), u(6), if a.contraste { 2 } else { 1 });
     let (tb, ic, bt) = (u(38), u(16), u(46));
@@ -299,6 +303,11 @@ mod tests {
         // Bouton Réduire : une ligne pleine, au milieu.
         let (_, i) = xbm("t", 8, |_, y| y as u32 == 3);
         assert!(i.contains("{\n0x00, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00"));
+    }
+
+    #[test]
+    fn texte_lisible_sur_l_accent() {
+        assert_eq!(["#ff7a59", "#d9a400", "#3d8bfd", "#2a9d8f"].map(sur_accent), ["#1b1d21", "#1b1d21", "#ffffff", "#ffffff"]);
     }
 
     #[test]

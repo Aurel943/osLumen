@@ -1,6 +1,6 @@
 .pt{display:flex;flex-direction:column;height:100%}
 .pt [hidden]{display:none!important}
-.pt .pri{background:var(--ac);color:#fff}
+.pt .pri{background:var(--ac);color:var(--acink)}
 .pt .pri:hover{background:var(--ac)!important;filter:brightness(1.06)}
 .tools{display:flex;gap:2px;margin-right:6px}
 .tools button{padding:6px;border-radius:6px}

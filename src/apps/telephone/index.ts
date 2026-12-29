@@ -9,7 +9,7 @@ import { adresse, relier, type Lien, type Nouvelle } from '../../system/telephon
 import { servirDemo } from '../../telephone/demo';
 import { remember } from '../../shell/clipboard';
 import { toast } from '../../shell/toast';
-import { openApp, type Win } from '../../wm/wm';
+import { getActive, openApp, type Win } from '../../wm/wm';
 import { choisir } from '../choisir';
 import { openFile } from '../openFile';
 import { undoCreate } from '../undo';
@@ -44,7 +44,7 @@ export function initTelephone(w: Win, arg?: unknown): void {
     return li;
   };
   const nouvelle = (n: Nouvelle) => {
-    if (n.t === 'arrive') { relie = n.nom; dire.textContent = `« ${n.nom} » est relié`; dire.classList.add('ok'); toast('Téléphone relié', n.nom); }
+    if (n.t === 'arrive') { relie = n.nom; dire.textContent = `« ${n.nom} » est relié`; dire.classList.add('ok'); /* La fenêtre le dit déjà quand on la regarde. */ if (getActive() !== w) toast('Téléphone relié', n.nom); }
     else if (n.t === 'texte') {
       const li = h('li', 'txt', `<div><p>${esc(n.texte)}</p><small>Texte du téléphone</small></div>${estLien(n.texte) ? '<button type="button" data-o>Ouvrir</button>' : ''}<button type="button" data-c>Copier</button>`);
       $('[data-c]', li).onclick = () => { remember(n.texte); void navigator.clipboard?.writeText(n.texte).catch(() => {}); toast('Texte copié', 'Ctrl + V pour coller', null); };
