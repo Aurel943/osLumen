@@ -4,6 +4,7 @@ import { $ } from '../core/dom';
 import { S, Q } from './state';
 import { accentActuel, fondActuel } from './espaces';
 import { fondCSS } from './image';
+import { margesApplis, poserBarre } from './barre';
 import { surAccent } from './lisible';
 import { setZoom } from '../system/controls';
 import { inTauri } from '../core/env';
@@ -53,6 +54,7 @@ export function apply(): void {
   document.body.classList.toggle('contrast', S.contrast);
   // Appli de bureau : vrai zoom de la page (textes, icônes, fenêtres), les coordonnées restent justes.
   if (S.zoom !== zoomed) { zoomed = S.zoom; setZoom(S.zoom / 100).catch(() => { /* zoom refusé */ }); }
+  poserBarre();
   void autresApplis(mode === 'dark');
   $('#tWifi').classList.toggle('off', !navigator.onLine);
   $('#usrN').textContent = S.user; peindreAvatar($('#avL'));
@@ -64,7 +66,8 @@ let envoye = '';
 /** Session Lumen OS : les autres applis prennent le même thème, la même couleur et la même taille. */
 async function autresApplis(sombre: boolean): Promise<void> {
   if (!inTauri()) return;
-  const a = { sombre, accent: S.accent, zoom: S.zoom, barre: Math.round(48 * S.zoom / 100), contraste: S.contrast }, s = JSON.stringify(a);
+  const m = margesApplis(), px = (n: number) => Math.round(n * S.zoom / 100);
+  const a = { sombre, accent: S.accent, zoom: S.zoom, marges: { haut: px(m.haut), droite: px(m.droite), bas: px(m.bas), gauche: px(m.gauche) }, contraste: S.contrast }, s = JSON.stringify(a);
   if (s === envoye) return;
   envoye = s;
   const { invoke } = await import('@tauri-apps/api/core');

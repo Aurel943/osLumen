@@ -1,4 +1,4 @@
-#tview{position:fixed;inset:0 0 48px;z-index:9150;background:rgba(0,0,0,.42);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);display:flex;justify-content:center;align-items:stretch;padding:28px 24px 18px;animation:tvIn .16s ease-out;color:#fff}
+#tview{position:fixed;inset:var(--eh) var(--ed) var(--eb) var(--eg);z-index:9150;background:rgba(0,0,0,.42);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);display:flex;justify-content:center;align-items:stretch;padding:28px 24px 18px;animation:tvIn .16s ease-out;color:#fff}
 @keyframes tvIn{from{opacity:0}}
 #tview .tv-in{display:flex;flex-direction:column;gap:14px;width:min(1100px,100%)}
 #tview h2{margin:0;font-size:20px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.4)}

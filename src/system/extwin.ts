@@ -5,8 +5,8 @@
  */
 import { emit, on } from '../core/bus';
 import { inTauri } from '../core/env';
-import { $ } from '../core/dom';
 import { annonce } from '../shell/toast';
+import { margesApplis } from '../settings/barre';
 import { isSession } from './controls';
 import { lock } from '../shell/session';
 import { blurActive, curDesk, deskCount, ensureDesks, focus, getActive, setNext, showSnap, switchDesk, topWin, type Win } from '../wm/wm';
@@ -78,8 +78,9 @@ let ecrans: Rect[] = [];
 /** Partie utile d'un écran, en pixels : le principal garde sa barre des tâches. */
 function utile(e: Rect): Rect {
   const p = ecrans[0], principal = !p || (p.x === e.x && p.y === e.y);
-  const barre = principal ? Math.round($('#bar').offsetHeight * e.w / innerWidth) : 0;
-  return { ...e, h: e.h - barre };
+  if (!principal) return e;
+  const m = margesApplis(), k = e.w / innerWidth, px = (n: number) => Math.round(n * k);
+  return { x: e.x + px(m.gauche), y: e.y + px(m.haut), w: e.w - px(m.gauche + m.droite), h: e.h - px(m.haut + m.bas) };
 }
 const ecranDe = (w: Rect): Rect => ecrans.find(e => w.x + w.w / 2 >= e.x && w.x + w.w / 2 < e.x + e.w && w.y + 10 >= e.y && w.y + 10 < e.y + e.h) ?? ecrans[0] ?? { x: 0, y: 0, w: innerWidth, h: innerHeight };
 const placer = (id: number, r: Rect) => invoke('ext_place', { id, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) }).catch(() => { /* fermée */ }).finally(poll);
@@ -168,11 +169,10 @@ export async function initExtWindows(): Promise<void> {
     monter(id); blurActive(); emit('ext:active', id); void poll();
   });
   await listen<Glisse>('lumen:glisse', e => glisse(e.payload));
-  await listen('lumen:ecrans', async () => {
-    await relireEcrans();
-    // Écran changé : les fenêtres ancrées reprennent leur place sur la nouvelle taille.
-    for (const [id, p] of PLACE) { const w = TOPS.find(x => x.id === id); if (w) extSnap(w, p.zone); }
-  });
+  // Écran ou barre des tâches changés : les fenêtres ancrées reprennent leur place dans ce qui reste.
+  const replacer = () => { for (const [id, p] of PLACE) { const w = TOPS.find(x => x.id === id); if (w) extSnap(w, p.zone); } };
+  await listen('lumen:ecrans', async () => { await relireEcrans(); replacer(); });
+  on('barre', replacer);
   void poll(); setInterval(poll, 5000);
   await listen<{ app: string; summary: string; body: string }>('lumen:notif', e => {
     const n = e.payload;

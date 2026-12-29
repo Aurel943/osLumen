@@ -202,7 +202,7 @@ function viserBarre(w: Win): void {
   const b = document.querySelector(`#apps [data-app="${w.app}"]:not([hidden]),#plus:not([hidden])`)?.getBoundingClientRect(), r = w.el.getBoundingClientRect();
   if (!b?.width || !r.width) return;
   w.el.style.setProperty('--mx', Math.round(b.x + b.width / 2 - r.x - r.width / 2) + 'px');
-  w.el.style.setProperty('--my', Math.round(b.y - r.y - r.height / 2) + 'px');
+  w.el.style.setProperty('--my', Math.round(b.y + b.height / 2 - r.y - r.height / 2) + 'px');
 }
 export function restore(w: Win): void { w.el.classList.remove('min'); focus(w); focusInside(w); }
 export function toggleMax(w: Win): void {

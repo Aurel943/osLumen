@@ -1,4 +1,4 @@
-#quick{right:8px;width:min(360px,calc(100vw - 16px));padding:18px}
+#quick{right:calc(var(--ed) + 8px);width:min(360px,calc(100vw - 16px - var(--eg) - var(--ed)));max-height:calc(100vh - var(--eh) - var(--eb) - 22px);overflow:auto;padding:18px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .tile{display:flex;flex-direction:column;gap:6px;align-items:center;font-size:13px}
 .tile b{width:100%;height:48px;border-radius:8px;display:grid;place-items:center;background:var(--hov);border:1px solid var(--line);transition:background .15s}

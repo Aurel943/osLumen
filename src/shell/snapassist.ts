@@ -20,10 +20,10 @@ function proposer(id: string, z: Zone): void {
   if (deskWins().some(w => w.id !== id && w.snap === but && !isMin(w))) return;
   const ws = deskWins().filter(w => w.id !== id).sort((a, b) => +b.el.style.zIndex - +a.el.style.zIndex), xs = TOPS.filter(w => onDeskExt(w));
   if (!ws.length && !xs.length) return;
-  const R = zoneRect(but, innerWidth, innerHeight - $('#bar').offsetHeight);
+  const d = $('#desk').getBoundingClientRect(), R = zoneRect(but, d.width, d.height);
   el = h('div', '', `<div class="as-l">${ws.map(w => `<button data-w="${w.id}"><span class="as-t">${esc($('.tt', w.el).textContent)}</span></button>`).join('')}${xs.map(w => `<button data-x="${w.id}"><span class="as-i">${extIco(w, 40)}</span><span class="as-t">${esc(w.title)}</span></button>`).join('')}</div>`);
   el.id = 'assist'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Compléter l’écran avec une autre fenêtre');
-  Object.assign(el.style, { left: R.x + 'px', top: R.y + 'px', width: R.w + 'px', height: R.h + 'px' });
+  Object.assign(el.style, { left: d.x + R.x + 'px', top: d.y + R.y + 'px', width: R.w + 'px', height: R.h + 'px' });
   document.body.append(el);
   const lw = Math.min(230, R.w - 70);
   ws.forEach(w => { const b = $(`[data-w="${w.id}"]`, el!), t = h('span', 'as-i'); b.prepend(t); poserApercu(t, w, lw, 150); });

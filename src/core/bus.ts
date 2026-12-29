@@ -65,6 +65,8 @@ export interface Events {
   'vault': [];
   /** Historique des gestes annulables. */
   'historique': [];
+  /** Barre des tâches : taille, position ou masquage changés. */
+  'barre': [];
   /** Espaces : créé, modifié, supprimé ou affiché. */
   'espaces': [];
   /** Le journal des erreurs a changé. */

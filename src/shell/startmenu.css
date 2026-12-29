@@ -1,14 +1,21 @@
-.panel{position:fixed;bottom:58px;z-index:9100;background:var(--glass);-webkit-backdrop-filter:blur(30px) saturate(1.5);backdrop-filter:blur(30px) saturate(1.5);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);color:var(--ink);animation:rise .2s ease-out}
+.panel{position:fixed;bottom:calc(var(--eb) + 10px);z-index:9100;background:var(--glass);-webkit-backdrop-filter:blur(30px) saturate(1.5);backdrop-filter:blur(30px) saturate(1.5);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);color:var(--ink);animation:rise .2s ease-out}
 .panel[hidden]{display:none}
-@keyframes rise{from{opacity:0;transform:translateY(16px)}}
-#menu{left:50%;width:min(620px,calc(100vw - 16px));transform:translateX(-50%);padding:22px 26px 0;animation-name:riseC;max-height:calc(100vh - 66px)}
+@keyframes rise{from{opacity:0;translate:var(--arrive)}}
+/* Barre ailleurs qu'en bas : les panneaux s'ouvrent contre elle. */
+body[data-barre=haut] .panel{top:calc(var(--eh) + 10px);bottom:auto}
+body.vert #menu{top:50%;bottom:auto;transform:translateY(-50%)}
+body[data-barre=gauche] #menu{left:calc(var(--eg) + 8px)}
+body[data-barre=droite] #menu{left:auto;right:calc(var(--ed) + 8px)}
+body.vert #wdg{top:10px;bottom:auto}
+body[data-barre=droite] #wdg{left:auto;right:calc(var(--ed) + 8px)}
+body[data-barre=gauche] :is(#quick,#cal){right:auto;left:calc(var(--eg) + 8px)}
+#menu{left:50%;width:min(620px,calc(100vw - 16px - var(--eg) - var(--ed)));transform:translateX(-50%);padding:22px 26px 0;max-height:calc(100vh - var(--eh) - var(--eb) - 18px)}
 /* Écran bas : la recherche et le pied restent en place, seul le milieu défile. */
 #menu:not([hidden]),#home:not([hidden]),#all:not([hidden]){display:flex;flex-direction:column}
 #menu>*{flex:none}
 #menu>#home,#menu>#all,#menu>#res{flex:0 1 auto;min-height:0}
 #home{overflow:auto}#home>*{flex:none}#home>#pins{flex:0 1 auto}
 @media (max-height:700px){#home>#pins{flex:none;overflow:visible}#menu{padding-top:14px}#menu h4{margin-top:12px}#menu footer{margin-top:10px;padding-block:6px}}
-@keyframes riseC{from{opacity:0;transform:translate(-50%,16px)}}
 #q{width:100%;font-size:16px;padding:10px 14px 10px 40px;border-radius:20px;border:1px solid var(--line);background:var(--win) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M20 20l-4.3-4.3'/%3E%3C/svg%3E") 13px center/17px no-repeat;outline:none}
 #q:focus{border-color:var(--ac)}
 #menu h4{margin:18px 6px 8px;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:space-between}
