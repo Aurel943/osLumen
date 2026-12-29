@@ -7,20 +7,22 @@
 # Par le système, au démarrage :
 #   lumen-pilotes demarrage   pilote officiel qui ne se charge pas : le pilote libre prend sa place
 #   lumen-pilotes secours     l'écran de connexion ne s'ouvre pas : redémarre une fois avec un affichage plus sûr
+# Marque des pilotes récents : /var/lib/lumen-os/pilotes-recents.
 # L'interface lit /var/lib/lumen-os/nvidia (pilote officiel installé ; « cle » : confirmation demandée).
 set -eu
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
 ETAT=/var/lib/lumen-os/nvidia
+RECENTS=/var/lib/lumen-os/pilotes-recents
 ESSAI=/var/lib/lumen-os/secours-affichage
 CLE=/var/lib/dkms/mok.pub
 
 stop() { echo "$1" >&2; exit 2; }
 installer() { apt-get install -y -q --no-install-recommends -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"; }
 present() { [ "$(dpkg-query -W -f '${db:Status-Status}' "$1" 2>/dev/null || true)" = installed ]; }
-# Paquets installés dont la source correspond au motif (processeur compris : « libgl1-mesa-dri:i386 »).
-de_source() { dpkg-query -W -f '${db:Status-Status} ${source:Package} ${binary:Package}\n' | awk -v m="$1" '$1 == "installed" && $2 ~ m { print $3 }'; }
+# Paquets présents, même mal installés, dont la source correspond au motif (processeur compris : « libgl1-mesa-dri:i386 »).
+de_source() { dpkg-query -W -f '${db:Status-Status} ${source:Package} ${binary:Package}\n' | awk -v m="$1" '$1 != "not-installed" && $1 != "config-files" && $2 ~ m { print $3 }'; }
 copie() { r=/usr/libexec/lumen-os/lumen-retour; if [ -x "$r" ] && "$r" possible 2>/dev/null; then "$r" creer "$1" || true; fi; }
 securise() { mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; }
 retirer() {
@@ -46,6 +48,8 @@ case "${1:-}" in
   nvidia)
     debian
     [ "$(dpkg --print-architecture)" = amd64 ] || stop "NVIDIA ne publie pas ce pilote pour ce processeur"
+    # Essayé le 29 décembre 2026 : il ne se fabrique pas avec le noyau 7.3 des « backports ».
+    [ ! -e "$RECENTS" ] || stop "le pilote officiel ne marche pas encore avec les pilotes récents installés ici"
     printf 'deb http://deb.debian.org/debian %s contrib non-free\ndeb http://deb.debian.org/debian %s-updates contrib non-free\ndeb http://security.debian.org/debian-security %s-security contrib non-free\n' \
       "$VERSION_CODENAME" "$VERSION_CODENAME" "$VERSION_CODENAME" > /etc/apt/sources.list.d/lumen-nvidia.list
     fait=""
@@ -87,7 +91,8 @@ case "${1:-}" in
     # L'ancien noyau reste dans le menu de démarrage (options avancées).
     if present "linux-image-$(uname -r)"; then apt-mark manual "linux-image-$(uname -r)" >/dev/null; fi
     # shellcheck disable=SC2046
-    installer -t "$d" "linux-image-$(dpkg --print-architecture)" $(de_source '^(firmware-nonfree|mesa)$') || stop "installation impossible : rien n’a changé"
+    installer -t "$d" "linux-image-$(dpkg --print-architecture)" $(de_source '^(firmware-nonfree|mesa)$') || stop "installation impossible : vérifiez la connexion Internet, puis réessayez"
+    touch "$RECENTS"
     ;;
   demarrage)
     # Redémarrage de secours passé : le prochain démarrage redevient normal.

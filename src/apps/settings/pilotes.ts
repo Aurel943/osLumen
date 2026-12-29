@@ -15,6 +15,7 @@ function nvidia(): string {
   const e = P.etat!;
   if (e.nvidia === null || (!e.modifiable && !e.nvidia)) return '';
   const mots = 'nvidia geforce rtx gtx carte graphique jeux';
+  if (e.nvidia === '' && e.recents) return card('Carte NVIDIA : pilote libre', 'Le pilote officiel ne marche pas encore avec les pilotes récents installés ici.', '', mots);
   if (e.nvidia === '') return card('Carte NVIDIA : pilote libre', 'Il suffit pour le bureau et les vidéos. Le pilote officiel est plus rapide dans les jeux ; s’il ne marche pas, Lumen revient au pilote libre.', ici('nvidia', 'Installer le pilote officiel'), mots);
   if (e.nvidia === 'cle') return card('Carte NVIDIA : une étape au redémarrage',
     P.code ? `Notez ce code : <b>${esc(P.code)}</b><br>Redémarrez. Sur l’écran bleu, choisissez « Enroll MOK », « Continue », « Yes », tapez le code avec la rangée de chiffres du haut, sans la touche Maj, puis « Reboot ». Si vous passez cette étape, le pilote libre reste utilisé.`

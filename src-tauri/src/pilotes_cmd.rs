@@ -26,7 +26,7 @@ pub struct Pilotes {
     /// Pilote officiel NVIDIA : None sans carte NVIDIA ou sur un autre processeur ; « » : pilote libre ; « pret » ;
     /// « cle » : clé à confirmer au redémarrage ; « echec » : installé mais refusé par le noyau.
     pub nvidia: Option<String>,
-    /// Noyau du dépôt « backports » installé.
+    /// Noyau et pilotes du dépôt « backports » installés.
     pub recents: bool,
     /// Un noyau plus récent que celui en cours attend le redémarrage.
     pub redemarrer: bool,
@@ -90,7 +90,7 @@ fn etat() -> Pilotes {
     let noyaux: Vec<String> = std::fs::read_dir("/boot").into_iter().flatten().flatten().filter_map(|e| Some(e.file_name().to_str()?.strip_prefix("vmlinuz-")?.to_string())).collect();
     Pilotes {
         nvidia,
-        recents: noyaux.iter().any(|k| k.contains("bpo")),
+        recents: Path::new("/var/lib/lumen-os/pilotes-recents").exists(),
         redemarrer: noyaux.iter().any(|k| version(k) > version(&actuel)),
         modifiable: Path::new(HELPER).exists() && !Path::new("/run/live/medium").is_dir(),
         appareils: l,

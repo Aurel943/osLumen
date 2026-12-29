@@ -53,6 +53,11 @@ describe('pilotes', () => {
     expect(P.enCours).toBe('');
     expect(pilotesSection()).toContain('data-pil="nvidia"');
   });
+  it('ne propose pas le pilote NVIDIA avec les pilotes récents', async () => {
+    sys.etat = etat({ nvidia: '', recents: true });
+    await surveillerPilotes();
+    expect(pilotesSection()).not.toContain('data-pil');
+  });
   it('en mode essai, aucun bouton', async () => {
     sys.etat = etat({ appareils: [carte, wifi], nvidia: '', modifiable: false });
     await surveillerPilotes();

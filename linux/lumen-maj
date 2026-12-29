@@ -33,6 +33,8 @@ complements() {
   for p in $vus; do echo "$p" >> "$deja"; done
 }
 
+complete() { apt-get -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade; }
+
 case "${1:-}" in
   installer)
     paquet=""
@@ -52,7 +54,14 @@ case "${1:-}" in
     # Copie du système, pour revenir en arrière si la mise à jour se passe mal (sans effet hors Btrfs).
     r=/usr/libexec/lumen-os/lumen-retour
     if [ -x "$r" ] && "$r" possible 2>/dev/null; then "$r" creer "Avant une mise à jour" || true; fi
-    apt-get -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade
+    if ! complete; then
+      # Le pilote NVIDIA officiel ne se fabrique pas toujours pour un nouveau noyau : il ne doit pas bloquer les mises à jour.
+      [ -n "$(dpkg-query -W -f '${db:Status-Status}' nvidia-kernel-dkms 2>/dev/null | grep -v not-installed)" ] || exit 1
+      echo "pilote NVIDIA officiel retiré : il empêchait la mise à jour"
+      /usr/libexec/lumen-os/lumen-pilotes libre
+      dpkg --force-confdef --force-confold --configure -a || true
+      complete
+    fi
     if [ -n "$paquet" ]; then apt-get install -y -q -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$paquet"; fi
     complements || true
     if command -v flatpak >/dev/null 2>&1; then flatpak update --system -y --noninteractive || true; fi
