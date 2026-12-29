@@ -2,7 +2,7 @@
 .nh,.ch{display:flex;justify-content:space-between;align-items:center}
 .nh button,.ch button{padding:4px 10px;border-radius:6px;font-size:13px}
 .nh button:hover,.ch button:hover{background:var(--hov)}
-#nlist{margin:10px 0 16px;display:grid;gap:6px}
+#nlist{margin:10px 0 16px;display:grid;gap:6px;max-height:max(150px,calc(100vh - 500px));overflow:auto}
 .nt1{background:var(--win);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:13px}
 .nt1 small{color:var(--mut);float:right}
 #cg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-top:10px;text-align:center;font-size:13px}

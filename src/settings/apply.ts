@@ -4,8 +4,9 @@ import { $ } from '../core/dom';
 import { S, Q } from './state';
 import { accentActuel, fondActuel } from './espaces';
 import { fondCSS } from './image';
+import { accentTexte, accentVisible, surAccent } from './lisible';
+import { syncRaccourcis } from '../shell/raccourcis';
 import { margesApplis, poserBarre } from './barre';
-import { surAccent } from './lisible';
 import { setZoom } from '../system/controls';
 import { inTauri } from '../core/env';
 import { hwNight, syncNight } from '../system/nuit';
@@ -28,13 +29,21 @@ export const flousRetires = (): boolean => S.fx === 'auto' && lent;
 /** Effets allégés : pas de flou, pas d'animation (plus fluide sur un petit PC ou une machine virtuelle). */
 export const lightFx = (): boolean => S.fx === 'light' || (S.fx === 'auto' && (soft || calm.matches));
 
+let essai: string | null = null;
+function teinter(): void {
+  const c = essai ?? accentActuel(), sombre = document.body.dataset.mode === 'dark', vu = accentVisible(c, sombre, S.contrast), st = document.body.style;
+  st.setProperty('--ac', vu); st.setProperty('--acink', surAccent(vu)); st.setProperty('--act', accentTexte(c, sombre, S.contrast));
+}
+/** Montre une couleur d'accentuation sans la choisir ; null : retour à la vraie. */
+export function essayerAccent(c: string | null): void { essai = c; teinter(); }
+
 /** Applique les réglages à l'interface : thème, accent, fond d'écran, luminosité, icônes de la zone de notification. */
 export function apply(): void {
   const root = document.documentElement.dataset.theme;
   const mode = S.theme === 'auto' ? (root === 'dark' || root === 'light' ? root : (mq.matches ? 'dark' : 'light')) : S.theme;
   document.body.dataset.mode = mode;
-  document.body.style.setProperty('--ac', accentActuel());
-  document.body.style.setProperty('--acink', surAccent(accentActuel()));
+  teinter();
+  syncRaccourcis();
   const fond = fondActuel(), u = fondCSS(fond); $('#desk').style.backgroundImage = u; $('#lock').style.backgroundImage = u;
   // Écrans supplémentaires (session Lumen OS) : même fond d'écran.
   if (inTauri() && fond !== wallSent) { wallSent = fond; import('@tauri-apps/api/event').then(m => m.emit('lumen:fond', fond)).catch(() => { /* aucun autre écran */ }); }
@@ -67,7 +76,7 @@ let envoye = '';
 async function autresApplis(sombre: boolean): Promise<void> {
   if (!inTauri()) return;
   const m = margesApplis(), px = (n: number) => Math.round(n * S.zoom / 100);
-  const a = { sombre, accent: S.accent, zoom: S.zoom, marges: { haut: px(m.haut), droite: px(m.droite), bas: px(m.bas), gauche: px(m.gauche) }, contraste: S.contrast }, s = JSON.stringify(a);
+  const a = { sombre, accent: accentVisible(S.accent, sombre, S.contrast), zoom: S.zoom, marges: { haut: px(m.haut), droite: px(m.droite), bas: px(m.bas), gauche: px(m.gauche) }, contraste: S.contrast }, s = JSON.stringify(a);
   if (s === envoye) return;
   envoye = s;
   const { invoke } = await import('@tauri-apps/api/core');

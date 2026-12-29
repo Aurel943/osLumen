@@ -18,6 +18,7 @@ import { EXT, extToDesk } from '../system/extwin';
 import { pres } from '../settings/barre';
 import { menu, type MenuItem } from './contextmenu';
 import { emetteurs, toast } from './toast';
+import { choisirCouleur, pastilles } from './nuancier';
 import { pins } from './epingles';
 import { renderQuick } from './quick';
 import { renderMenu } from './startmenu';
@@ -35,6 +36,8 @@ function silence(): void {
   if (courant()?.silence) { if (dnd === null) { dnd = Q.dnd; Q.dnd = true; renderQuick(); } }
   else if (dnd !== null) { Q.dnd = dnd; dnd = null; renderQuick(); }
 }
+/** Horaires de Ne pas déranger : dans un espace silencieux, ils comptent pour le moment où on le quitte. */
+export function poserDnd(v: boolean): void { if (dnd !== null) dnd = v; else Q.dnd = v; }
 function appliquer(): void {
   apply(); silence(); bouton(); suivreVpn(); refreshApp('settings');
   if (!$('#menu').hidden) void renderMenu();
@@ -83,7 +86,7 @@ export async function editer(n: number | null): Promise<void> {
   const o = h('div', 'dlg', `<form class="esp"><h3>${n !== null && !avant ? `Donner un nom au bureau ${n + 1}` : nouveau ? 'Nouvel espace' : `Espace « ${esc(avant!.nom)} »`}</h3>
 <label class="es-n"><span>Nom</span><input name="nom" maxlength="24" value="${esc(e.nom)}" required autocomplete="off" spellcheck="false" placeholder="Travail, Études, Perso…"></label>
 ${nouveau ? `<div class="es-m">${MODELES.filter(([m]) => !pris.includes(m.toLowerCase())).map(([m, c]) => `<button type="button" data-mo="${m}" data-c="${c}">${m}</button>`).join('')}</div>` : ''}
-<div class="es-l"><span>Couleur</span><div class="acc">${COULEURS.map((c, i) => `<button type="button" data-co="${c}" style="background:${c}" aria-label="Couleur ${i + 1}"></button>`).join('')}</div></div>
+<div class="es-l"><span>Couleur</span><div class="acc"></div></div>
 <div class="es-l"><span>Fond d’écran</span><div class="es-w"><button type="button" data-wa="" title="Le même que partout">Commun</button>${WALLS.map((w, i) => `<button type="button" data-wa="${i}" title="${w.n}" aria-label="${w.n}" style="background-image:${wallURL(i).replace(/"/g, "'")}"></button>`).join('')}${aFond() ? `<button type="button" data-wa="-1" title="Ma photo" aria-label="Ma photo" style="background-image:${fondCSS(-1).replace(/"/g, "'")}"></button>` : ''}</div></div>
 <label class="es-c"><input type="checkbox" name="silence" ${e.silence ? 'checked' : ''}><span>Ne pas déranger<small>Tant que cet espace est affiché</small></span></label>
 <label class="es-c"><input type="checkbox" name="barre" ${e.barre ? 'checked' : ''}><span>Barre des tâches à part<small>Ses propres applis épinglées, au départ celles d’aujourd’hui</small></span></label>
@@ -92,18 +95,19 @@ ${app ? `<label class="es-n"><span>VPN</span><select name="vpn"><option value=""
 <div class="es-b">${avant ? '<button type="button" class="ghost" data-simple>Simple bureau</button>' : ''}<span class="sp"></span><button type="button" class="ghost" data-non>Annuler</button><button class="pri">${nouveau ? 'Créer' : 'Enregistrer'}</button></div></form>`);
   const f = $<HTMLFormElement>('form', o), nom = $<HTMLInputElement>('[name=nom]', o), fermer = () => o.remove();
   const choix = () => {
-    $$('[data-co]', o).forEach(b => { const s = b.dataset.co === e.couleur; b.classList.toggle('on', s); b.setAttribute('aria-pressed', String(s)); });
     $$('[data-wa]', o).forEach(b => { const s = b.dataset.wa === (e.wall === null ? '' : String(e.wall)); b.classList.toggle('on', s); b.setAttribute('aria-pressed', String(s)); });
   };
-  choix();
+  const couleurs = () => { $('.acc', o).innerHTML = pastilles(COULEURS, e.couleur, c => `data-co="${c}"`); };
+  choix(); couleurs();
   poser(o, document.body, fermer);
   donnerClavier(() => { nom.focus(); nom.select(); });
   o.onclick = ev => {
     const d = (ev.target as Element).closest<HTMLElement>('button')?.dataset; if (!d) return;
     if ('non' in d) fermer();
-    else if (d.co) { e.couleur = d.co; choix(); }
+    else if (d.co) { e.couleur = d.co; couleurs(); $(`[data-co="${d.co}"]`, o).focus(); }
+    else if ('autrec' in d) void choisirCouleur(document.body, e.couleur, COULEURS).then(c => { if (c) { e.couleur = c; couleurs(); } $('[data-autrec]', o).focus(); });
     else if (d.wa !== undefined) { e.wall = d.wa === '' ? null : +d.wa; choix(); }
-    else if (d.mo) { nom.value = d.mo; e.couleur = d.c!; choix(); nom.focus(); }
+    else if (d.mo) { nom.value = d.mo; e.couleur = d.c!; couleurs(); nom.focus(); }
     else if ('simple' in d) { fermer(); changer(n!, null, `Espace « ${avant!.nom} » redevenu un simple bureau`); }
   };
   f.onsubmit = ev => {

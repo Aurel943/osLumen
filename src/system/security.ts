@@ -125,10 +125,10 @@ export async function initSecurityWatch(): Promise<void> {
   await listen<Scan>('av:scan', e => onScan(e.payload));
   await listen<{ name: string; threat: string; label: string; isolated: boolean }[]>('av:menace', e => {
     const [b] = e.payload, n = e.payload.length;
-    urgent(n > 1 ? `${n} menaces bloquées` : `Menace bloquée : « ${b.name} »`, `${b.threat}. ${b.isolated ? 'Le fichier est en quarantaine.' : 'Le fichier n’a pas pu être déplacé : ne l’ouvrez pas.'}`, 'notif', () => openApp('security'));
+    urgent(n > 1 ? `${n} menaces bloquées` : `Menace bloquée : « ${b.name} »`, `${b.threat}. ${b.isolated ? 'Le fichier est en quarantaine.' : 'Le fichier n’a pas pu être déplacé : ne l’ouvrez pas.'}`, 'notif', ['security']);
     emit('fs:changed'); void refreshSecurity();
   });
-  await listen<string>('av:echec', e => toast('Programme non vérifié', `L’antivirus n’a pas pu l’examiner : ${e.payload}.`, 'error', () => openApp('security')));
+  await listen<string>('av:echec', e => toast('Programme non vérifié', `L’antivirus n’a pas pu l’examiner : ${e.payload}.`, 'error', ['security']));
   if (S.avWatch) await setWatch(true).catch(() => { /* surveillance impossible : l'appli Sécurité le montre */ });
   setTimeout(refreshSecurity, 1500);
   setInterval(async () => {

@@ -27,6 +27,7 @@ import { screenshot } from '../system/screenshot';
 import { close, curDesk, deskWins, getApps, openApp, refreshApp, switchDesk, winsOf } from '../wm/wm';
 import type { Demande } from './comprendre';
 import { trouver, type Trouve } from './fichiers';
+import { entre, libelle } from '../shell/raccourcis';
 
 export interface Reponse { texte: string; fichiers?: Trouve[]; /** Geste qu'un bouton « Annuler » peut défaire. */ geste?: number; erreur?: boolean }
 export interface Action {
@@ -149,10 +150,10 @@ export async function preparer(d: Demande): Promise<Action | null> {
       return { titre: n, ico: 'settings', grave: true, faire: async () => { if (d.a === 'lock') void lock(); else void doPower(d.a); return { texte: `${n}…` }; } };
     }
     case 'capture': return { titre: 'Capturer l’écran', ico: 'shot', faire: async () => { const p = await screenshot(openFile); return p ? { texte: `Capture enregistrée : ${p.at(-1)}.` } : { texte: 'Capture annulée.' }; } };
-    case 'filmer': return { titre: depuis ? 'Arrêter l’enregistrement' : 'Filmer l’écran', ico: 'shot', faire: async () => { const s = !!depuis; basculer(); return { texte: s ? 'Enregistrement arrêté.' : 'Je filme l’écran. Ctrl + Alt + R pour arrêter.' }; } };
+    case 'filmer': return { titre: depuis ? 'Arrêter l’enregistrement' : 'Filmer l’écran', ico: 'shot', faire: async () => { const s = !!depuis; basculer(); return { texte: s ? 'Enregistrement arrêté.' : `Je filme l’écran. ${libelle('filmer') || 'La pastille rouge de la barre'} pour arrêter.` }; } };
     case 'annuler': { const g = dernier(); return { titre: g ? `Annuler : ${g.texte}` : 'Rien à annuler', ico: 'historique', faire: async () => { if (!g) return { texte: 'Il n’y a rien à annuler.' }; await defaire(g.id); return { texte: `Annulé : ${g.texte}.` }; } }; }
     case 'bureau': return { titre: 'Afficher le bureau', ico: 'settings', faire: async () => { showDesktop(); return { texte: 'Voilà le bureau.' }; } };
-    case 'note': return { titre: `Noter : ${d.texte}`, ico: 'notes', faire: () => fait('Ajouté à la note rapide (Ctrl + Alt + G).', () => ajouterNote(d.texte)) };
+    case 'note': return { titre: `Noter : ${d.texte}`, ico: 'notes', faire: () => fait(`Ajouté à la note rapide${entre('widgets')}.`, () => ajouterNote(d.texte)) };
     case 'web': return { titre: `Chercher « ${d.texte} » sur le web`, ico: 'web', faire: async () => { openApp('web', d.texte); return { texte: `Je cherche « ${d.texte} » sur le web.` }; } };
     case 'aide': return { titre: 'Ce que je sais faire', ico: 'assistant', lire: true, faire: async () => ({ texte: AIDE }) };
   }

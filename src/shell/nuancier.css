@@ -1,0 +1,14 @@
+.autrec{display:inline-grid;place-items:center;background:conic-gradient(#e0504f,#e0b400,#4caf50,#2aa5c9,#5b6be0,#c64fc0,#e0504f)}
+.autrec svg{width:62%;height:62%;padding:2px;border-radius:50%;background:var(--win);fill:none;stroke:var(--ink);stroke-width:calc(2.4px / var(--z, 1));stroke-linecap:round}
+.dlg .nua{display:grid;gap:12px;max-height:94%;overflow:auto}
+.nua h3{margin:0;font-size:17px;font-weight:600}
+.dlg .nua .nu-a{margin:0;padding:12px 16px;border-radius:8px;justify-content:space-between;align-items:center}
+.nua .nu-a svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:calc(1.8px / var(--z, 1));stroke-linecap:round;stroke-linejoin:round}
+.nua label{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:10px;font-size:14px}
+.nua input[type=range]{-webkit-appearance:none;appearance:none;height:16px;margin:0;padding:0;border-radius:8px;border:1px solid var(--line);background:linear-gradient(90deg,var(--g))}
+.nua input[data-n=t]{--g:red,#ff0,#0f0,#0ff,#00f,#f0f,red}
+.nua input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:2px solid #1b1d21;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.nua input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #1b1d21}
+.nua input[aria-invalid]{border-color:var(--dgr)}
+.nua small{min-height:2.9em;font-size:13px}
+.dlg .nua>div:last-child{margin-top:0}

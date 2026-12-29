@@ -5,7 +5,6 @@ import { store } from '../core/store';
 import { S, Q } from '../settings/state';
 import { apply } from '../settings/apply';
 import { toast, urgent } from '../shell/toast';
-import { openApp } from '../wm/wm';
 import { errText, isLive, isSession } from './controls';
 import { alerteDisques, ecoDue, modeVoulu, type EtatDisque, type ModeEnergie } from './regles';
 
@@ -53,14 +52,14 @@ async function surveiller(): Promise<void> {
   const vu = store.get<Record<string, number>>('disques', {}), l = alerteDisques(M.disques, vu, Date.now());
   for (const d of l) {
     vu[d.id] = Date.now();
-    if (d.etat === 'danger') urgent('Un disque va bientôt tomber en panne', `${d.nom} : ${d.detail.toLowerCase()}. Sauvegardez vos fichiers dès maintenant, sur une clé USB ou un autre disque. Cliquez ici.`, 'alarm', () => openApp('settings', 'donnees'));
-    else toast('Un disque montre des signes d’usure', `${d.nom} : ${d.detail}. Gardez une sauvegarde à jour.`, 'notif', () => openApp('settings', 'systeme'));
+    if (d.etat === 'danger') urgent('Un disque va bientôt tomber en panne', `${d.nom} : ${d.detail.toLowerCase()}. Sauvegardez vos fichiers dès maintenant, sur une clé USB ou un autre disque. Cliquez ici.`, 'alarm', ['settings', 'donnees']);
+    else toast('Un disque montre des signes d’usure', `${d.nom} : ${d.detail}. Gardez une sauvegarde à jour.`, 'notif', ['settings', 'systeme']);
   }
   if (l.length) store.set('disques', vu);
   const n = M.micro?.map(m => m.id + m.nouvelle).sort().join() ?? '';
   if (n && n !== store.get('micro', '')) {
     store.set('micro', n);
-    toast('Mise à jour du matériel disponible', `${M.micro!.map(m => m.nom).join(', ')}. Cliquez pour la voir.`, 'notif', () => openApp('settings', 'maj'));
+    toast('Mise à jour du matériel disponible', `${M.micro!.map(m => m.nom).join(', ')}. Cliquez pour la voir.`, 'notif', ['settings', 'maj']);
   }
 }
 

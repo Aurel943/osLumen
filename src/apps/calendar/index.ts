@@ -3,7 +3,6 @@ import { $, esc } from '../../core/dom';
 import { on } from '../../core/bus';
 import { ask } from '../../wm/dialog';
 import { fs, freeName, type Path } from '../../fs';
-import { openApp } from '../../wm/wm';
 import { toast } from '../../shell/toast';
 import type { Win } from '../../wm/types';
 import { REMINDERS, addDays, dayKey, eventsOn, monthGrid, newId, parseDay, remindText, repeatText, skipPast, startsOn, type CalEvent } from './events';
@@ -90,7 +89,7 @@ export function initCal(w: Win, arg?: unknown): void {
     try {
       const n = await freeName(dir, 'Calendrier', '.ics');
       await fs().writeText([...dir, n], toIcs(evs));
-      toast('Calendrier exporté', `« ${n} » dans Documents. Cliquez pour l’afficher.`, 'notif', () => openApp('files', dir));
+      toast('Calendrier exporté', `« ${n} » dans Documents. Cliquez pour l’afficher.`, 'notif', ['files', dir]);
     } catch (e) { toast('Export impossible', (e as Error).message, 'error'); }
   };
   w.reopen = a => { if (isDay(a)) pick(a); else if (Array.isArray(a)) openIcs(a as Path); };

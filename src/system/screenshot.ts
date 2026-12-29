@@ -76,7 +76,7 @@ export async function screenshot(open?: (p: Path) => void, quoi: Quoi = 'tout'):
     const flash = document.createElement('div'); flash.className = 'flash'; document.body.append(flash); setTimeout(() => flash.remove(), 400);
     const p = await nouveauFichier('Capture', '.png'), name = p.at(-1)!;
     await fs().writeImage(p, canvas.toDataURL('image/png'));
-    toast('Capture d’écran enregistrée', `Images › Captures d’écran › ${name}`, null, open ? () => open(p) : undefined);
+    toast('Capture d’écran enregistrée', `Images › Captures d’écran › ${name}`, null, open ? ['ouvrir', p] : undefined);
     return p;
   } catch (e) {
     if (e instanceof DOMException && e.name === 'NotAllowedError') return null; // partage refusé par l'utilisateur

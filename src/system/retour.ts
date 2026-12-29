@@ -4,7 +4,7 @@
  */
 import { emit } from '../core/bus';
 import { inTauri } from '../core/env';
-import { urgent } from '../shell/toast';
+import { urgent, type Clic } from '../shell/toast';
 
 export interface Copy { id: string; version: string; reason: string }
 export interface Rollback { copies: Copy[]; booted: string | null }
@@ -42,7 +42,7 @@ export async function rollbackDo(action: RollbackAction, id: string | null = nul
 }
 
 /** À l'ouverture : prévient si l'ordinateur a démarré sur une copie (choisie dans le menu de démarrage). */
-export async function watchRollback(open: () => void): Promise<void> {
+export async function watchRollback(open: Clic): Promise<void> {
   if (!inTauri()) return;
   await loadRollback();
   if (RB.info?.booted) urgent('Vous êtes sur une copie du système', `Celle du ${copyLabel(RB.info.booted)}. Cliquez pour la garder, ou redémarrez pour retrouver le système habituel.`, 'notif', open);

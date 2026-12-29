@@ -1,6 +1,7 @@
 /** Historique des réglages : chaque réglage changé par la personne peut revenir à sa valeur d'avant. */
 import { noter } from '../core/historique';
 import { refreshApp } from '../wm/wm';
+import { checkDnd } from '../shell/calme';
 import { setClavier } from '../shell/clavier';
 import { setLoupe } from '../shell/loupe';
 import { renderQuick } from '../shell/quick';
@@ -30,7 +31,7 @@ const NOMS: Partial<Record<keyof Settings, L>> = {
   screenOff: ['Extinction de l’écran', min], sleepAc: ['Veille sur secteur', min], sleepBatt: ['Veille sur batterie', min], battAlert: ['Alertes de batterie', oui], kbd: ['Clavier', undefined, () => (inTauri() && S.kbd ? setKeyboard(S.kbd) : undefined)],
   backupEvery: ['Sauvegarde automatique', lequel({ off: 'jamais', day: 'chaque jour', week: 'chaque semaine' })], avWatch: ['Analyse des fichiers qui arrivent', oui, () => setWatch(S.avWatch)], avEvery: ['Analyse régulière', lequel({ off: 'jamais', day: 'chaque jour', week: 'chaque semaine' })],
   tap: ['Toucher pour cliquer', oui, poserPointeur], padNatural: ['Défilement naturel du pavé', oui, poserPointeur], padSpeed: ['Vitesse du pavé tactile', undefined, poserPointeur], padTyping: ['Pavé coupé pendant la frappe', oui, poserPointeur], mouseNatural: ['Défilement naturel de la souris', oui, poserPointeur], mouseSpeed: ['Vitesse de la souris', undefined, poserPointeur], leftHanded: ['Souris de gaucher', oui, poserPointeur],
-  perf: ['Mode Performances', oui], ecoAuto: ['Économiseur automatique', oui], contenu: ['Recherche dans les documents', oui, majContenu], confid: ['Journal de confidentialité', oui, reglerConfid], versions: ['Versions des documents', oui, reglerVersions], versionsGo: ['Place pour les versions', (v: number) => `${v} Go`, reglerVersions], sons: ['Force des sons', (v: number) => `${v} %`], muets: ['Notifications des applis'], demarrage: ['Applis au démarrage'], autoNon: ['Applis au démarrage'],
+  perf: ['Mode Performances', oui], ecoAuto: ['Économiseur automatique', oui], contenu: ['Recherche dans les documents', oui, majContenu], confid: ['Journal de confidentialité', oui, reglerConfid], versions: ['Versions des documents', oui, reglerVersions], versionsGo: ['Place pour les versions', (v: number) => `${v} Go`, reglerVersions], sons: ['Force des sons', (v: number) => `${v} %`], muets: ['Notifications des applis'], dndAuto: ['Ne pas déranger automatique', oui, () => checkDnd()], dndFrom: ['Début de Ne pas déranger', String, () => checkDnd()], dndTo: ['Fin de Ne pas déranger', String, () => checkDnd()], raccourcis: ['Raccourcis clavier'], demarrage: ['Applis au démarrage'], autoNon: ['Applis au démarrage'],
   barreTaille: ['Taille de la barre des tâches', String], barrePlace: ['Position de la barre des tâches', String], barreAuto: ['Barre des tâches masquée', oui],
   loupe: ['Loupe', (v: number) => (v ? `× ${v}` : 'fermée'), () => setLoupe(S.loupe)], clavierEcran: ['Clavier à l’écran', oui, () => setClavier(S.clavierEcran)],
 };

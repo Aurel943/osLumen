@@ -54,7 +54,10 @@ export function demarrageSection(): string {
     ...l.map(a => card(`<span class="dema">${icoAppli(a, 28)}${esc(nomAppli(a))}</span>`, '', `<span class="btns"><button data-demx="${esc(a)}" aria-label="Ne plus ouvrir ${esc(nomAppli(a))} au démarrage">Retirer</button></span>`, 'démarrage session')),
     ...autos.filter(a => !l.some(x => estInstallee(x) && x === 'x:' + a.cle)).map(a => toggle(`auto:${esc(a.cle)}`, !S.autoNon.includes(a.cle), esc(a.name), 'S’ouvre d’elle-même avec la session', 'démarrage')),
     card('Ouvrir une appli avec la session', 'Elle s’ouvre dès le premier déverrouillage', select('demarre', 'Appli à ouvrir au démarrage', choix, ''), 'démarrage automatique lancer'))
-    + group('Notifications', ...emetteurs().map(a => toggle(`notif:${esc(a)}`, !muette(a), esc(a), muette(a) ? 'Ne s’affichent pas' : '', 'notifications appli silence')));
+    + group('Notifications',
+      toggle('dndAuto', S.dndAuto, 'Ne pas déranger automatique', 'S’active et se coupe tout seul aux heures choisies. Les notifications restent dans la liste ; les alarmes et les alertes importantes s’affichent quand même.', 'horaire programmer nuit silence'),
+      S.dndAuto ? card('Horaires de Ne pas déranger', S.dndFrom === S.dndTo ? 'Choisissez deux heures différentes' : '', `<label>De <input type="time" data-time="dndFrom" value="${esc(S.dndFrom)}" aria-label="Début de Ne pas déranger" required></label><label>à <input type="time" data-time="dndTo" value="${esc(S.dndTo)}" aria-label="Fin de Ne pas déranger" required></label>`) : '',
+      ...emetteurs().map(a => toggle(`notif:${esc(a)}`, !muette(a), esc(a), muette(a) ? 'Ne s’affichent pas' : '', 'notifications appli silence')));
 }
 
 const BASCULES = ['tap', 'padNatural', 'padTyping', 'mouseNatural', 'leftHanded'] as const;

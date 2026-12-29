@@ -61,3 +61,5 @@
 .set .avp{width:44px;height:44px;border-radius:50%;object-fit:cover}
 .set .card .sel{user-select:text}
 .set .dema{display:inline-flex;align-items:center;gap:10px}
+.set .btns .rac{min-width:128px;font-size:13px;font-weight:600;white-space:nowrap}
+.set .btns .rac.on{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac)}

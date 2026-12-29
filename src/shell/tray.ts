@@ -37,7 +37,7 @@ function temoin(): void {
   b.title = l.map(u => `${nomConfid(u.app)} utilise ${u.quoi === 'camera' ? 'la caméra' : 'le micro'}`).join('\n');
   b.setAttribute('aria-label', b.title);
   // Coupée au lancement par Lumen, l'appli a pu être ouverte autrement : la personne doit le savoir.
-  for (const u of l) if (u.quoi === 'camera' && CONFID?.coupes[u.app]?.includes('camera') && !dit.has(u.app)) { dit.add(u.app); urgent('Caméra utilisée malgré la coupure', `${nomConfid(u.app)} était déjà ouverte, ou ne vient pas de Lumen OS. Fermez-la pour l’arrêter.`, null, () => openApp('privacy')); }
+  for (const u of l) if (u.quoi === 'camera' && CONFID?.coupes[u.app]?.includes('camera') && !dit.has(u.app)) { dit.add(u.app); urgent('Caméra utilisée malgré la coupure', `${nomConfid(u.app)} était déjà ouverte, ou ne vient pas de Lumen OS. Fermez-la pour l’arrêter.`, null, ['privacy']); }
 }
 const dit = new Set<string>();
 

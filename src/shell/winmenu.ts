@@ -3,6 +3,7 @@ import { $ } from '../core/dom';
 import { W, addDesk, close, curDesk, deskCount, minimize, moveToDesk, showLayouts, snapUser, toggleMax, unsnap, type Win } from '../wm/wm';
 import { leBureau } from '../settings/espaces';
 import { menu, type MenuItem } from './contextmenu';
+import { libelle } from './raccourcis';
 
 /** Envoi vers les autres bureaux virtuels, partagé avec la vue des tâches. */
 export function deskItems(w: Win, apres: () => void = () => {}): MenuItem[] {
@@ -18,13 +19,13 @@ export function winMenu(w: Win, x: number, y: number): void {
     ['Réduire', () => minimize(w)],
     ['Agrandir', () => { if (!w.max) toggleMax(w); }, { off: w.max }],
     '-',
-    ['Moitié gauche', () => snapUser(w, 'l'), { k: 'Ctrl + Alt + ←', off: w.snap === 'l' && !w.max }],
-    ['Moitié droite', () => snapUser(w, 'r'), { k: 'Ctrl + Alt + →', off: w.snap === 'r' && !w.max }],
-    ['Autres dispositions…', () => showLayouts(w), { k: 'Ctrl + Alt + Z' }],
+    ['Moitié gauche', () => snapUser(w, 'l'), { k: libelle('gauche'), off: w.snap === 'l' && !w.max }],
+    ['Moitié droite', () => snapUser(w, 'r'), { k: libelle('droite'), off: w.snap === 'r' && !w.max }],
+    ['Autres dispositions…', () => showLayouts(w), { k: libelle('dispositions') }],
     '-',
     ...deskItems(w),
     '-',
-    ['Fermer', () => close(w), { k: 'Ctrl + Alt + W' }],
+    ['Fermer', () => close(w), { k: libelle('fermer') }],
   ]);
 }
 

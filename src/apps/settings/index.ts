@@ -4,7 +4,7 @@ import { G, tile } from '../../core/glyphs';
 import { store } from '../../core/store';
 import { oublier } from '../../core/historique';
 import { S, ACC, WALLS, wallURL, saveS, resetSettings, type Fx, type Theme } from '../../settings/state';
-import { apply, flousRetires } from '../../settings/apply';
+import { apply, essayerAccent, flousRetires } from '../../settings/apply';
 import { fs } from '../../fs';
 import { aFond, fondCSS } from '../../settings/image';
 import { parcourirAvatar, parcourirFond } from '../monFond';
@@ -15,7 +15,11 @@ import { openApp, type Win } from '../../wm/wm';
 import { ask } from '../../wm/dialog';
 import { FORCES, setLoupe } from '../../shell/loupe';
 import { setClavier } from '../../shell/clavier';
-import { toast } from '../../shell/toast';
+import { oublierNotifs, toast } from '../../shell/toast';
+import { choisirCouleur, pastilles } from '../../shell/nuancier';
+import { entre, libelle } from '../../shell/raccourcis';
+import { checkDnd } from '../../shell/calme';
+import { racClick, raccourcisSection } from './raccourcis';
 import { changeVolume } from '../../shell/quick';
 import { openWelcome } from '../../shell/welcome';
 import { clearPin, hasPin, pinSupported, setPin } from '../../shell/pin';
@@ -106,7 +110,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   const html: Record<Cat, () => string> = {
     apparence: () => group('Thème',
       card('Mode de couleur', '', `<div class="seg">${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<button data-th="${k}" class="${S.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'thème sombre clair'),
-      card('Couleur d’accentuation', '', `<div class="acc">${ACC.map(c => `<button data-ac="${c}" style="background:${c}" class="${accentActuel() === c ? 'on' : ''}" aria-label="Accent ${c}"></button>`).join('')}</div>`))
+      card('Couleur d’accentuation', '', `<div class="acc">${pastilles(ACC, accentActuel(), c => `data-ac="${c}"`)}</div>`, 'accent couleur personnalisée autre'))
       + group('Fond d’écran', `<div class="walls card-l" data-w="fond d’écran image">${WALLS.map((x, i) => `<button data-wl="${i}" class="${fondActuel() === i ? 'on' : ''}" style="background-image:${wallURL(i).replace(/"/g, "'")}">${x.n}</button>`).join('')}<button data-wp class="${fondActuel() < 0 ? 'on' : ''}" ${aFond() ? `style="background-image:${fondCSS(-1).replace(/"/g, "'")}"` : ''}>Ma photo…</button></div>`)
       + barreSection()
       + group('Effets', card('Effets visuels', flousRetires() ? 'Flous retirés : l’affichage ralentissait. Choisissez « Complets » pour les garder.' : 'Automatique : les flous sont retirés si l’affichage ralentit. Allégés : sans flou ni animation', `<div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'animations flou petit pc machine virtuelle fluide')),
@@ -121,23 +125,23 @@ export function initSettings(w: Win, arg?: unknown): void {
     reseau: netSection,
     appareils: () => pointeurSection() + devicesSection() || group('Appareils', card('Bluetooth et imprimantes', app ? 'Ils se règlent dans les paramètres de l’ordinateur.' : 'Dans Lumen OS installé, ils se règlent ici. Sur le site, ce sont ceux de votre appareil.', '', 'casque souris clavier imprimer')),
     energie: () => powerSection() + energySection(),
-    region: regionSection,
+    region: () => regionSection() + raccourcisSection(),
     acces: () => group('Voir',
       toggle('contrast', S.contrast, 'Contraste élevé', 'Textes et bordures plus marqués, sans transparence ni animation ; contour épais autour de l’élément choisi au clavier'),
       card('Textes plus grands', 'Dans Écran › Taille de l’affichage', '<span class="btns"><button data-cat="ecran">Ouvrir</button></span>', 'zoom grossir'),
       session ? card('Loupe', 'Un cadre montre en grand ce qui entoure la souris, dans toutes les applis', select('loupe', 'Loupe', [['0', 'Fermée'], ...FORCES.map((f): [string, string] => [String(f), `× ${f}`])], String(S.loupe)), 'agrandir zoom')
-        : card('Loupe', 'Dans Lumen OS installé, un cadre montre en grand ce qui entoure la souris. Ici, Ctrl et + agrandissent toute la page.', '', 'agrandir zoom')) + group('Écrire', toggle('clavierEcran', S.clavierEcran, 'Clavier à l’écran', 'À la souris ou au doigt, dans toutes les applis et sur l’écran de verrouillage (Ctrl + Alt + K)', 'tactile virtuel touches')) + group('Entendre et naviguer',
+        : card('Loupe', 'Dans Lumen OS installé, un cadre montre en grand ce qui entoure la souris. Ici, Ctrl et + agrandissent toute la page.', '', 'agrandir zoom')) + group('Écrire', toggle('clavierEcran', S.clavierEcran, 'Clavier à l’écran', 'À la souris ou au doigt, dans toutes les applis et sur l’écran de verrouillage' + entre('clavier'), 'tactile virtuel touches')) + group('Entendre et naviguer',
       reader === null ? '' : toggle('reader', reader, 'Lecteur d’écran (Orca)', 'Lit à voix haute l’interface et les applis ; Orca + Q pour l’arrêter'),
-      card('Au clavier', 'Tab et Maj + Tab passent d’un élément à l’autre, Entrée ou Espace l’activent. Alt + Q change de fenêtre, Ctrl + Alt + Tab ouvre la vue des tâches ; tous les raccourcis sont dans À propos.', '', 'raccourcis')),
+      card('Au clavier', 'Tab et Maj + Tab passent d’un élément à l’autre, Entrée ou Espace l’activent. Alt + Q change de fenêtre.', '<span class="btns"><button data-cat="region">Raccourcis</button></span>', 'raccourcis')),
     compte: () => group('Protection', card('Sécurité de l’ordinateur', 'Antivirus, quarantaine, pare-feu, correctifs automatiques', '<span class="btns"><button data-secu>Ouvrir Sécurité</button></span>', 'virus antivirus malware protection')) + group('Compte', card('Photo', 'Dans le menu Démarrer et sur l’écran de verrouillage', `${S.avatar ? `<img class="avp" src="${S.avatar}" alt="">` : ''}<span class="btns">${S.avatar ? '<button data-avx>Retirer</button>' : ''}<button data-avp>Choisir…</button></span>`, 'image profil avatar portrait'), card('Nom affiché', '', `<input type="text" value="${esc(S.user)}" data-name maxlength="30" aria-label="Nom affiché">`, 'utilisateur')) + group('Verrouillage',
-      accountLock() ? card('Déverrouillage', `Avec le mot de passe du compte « ${esc(accountLock()!.login)} », demandé au démarrage et pour déverrouiller l’écran (Ctrl + Alt + L pour verrouiller). Pendant le verrouillage, les autres applis sont masquées et ne reçoivent ni le clavier ni la souris.`)
-        : card('Code de verrouillage', hasPin() ? 'Demandé pour déverrouiller l’écran (Ctrl + Alt + L pour verrouiller)' : 'Aucun : un clic suffit pour déverrouiller', !pinSupported() ? '<small class="mut">Indisponible ici</small>' : pinEdit
+      accountLock() ? card('Déverrouillage', `Avec le mot de passe du compte « ${esc(accountLock()!.login)} », demandé au démarrage et pour déverrouiller l’écran${entre('verrouiller', ' pour verrouiller')}. Pendant le verrouillage, les autres applis sont masquées et ne reçoivent ni le clavier ni la souris.`)
+        : card('Code de verrouillage', hasPin() ? 'Demandé pour déverrouiller l’écran' + entre('verrouiller', ' pour verrouiller') : 'Aucun : un clic suffit pour déverrouiller', !pinSupported() ? '<small class="mut">Indisponible ici</small>' : pinEdit
           ? '<form class="pinf" data-pinf><input type="password" name="a" placeholder="Nouveau code" minlength="4" maxlength="64" required aria-label="Nouveau code"><input type="password" name="b" placeholder="Confirmer" required aria-label="Confirmer le code"><button type="button" data-pincancel>Annuler</button><button class="pri">Enregistrer</button></form>'
           : `<span class="btns">${hasPin() ? '<button data-pinoff>Retirer</button>' : ''}<button data-pinset>${hasPin() ? 'Changer' : 'Définir un code'}</button></span>`, 'mot de passe pin'),
       card('Verrouillage automatique', lockSecured() ? 'Après un moment sans toucher au clavier ni à la souris (jamais pendant une vidéo)' : 'Définissez d’abord un code de verrouillage', select('num="lockAfter"', 'Verrouillage automatique', minutes([0, 5, 10, 15, 30]), String(S.lockAfter), lockSecured() ? '' : 'disabled'))),
     systeme: () => group('Fenêtres et recherche',
       toggle('restore', S.restore, 'Rouvrir les fenêtres de la dernière session', session ? 'Elles reprennent leur place, et les applis de l’ordinateur reviennent dans leur espace' : 'Au déverrouillage, les fenêtres reprennent leur place'),
-      toggle('clip', S.clipHist, 'Historique du presse-papiers', 'Ctrl + Alt + V : les derniers textes copiés, dans Lumen et les autres applis, prêts à être recollés (jamais ceux signalés comme mots de passe)', 'copier coller'),
+      toggle('clip', S.clipHist, 'Historique du presse-papiers', (libelle('clip') ? libelle('clip') + ' : l' : 'L') + 'es derniers textes copiés, dans Lumen et les autres applis, prêts à être recollés (jamais ceux signalés comme mots de passe)', 'copier coller'),
       toggle('contenu', S.contenu, 'Chercher dans les documents', 'Le menu Démarrer trouve aussi les mots écrits dans vos textes, PDF et documents de bureau. Tout reste sur cet ordinateur.', 'recherche contenu index'),
       card('Accueil de Lumen OS', 'Internet, apparence, sécurité et sauvegarde, pas à pas', '<span class="btns"><button data-accueil>Revoir l’accueil</button></span>', 'assistant premier démarrage bienvenue'),
       card('Moteur de recherche', 'Pour le Navigateur et la recherche sur le web', select('search', 'Moteur de recherche', Object.entries(MOTEURS).map(([k, m]) => [k, m.n]), S.search))) + demarrageSection() + defautsSection() + (session ? '' : group(app ? 'Démarrage' : 'Lumen OS sur votre appareil',
@@ -199,7 +203,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   w.body.onclick = e => {
     const t = (e.target as Element).closest<HTMLElement>('button'); if (!t) return;
     if (t.dataset.cat) return open(t.dataset.cat as Cat);
-    if (versionsClick(w, t) || espacesClick(w, t) || sesClick(w, t) || matClick(w, t) || hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
+    if (racClick(w, t) || versionsClick(w, t) || espacesClick(w, t) || sesClick(w, t) || matClick(w, t) || hwClick(w, t) || sysClick(w, t) || adminClick(w, t) || rollbackClick(w, t) || netClick(w, t)) return;
     const d = t.dataset;
     if ('accueil' in d) { openWelcome(); return; }
     if ('secu' in d) { openApp('security'); return; }
@@ -209,6 +213,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     else if (d.fx) S.fx = d.fx as Fx;
     else if (d.th) S.theme = d.th as Theme;
     else if (d.ac) choisirAccent(d.ac);
+    else if ('autrec' in d) { void choisirCouleur(w.el, accentActuel(), ACC, essayerAccent).then(c => { if (!c) return; choisirAccent(c); apply(); w.refresh!(); }); return; }
     else if (d.wl) choisirFondEcran(+d.wl);
     else if ('avx' in d) S.avatar = '';
     else if ('chk' in d) { refreshUpdates(); return; }
@@ -229,12 +234,13 @@ export function initSettings(w: Win, arg?: unknown): void {
     else if (d.tg === 'reader') { screenReader(!reader).then(v => { reader = v; if (w.el.isConnected) w.refresh!(); }); return; }
     else if (d.tg === 'battAlert') S.battAlert = !S.battAlert;
     else if (d.tg === 'nightAuto') { S.nightAuto = !S.nightAuto; saveS(); checkNight(apply); }
+    else if (d.tg === 'dndAuto') { S.dndAuto = !S.dndAuto; checkDnd(); }
     else if (d.tg === 'night') S.night = !S.night;
     else if ('reset' in d) {
       // En mode Tauri, la réinitialisation ne touche jamais aux vrais fichiers.
       const f = fs();
       return ask(w.el, f.reset ? 'Tout réinitialiser ? Vos fichiers seront supprimés.' : 'Revenir aux réglages de départ ?', null, async () => {
-        store.clear(); oublier(); resetSettings(); emit('espaces'); apply(); emit('epingles'); void suivreEcrans();
+        store.clear(); oublier(); oublierNotifs(); resetSettings(); checkDnd(); emit('espaces'); apply(); emit('epingles'); void suivreEcrans();
         if (f.reset) await f.reset().catch(() => { /* stockage plein : l'arbre est quand même remis à zéro */ });
         toast('Lumen OS réinitialisé');
       });
@@ -271,7 +277,7 @@ export function initSettings(w: Win, arg?: unknown): void {
   });
   w.body.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
-    if (t.dataset.time) { if (t.value) { S[t.dataset.time as 'nightFrom' | 'nightTo'] = t.value; saveS(); checkNight(apply); } return; }
+    if (t.dataset.time) { if (t.value) { S[t.dataset.time as 'nightFrom' | 'nightTo' | 'dndFrom' | 'dndTo'] = t.value; saveS(); checkNight(apply); checkDnd(); } return; }
     if ('zoom' in t.dataset) {
       zoomPerso = t.value === 'perso';
       if (t.value === 'auto') { S.zoomAuto = true; saveS(); void suivreEcrans(); }

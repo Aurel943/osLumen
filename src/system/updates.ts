@@ -2,7 +2,7 @@
 import { emit } from '../core/bus';
 import { inTauri } from '../core/env';
 import { checkUpdates, errText, installUpdates, lumenOutdated, type Updates } from './controls';
-import { annonce, toast } from '../shell/toast';
+import { annonce, toast, type Clic } from '../shell/toast';
 
 export const U: { info: Updates | null; checking: boolean; installing: boolean; at: number } = { info: null, checking: false, installing: false, at: 0 };
 
@@ -36,7 +36,7 @@ export async function installAll(): Promise<void> {
 }
 
 /** Vérifie quelques minutes après l'ouverture de session, puis toutes les 6 heures ; prévient si besoin. */
-export function watchUpdates(open: () => void): void {
+export function watchUpdates(open: Clic): void {
   if (!inTauri()) return;
   const tick = async () => {
     await refreshUpdates();

@@ -8,7 +8,9 @@ import { on } from '../core/bus';
 import { inTauri } from '../core/env';
 import { store } from '../core/store';
 import { ACC, S, WALLS, saveS, wallURL, type Theme } from '../settings/state';
-import { apply } from '../settings/apply';
+import { choisirCouleur, pastilles } from './nuancier';
+import { libelle, toucheDe } from './raccourcis';
+import { apply, essayerAccent } from '../settings/apply';
 import { lastInfo } from '../system/live';
 import { DRIVES } from '../system/drives';
 import { connectWifi, errText, getRadios, isLive, isSession, scanWifi, type Network } from '../system/controls';
@@ -61,11 +63,11 @@ ${ssid === n.ssid ? `<form>${n.secure ? '<input type="password" name="pw" requir
     bienvenue: () => ['Bienvenue sur Lumen OS', 'Quatre réglages rapides : Internet, apparence, sécurité et sauvegarde. Tout se change plus tard dans Paramètres.', ''],
     internet: () => ['Se connecter à Internet', 'Pour les mises à jour, la Boutique et les signatures de l’antivirus.', internet()],
     apparence: () => ['À votre goût', 'Le changement se voit tout de suite.', `<div class="themes">${([['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']] as [Theme, string][]).map(([k, t]) => `<button data-a="theme" data-v="${k}" class="${S.theme === k ? 'on' : ''}" aria-pressed="${S.theme === k}">${t}</button>`).join('')}</div>
-<h2>Couleur</h2><div class="wa">${ACC.map((c, i) => `<button data-a="acc" data-v="${c}" class="${S.accent === c ? 'on' : ''}" style="background:${c}" aria-label="Couleur ${i + 1}" aria-pressed="${S.accent === c}"></button>`).join('')}</div>
+<h2>Couleur</h2><div class="wa">${pastilles(ACC, S.accent, c => `data-a="acc" data-v="${c}"`).replace('data-autrec', 'data-a="autrec"')}</div>
 <h2>Fond d’écran</h2><div class="ww">${WALLS.map((x, i) => `<button data-a="wall" data-v="${i}" class="${S.wall === i ? 'on' : ''}" style="background-image:${wallURL(i).replace(/"/g, "'")}" aria-label="${x.n}" aria-pressed="${S.wall === i}"></button>`).join('')}</div>`],
     securite: () => ['Protéger l’ordinateur', 'Lumen OS vérifie ses protections. Le détail est dans l’appli Sécurité.', security()],
     sauvegarde: () => ['Garder une copie de vos fichiers', 'Une sauvegarde régulière évite de tout perdre si l’ordinateur tombe en panne.', backup()],
-    fin: () => ['Tout est prêt', 'De quoi démarrer :', `<dl class="tips"><div><dt>Trouver une appli</dt><dd>Menu Démarrer, ou Ctrl + Alt + Espace puis son nom.</dd></div><div><dt>Mots de passe</dt><dd>Le Navigateur propose de les enregistrer dans un coffre chiffré, ouvert avec votre session.</dd></div><div><dt>Une mise à jour ratée ?</dt><dd>Paramètres › Mises à jour › Revenir en arrière. Si l’ordinateur ne démarre plus : Échap au démarrage.</dd></div><div><dt>Verrouiller</dt><dd>Ctrl + Alt + L.</dd></div></dl>`]
+    fin: () => ['Tout est prêt', 'De quoi démarrer :', `<dl class="tips"><div><dt>Trouver une appli</dt><dd>Menu Démarrer, ${libelle('menu') ? `ou ${libelle('menu')} ` : ''}puis son nom.</dd></div><div><dt>Mots de passe</dt><dd>Le Navigateur propose de les enregistrer dans un coffre chiffré, ouvert avec votre session.</dd></div><div><dt>Une mise à jour ratée ?</dt><dd>Paramètres › Mises à jour › Revenir en arrière. Si l’ordinateur ne démarre plus : Échap au démarrage.</dd></div><div><dt>Verrouiller</dt><dd>${libelle('verrouiller') || 'Menu Démarrer, bouton d’alimentation'}.</dd></div></dl>`]
   };
   const draw = (focus = false) => {
     const [t, lead, body] = pages[step](), i = STEPS.indexOf(step), pw = el.querySelector<HTMLInputElement>('[name=pw]')?.value ?? '', y = el.querySelector('.wb')?.scrollTop ?? 0;
@@ -93,11 +95,11 @@ ${ssid === n.ssid ? `<form>${n.secure ? '<input type="password" name="pw" requir
     if (s === 'securite') void refreshSecurity().then(() => { if (step === 'securite') redraw(); });
   };
   const close = () => { store.set(KEY, 'fait'); clearInterval(iv); offs.forEach(f => f()); removeEventListener('keydown', keys, true); el.remove(); back?.focus?.(); };
-  // Le reste du bureau est masqué : Tab reste dans l'assistant, et les raccourcis du bureau attendent (sauf Ctrl + Alt + L, verrouiller).
+  // Le reste du bureau est masqué : Tab reste dans l'assistant, et les raccourcis du bureau attendent (sauf celui qui verrouille).
   const keys = (e: KeyboardEvent) => {
     if (!$('#lock').classList.contains('up')) return;
-    if (e.ctrlKey && e.altKey && e.key.toLowerCase() !== 'l' && !e.getModifierState('AltGraph')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-    if (e.key !== 'Tab') return;
+    if (e.ctrlKey && e.altKey && e.key.toLowerCase() !== toucheDe('verrouiller') && !e.getModifierState('AltGraph')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.key !== 'Tab' || el.querySelector('.dlg')) return;
     const l = [...el.querySelectorAll<HTMLElement>('button:not(:disabled),input,select')], a = document.activeElement as HTMLElement;
     if (!l.length) return;
     const first = l[0], last = l.at(-1)!;
@@ -116,6 +118,7 @@ ${ssid === n.ssid ? `<form>${n.secure ? '<input type="password" name="pw" requir
       case 'net': ssid = v; error = ''; draw(); el.querySelector<HTMLElement>('form input,form button')?.focus(); break;
       case 'theme': S.theme = v as Theme; saveS(); apply(); redraw(); break;
       case 'acc': S.accent = v; saveS(); apply(); redraw(); break;
+      case 'autrec': { const c = await choisirCouleur(el, S.accent, ACC, essayerAccent); if (c) { S.accent = c; saveS(); apply(); } redraw(); break; }
       case 'wall': S.wall = +v; saveS(); apply(); redraw(); break;
       case 'fix': {
         busy = v; error = ''; redraw();

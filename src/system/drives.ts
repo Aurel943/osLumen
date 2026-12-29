@@ -54,7 +54,7 @@ async function poll(): Promise<void> {
     // Hors de la session Lumen OS, le bureau de l'ordinateur ouvre lui-même les disques.
     const seg = d.seg ?? (session ? await openDrive(d).catch(() => null) : null);
     if (seg && !first && session) void scanDrive(seg);
-    if (seg && !first) annonce('Clés USB et disques', 'Disque branché', `« ${d.name} » : cliquez pour voir ses fichiers.`, () => openApp('files', [seg]));
+    if (seg && !first) annonce('Clés USB et disques', 'Disque branché', `« ${d.name} » : cliquez pour voir ses fichiers.`, ['files', [seg]]);
   }
   first = false;
 }

@@ -16,7 +16,7 @@ import { avance, CARTE, chaufferModele, compare, conseille, essayerCarte, lireCa
 import { S, saveS } from '../../settings/state';
 import { toast } from '../../shell/toast';
 import { ask } from '../../wm/dialog';
-import { ico, openApp, type Win } from '../../wm/wm';
+import { ico, type Win } from '../../wm/wm';
 import { choisir } from '../choisir';
 import { fileIco } from '../fileIcon';
 import { getDragged } from '../files/echange';
@@ -108,7 +108,7 @@ ${a ? '<button data-pause>Suspendre</button>' : m.present ? `<label><input type=
     else if ('retire' in d) { doc = null; pied(); }
     else if ('eff' in d) { effacer(); I.focus(); }
     else if ('modele' in d) { M.hidden = !M.hidden; b.setAttribute('aria-expanded', String(!M.hidden)); panneau(); void lireModeles().then(lireCarte); }
-    else if (d.tele) telechargerModele(d.tele).then(() => { if (modelePret()) toast('Modèle installé', 'L’assistant répond maintenant aux questions, sans Internet.', 'notif', () => openApp('assistant')); }, err => { if (errText(err) !== 'annulé') toast('Téléchargement arrêté', errText(err), 'error'); });
+    else if (d.tele) telechargerModele(d.tele).then(() => { if (modelePret()) toast('Modèle installé', 'L’assistant répond maintenant aux questions, sans Internet.', 'notif', ['assistant']); }, err => { if (errText(err) !== 'annulé') toast('Téléchargement arrêté', errText(err), 'error'); });
     else if ('pause' in d) void suspendreModele();
     else if ('cpu' in d) quitterCarte();
     else if ('carte' in d) essayerCarte().then(g => (surCarte() ? toast('Carte graphique utilisée', `Réponses environ ${g.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} fois plus rapides ici.`) : toast('Le processeur reste employé', g ? 'La carte graphique ne fait pas gagner de temps ici.' : 'La carte graphique n’a pas réussi l’essai.', null)), err => toast('Mesure impossible', errText(err), 'error'));

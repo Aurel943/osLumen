@@ -8,6 +8,7 @@
 //!   et les touches de lecture du clavier. L'interface reçoit « lumen:touche » et décide.
 
 use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -22,9 +23,11 @@ pub struct Touche { /** « ctrl+alt+arrowleft », « super », « super+e », «
 pub fn nom_touche(sym: u32) -> Option<String> {
     Some(match sym {
         0x20 => "space".into(),
-        0x21..=0x7e => char::from_u32(sym)?.to_lowercase().to_string(),
+        // Lettres, chiffres et signes, accents compris (é, à, ç… sur un clavier français).
+        0x21..=0x7e | 0xa1..=0xff => char::from_u32(sym)?.to_lowercase().to_string(),
         0xff51 => "arrowleft".into(), 0xff52 => "arrowup".into(), 0xff53 => "arrowright".into(), 0xff54 => "arrowdown".into(),
         0xff55 => "pageup".into(), 0xff56 => "pagedown".into(), 0xff09 | 0xfe20 => "tab".into(), 0xff1b => "escape".into(), 0xff0d => "enter".into(),
+        0xff50 => "home".into(), 0xff57 => "end".into(), 0xff63 => "insert".into(),
         0xff61 => "printscreen".into(), 0xffeb | 0xffec => "super".into(), 0xffe9 | 0xffea => "alt".into(), 0xffc1 => "f4".into(),
         0x1008ff14 => "mediaplay".into(), 0x1008ff31 => "mediapause".into(), 0x1008ff15 => "mediastop".into(),
         0x1008ff16 => "mediaprev".into(), 0x1008ff17 => "medianext".into(),
@@ -32,9 +35,24 @@ pub fn nom_touche(sym: u32) -> Option<String> {
     })
 }
 
-/// Lettres des raccourcis Ctrl + Alt et Super (voir src/shell/shortcuts.ts).
-const LETTRES: &str = "atemdwzgvlrsjku";
-const FLECHES: [u32; 7] = [0xff51, 0xff52, 0xff53, 0xff54, 0xff55, 0xff56, 0xff09];
+/// Touches d'origine des raccourcis Ctrl + Alt et Super (voir src/shell/raccourcis.ts), avant que l'interface donne celles de la personne.
+const ORIGINE: [&str; 23] = ["space", "a", "t", "e", "m", "d", "w", "z", "g", "v", "l", "r", "s", "j", "k", "u", "arrowleft", "arrowright", "arrowup", "arrowdown", "pageup", "pagedown", "tab"];
+/// Touches choisies dans Paramètres ; None : celles d'origine.
+static CHOISIES: Mutex<Option<Vec<String>>> = Mutex::new(None);
+/// Les touches ont changé : le fil doit les réserver de nouveau.
+static A_RESERVER: AtomicBool = AtomicBool::new(false);
+/// Vrai si Ctrl + Alt + cette touche est un raccourci de Lumen.
+fn raccourci(nom: &str) -> bool {
+    match &*CHOISIES.lock().unwrap_or_else(|e| e.into_inner()) { Some(l) => l.iter().any(|t| t == nom), None => ORIGINE.contains(&nom) }
+}
+/// Touches des raccourcis Ctrl + Alt, choisies par la personne. Celles qui ne servent plus retournent aux autres applis.
+#[tauri::command]
+pub fn raccourcis_set(touches: Vec<String>) -> Result<(), String> {
+    if touches.len() > 64 || touches.iter().any(|t| t.is_empty() || t.len() > 12) { return Err("raccourcis inconnus".into()); }
+    *CHOISIES.lock().unwrap_or_else(|e| e.into_inner()) = Some(touches);
+    A_RESERVER.store(true, Ordering::Relaxed);
+    Ok(())
+}
 const MULTIMEDIA: [u32; 5] = [0x1008ff14, 0x1008ff31, 0x1008ff15, 0x1008ff16, 0x1008ff17];
 
 #[cfg(target_os = "linux")]
@@ -106,16 +124,16 @@ mod fil {
                 let sym = l.first().copied().unwrap_or(0);
                 if sym == 0 { continue; }
                 self.codes.insert(code, sym);
-                let lettre = char::from_u32(sym).is_some_and(|c| sym < 0x7f && LETTRES.contains(c.to_ascii_lowercase()));
+                let lumen = nom_touche(sym).is_some_and(|n| raccourci(&n));
                 let mods: Vec<u16> = match sym {
                     // Super : quel que soit l'état des autres touches (Verr. num., Verr. maj.).
                     0xffeb | 0xffec => { self.reserver(code, u16::from(ModMask::ANY)); continue; }
                     0xff61 => vec![0, maj, alt],
                     s if crate::niveaux::nom(s).is_some() => vec![0],
                     s if MULTIMEDIA.contains(&s) => vec![0],
-                    0xff09 => vec![ca, alt, alt | maj],
+                    0xff09 => if lumen { vec![ca, alt, alt | maj] } else { vec![alt, alt | maj] },
                     0xffc1 => vec![alt],
-                    s if FLECHES.contains(&s) || lettre => vec![ca],
+                    _ if lumen => vec![ca],
                     _ => continue,
                 };
                 for m in mods { for v in [0, u16::from(ModMask::LOCK), u16::from(ModMask::M2), u16::from(ModMask::LOCK | ModMask::M2)] { self.reserver(code, m | v); } }
@@ -256,6 +274,7 @@ mod fil {
         let vm = crate::ctl_cmd::run_for("systemd-detect-virt", &["--vm", "--quiet"], 3).is_ok_and(|o| o.status.success());
         let (mut f, mut dit, mut forme, mut veille) = (AFaire { liste: true, ..AFaire::default() }, Instant::now(), Instant::now(), Instant::now());
         loop {
+            if A_RESERVER.swap(false, Ordering::Relaxed) { s.touches()?; }
             while let Some(e) = s.c.poll_for_event()? { s.evenement(e, &mut f); }
             // Fenêtre déplacée ou fermée sous Lumen passé devant : la forme suit tout de suite.
             if f.geo && forme.elapsed() > Duration::from_millis(25) { f.geo = false; forme = Instant::now(); xw::recomposer(); }
@@ -306,16 +325,26 @@ mod tests {
         assert_eq!(nom_touche(0xff51).as_deref(), Some("arrowleft"));
         assert_eq!(nom_touche(0xffeb).as_deref(), Some("super"));
         assert_eq!(nom_touche(0x1008ff14).as_deref(), Some("mediaplay"));
+        assert_eq!(nom_touche(0xe9).as_deref(), Some("é"));
+        assert_eq!(nom_touche(0xff50).as_deref(), Some("home"));
         assert_eq!(nom_touche(0xffe1), None);
     }
 
-    /// Toute lettre des raccourcis de l'interface doit être réservée, sinon l'appli active l'avale.
-    #[cfg(target_os = "linux")]
+    /// Toute touche d'origine de l'interface doit être réservée, sinon l'appli active l'avale.
     #[test]
-    fn lettres_des_raccourcis() {
-        let ts = include_str!("../../src/shell/shortcuts.ts");
-        let l: Vec<char> = ts.lines().filter_map(|l| l.strip_prefix("  ['")).filter(|l| l.as_bytes().get(1) == Some(&b'\'')).filter_map(|l| l.chars().next()).filter(|c| c.is_ascii_lowercase()).collect();
-        assert!(l.len() >= 9, "{l:?}");
-        for c in l { assert!(LETTRES.contains(c), "Ctrl + Alt + {c} non réservé"); }
+    fn touches_d_origine() {
+        let ts = include_str!("../../src/shell/raccourcis.ts");
+        let l: Vec<&str> = ts.lines().filter(|l| l.starts_with("  ['")).filter_map(|l| l.split('\'').nth(3)).map(|k| if k == " " { "space" } else { k }).collect();
+        assert_eq!(l.len(), ORIGINE.len(), "{l:?}");
+        for k in l { assert!(ORIGINE.contains(&k), "Ctrl + Alt + {k} non réservé"); }
+    }
+
+    #[test]
+    fn touches_choisies() {
+        assert!(raccourci("t") && raccourci("space") && !raccourci("é"));
+        raccourcis_set(vec!["é".into(), "arrowup".into()]).unwrap();
+        assert!(raccourci("é") && raccourci("arrowup") && !raccourci("t"));
+        assert!(raccourcis_set(vec![String::new()]).is_err());
+        *CHOISIES.lock().unwrap() = None;
     }
 }

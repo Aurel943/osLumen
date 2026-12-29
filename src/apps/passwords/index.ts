@@ -11,6 +11,7 @@ import { toast } from '../../shell/toast';
 import { errText } from '../../system/controls';
 import { copierSecret } from '../../system/presse';
 import { generate, vault, type VaultItem, type VaultStatus } from '../../system/passwords';
+import { entre } from '../../shell/raccourcis';
 
 /** Le presse-papiers est vidé après ce délai, si le mot de passe y est encore. */
 const CLEAR = 30;
@@ -24,7 +25,7 @@ export function initPasswords(w: Win): void {
 
   const lockForm = (s: VaultStatus) => {
     const create = !s.exists;
-    if (create && s.account) return `<form class="one"><svg viewBox="0 0 24 24">${G.key}</svg><h2>Votre coffre se prépare</h2><p class="mut">Il s’ouvre avec le mot de passe de votre compte. Verrouillez l’écran (Ctrl + Alt + L) puis déverrouillez-le pour le créer.</p></form>`;
+    if (create && s.account) return `<form class="one"><svg viewBox="0 0 24 24">${G.key}</svg><h2>Votre coffre se prépare</h2><p class="mut">Il s’ouvre avec le mot de passe de votre compte. Verrouillez l’écran${entre('verrouiller')} puis déverrouillez-le pour le créer.</p></form>`;
     return `<form class="one" data-f="${create ? 'create' : 'open'}"><svg viewBox="0 0 24 24">${create ? G.key : G.lock}</svg><h2>${create ? 'Créer le coffre' : 'Coffre fermé'}</h2>
 <p class="mut">${create ? 'Choisissez un mot de passe que vous n’utilisez nulle part ailleurs. Il ne peut pas être retrouvé si vous l’oubliez.' : s.account ? 'Le mot de passe de votre compte a changé : saisissez l’ancien une dernière fois. Le coffre suivra ensuite le nouveau.' : 'Saisissez le mot de passe du coffre.'}</p>
 <input type="password" name="p" required ${create ? 'minlength="8"' : ''} aria-label="Mot de passe du coffre" placeholder="Mot de passe" autocomplete="off">${create ? '<input type="password" name="q" required aria-label="Confirmer le mot de passe" placeholder="Confirmer" autocomplete="off">' : ''}

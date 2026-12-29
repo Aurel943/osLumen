@@ -18,6 +18,7 @@ import { inTauri } from '../core/env';
 import { toggleTaskView } from './taskview';
 import { mesures, pres, verticale } from '../settings/barre';
 import { montres } from './debord';
+import { libelle } from './raccourcis';
 
 interface Bouton { cle: string; cls: string; nom: string; html: string; app?: string; ext?: number; bulle: string }
 
@@ -311,7 +312,7 @@ export function initTaskbar(): void {
   $('#bar').addEventListener('contextmenu', e => {
     if ((e.target as Element).closest('[data-app]')) return;
     e.preventDefault();
-    menu(e.clientX, e.clientY, [['Afficher le bureau', showDesktop, { k: 'Ctrl + Alt + D' }], ['Vue des tâches', () => toggleTaskView(), { k: 'Ctrl + Alt + Tab' }], ['Moniteur système', () => openApp('monitor'), { k: 'Ctrl + Alt + M' }], ['Annuler un geste…', () => openApp('historique'), { k: 'Ctrl + Alt + U' }], '-', ['Barre des tâches d’origine', () => setPins(PINNED), { off: pins().join() === PINNED.join() }], ['Masquer automatiquement', () => { S.barreAuto = !S.barreAuto; saveS(); apply(); refreshApp('settings'); }, { on: S.barreAuto }], ['Régler la barre des tâches', () => openApp('settings', 'apparence#Barre des tâches')], ['Paramètres', () => openApp('settings')]]);
+    menu(e.clientX, e.clientY, [['Afficher le bureau', showDesktop, { k: libelle('bureau') }], ['Vue des tâches', () => toggleTaskView(), { k: libelle('taches') }], ['Moniteur système', () => openApp('monitor'), { k: libelle('monitor') }], ['Annuler un geste…', () => openApp('historique'), { k: libelle('historique') }], '-', ['Barre des tâches d’origine', () => setPins(PINNED), { off: pins().join() === PINNED.join() }], ['Masquer automatiquement', () => { S.barreAuto = !S.barreAuto; saveS(); apply(); refreshApp('settings'); }, { on: S.barreAuto }], ['Régler la barre des tâches', () => openApp('settings', 'apparence#Barre des tâches')], ['Paramètres', () => openApp('settings')]]);
   });
   // Plusieurs changements dans la même image : un seul passage.
   let img = 0;
