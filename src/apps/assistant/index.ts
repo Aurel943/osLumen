@@ -12,7 +12,7 @@ import { fs, showPath, type Path } from '../../fs';
 import { errText } from '../../system/controls';
 import { bytes } from '../../system/info';
 import { DOWNLOAD_URL } from '../../system/download';
-import { avance, CARTE, chaufferModele, compare, conseille, essayerCarte, lireCarte, lireModeles, memoireGo, MODELES, modelePret, quitterCarte, surCarte, suspendreModele, supprimerModele, taireModele, telechargerModele, tientSur } from '../../system/modele';
+import { avance, CARTE, chaufferModele, compare, conseille, essayerCarte, lireCarte, lireModeles, memoireGo, MODELES, modelePret, quitterCarte, surCarte, suspendreModele, supprimerModele, taireModele, telechargerModele, tientSur, type Modele } from '../../system/modele';
 import { S, saveS } from '../../settings/state';
 import { toast } from '../../shell/toast';
 import { ask } from '../../wm/dialog';
@@ -65,11 +65,15 @@ ${compare ? '' : sur ? '<button data-cpu>Revenir au processeur</button>' : tient
     if (!inTauri()) { M.innerHTML = `<h3>Modèle de langue</h3><p>Dans <a href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Lumen OS installé</a>, l’assistant peut aussi répondre à des questions, écrire un texte ou résumer un document, avec un modèle Qwen téléchargé une fois puis utilisé sans Internet. Sur le site, il comprend les phrases courantes.</p>`; return; }
     if (!e) { M.innerHTML = '<p>Lecture…</p>'; return; }
     const go = memoireGo(e), mieux = conseille(e)?.id;
-    M.innerHTML = `<h3>Modèle de langue</h3><p>Facultatif. Il répond à des questions, écrit de petits textes et résume un document. Il tourne sur cet ordinateur, enfermé sans accès à Internet ni à vos fichiers, et se trompe parfois : ce qu’il propose de faire demande toujours votre accord.</p>${e.raison ? `<p class="asst-n">${esc(e.raison)}</p>` : e.modeles.map(m => {
-      const a = avance?.id === m.id ? avance : null, peu = go < m.ram;
-      return `<div class="asst-g"><span><b>${esc(m.nom)}${m.id === mieux ? ' <em>Conseillé ici</em>' : ''}</b><small>${esc(m.avis)}</small><small>${bytes(m.taille)} à télécharger une fois · ${m.ram} Go de mémoire conseillés, ${go} Go ici${peu ? ' : trop juste, il risque de tout ralentir' : ''}</small>${a ? `<progress max="${a.total}" value="${a.recu}" aria-label="Téléchargement"></progress><small>${Math.floor(a.recu / a.total * 100)} % · ${bytes(a.recu)}</small>` : ''}</span>
-${a ? '<button data-pause>Suspendre</button>' : m.present ? `<label><input type="checkbox" data-actif="${m.id}" ${S.modele === m.id ? 'checked' : ''}> Utiliser</label><button data-suppr="${m.id}">Supprimer…</button>` : `<button class="pri" data-tele="${m.id}">${m.recu ? `Reprendre (${Math.floor(m.recu / m.taille * 100)} %)` : 'Télécharger'}</button>`}</div>`;
-    }).join('')}${carte()}`;
+    // Moteur en panne ou modèle remplacé : ce qui occupe le disque reste montré, et peut toujours être supprimé.
+    const ligne = (m: Modele) => {
+      const a = avance?.id === m.id ? avance : null, peu = go < m.ram, sert = !e.raison;
+      const poids = m.present ? `${bytes(m.taille)} sur le disque` : m.recu ? `Téléchargement inachevé, ${bytes(m.recu)} sur le disque` : `${bytes(m.taille)} à télécharger une fois`;
+      return `<div class="asst-g"><span><b>${esc(m.nom)}${sert && m.id === mieux ? ' <em>Conseillé ici</em>' : ''}</b><small>${esc(m.avis)}</small><small>${poids}${sert ? ` · ${m.ram} Go de mémoire conseillés, ${go} Go ici${peu ? ' : trop juste, il risque de tout ralentir' : ''}` : ''}</small>${a ? `<progress max="${a.total}" value="${a.recu}" aria-label="Téléchargement"></progress><small>${Math.floor(a.recu / a.total * 100)} % · ${bytes(a.recu)}</small>` : ''}</span>
+${a ? '<button data-pause>Suspendre</button>' : `${!sert ? '' : m.present ? `<label><input type="checkbox" data-actif="${m.id}" ${S.modele === m.id ? 'checked' : ''}> Utiliser</label>` : m.ancien ? '' : `<button class="pri" data-tele="${m.id}">${m.recu ? `Reprendre (${Math.floor(m.recu / m.taille * 100)} %)` : 'Télécharger'}</button>`}${m.present || m.recu ? `<button data-suppr="${m.id}" aria-label="Supprimer ${esc(m.nom)}…">Supprimer…</button>` : ''}`}</div>`;
+    };
+    const vus = e.modeles.filter(m => !e.raison || m.present || m.recu > 0), anciens = vus.filter(m => m.ancien);
+    M.innerHTML = `<h3>Modèle de langue</h3><p>Facultatif. Il répond à des questions, écrit de petits textes et résume un document. Il tourne sur cet ordinateur, enfermé sans accès à Internet ni à vos fichiers, et se trompe parfois : ce qu’il propose de faire demande toujours votre accord.</p>${e.raison ? `<p class="asst-n">${esc(e.raison)}</p>${vus.length ? '<p>Ces modèles occupent encore le disque :</p>' : ''}` : ''}${vus.filter(m => !m.ancien).map(ligne).join('')}${carte()}${anciens.length ? `<h4>Anciennes versions</h4><p>Remplacées par les modèles plus récents. Vous pouvez les supprimer pour libérer ${bytes(anciens.reduce((t, m) => t + (m.present ? m.taille : m.recu), 0))}.</p>${anciens.map(ligne).join('')}` : ''}`;
   };
 
   async function demander(texte: string): Promise<void> {
@@ -112,7 +116,7 @@ ${a ? '<button data-pause>Suspendre</button>' : m.present ? `<label><input type=
     else if ('pause' in d) void suspendreModele();
     else if ('cpu' in d) quitterCarte();
     else if ('carte' in d) essayerCarte().then(g => (surCarte() ? toast('Carte graphique utilisée', `Réponses environ ${g.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} fois plus rapides ici.`) : toast('Le processeur reste employé', g ? 'La carte graphique ne fait pas gagner de temps ici.' : 'La carte graphique n’a pas réussi l’essai.', null)), err => toast('Mesure impossible', errText(err), 'error'));
-    else if (d.suppr) { const id = d.suppr; ask(w.body, 'Supprimer le modèle ? Il faudra le télécharger à nouveau pour s’en resservir.', null, () => { supprimerModele(id).catch(err => toast('Suppression impossible', errText(err), 'error')); }, undefined, 'Supprimer'); }
+    else if (d.suppr) { const id = d.suppr, m = MODELES?.modeles.find(x => x.id === id); if (m) ask(w.body, `Supprimer ${m.nom} ? ${bytes(m.present ? m.taille : m.recu)} seront libérés.${modelePret()?.id === id ? ' C’est le modèle utilisé : l’assistant ne comprendra plus que les phrases courantes.' : ''}${m.ancien ? ' Cette ancienne version n’est plus proposée au téléchargement.' : ' Il faudra le télécharger à nouveau pour s’en resservir.'}`, null, () => { supprimerModele(id).catch(err => toast('Suppression impossible', errText(err), 'error')); }, undefined, 'Supprimer'); }
   });
   M.addEventListener('change', e => { const c = e.target as HTMLInputElement; if (c.dataset.actif) { S.modele = c.checked ? c.dataset.actif : ''; saveS(); pied(); panneau(); chaufferModele(conversation([])); } });
   // Un document déposé depuis Fichiers ou le bureau.
