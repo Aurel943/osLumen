@@ -60,6 +60,13 @@ bluez
 polkitd
 pkexec
 
+# Fenêtre protégée : l'écran à part d'une appli, son presse-papiers et sa taille
+labwc
+xwayland
+wl-clipboard
+wlr-randr
+xclip
+
 # Polices
 fonts-noto-core
 fonts-noto-color-emoji

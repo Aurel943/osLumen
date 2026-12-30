@@ -23,3 +23,26 @@ test('confidentialité : couper une appli, filtrer et effacer le journal', async
   await expect(w.locator('.pvj')).toHaveCount(0);
   expect(erreurs).toEqual([]);
 });
+
+test('confidentialité : ouvrir une appli en fenêtre protégée, lui permettre un dossier, annuler', async ({ page }) => {
+  const erreurs = await demarrer(page);
+  await page.evaluate(async () => { const m = '/src/wm/wm.ts'; (await import(m)).openApp('privacy'); });
+  const w = fenetre(page, 'Confidentialité'), choix = w.getByLabel('Protéger une appli');
+  await choix.selectOption({ label: 'Jeu de cartes (exemple)' });
+  await expect(page.locator('.dlg')).toContainText('repartira de zéro');
+  // Rien n'est changé tant que la personne n'a pas confirmé.
+  await page.locator('.dlg button.ghost').click();
+  await expect(w.locator('.pvf')).toHaveCount(0);
+  await choix.selectOption({ label: 'Jeu de cartes (exemple)' });
+  await page.locator('.dlg button.pri').click();
+  const l = w.locator('.pvf');
+  await expect(l).toContainText('Ne voit que « Téléchargements');
+  await l.locator('select').selectOption('Documents');
+  await expect(l.locator('[data-ote=Documents]')).toBeVisible();
+  await page.evaluate(async () => { const m = '/src/core/historique.ts'; const x = await import(m); await x.defaire(x.dernier('reglage').id); });
+  await expect(l.locator('[data-ote]')).toHaveCount(0);
+  await l.locator('[data-prot]').click();
+  await expect(l).toHaveCount(0);
+  await expect(choix).toBeVisible();
+  expect(erreurs).toEqual([]);
+});

@@ -8,6 +8,9 @@ export XDG_CURRENT_DESKTOP=Lumen
 export XDG_SESSION_DESKTOP=lumen-os
 export DESKTOP_SESSION=lumen-os
 
+# L'écran ne s'ouvre qu'avec la clé de la session : le système l'ouvre d'habitude à tout programme du compte, même enfermé.
+if [ -r "${XAUTHORITY:-$HOME/.Xauthority}" ] && command -v xhost >/dev/null 2>&1; then xhost "-si:localuser:$(id -un)" >/dev/null 2>&1; fi
+
 # Pas d'économiseur d'écran X, et X n'éteint jamais l'écran de lui-même : Lumen OS s'en charge
 # (Paramètres > Alimentation), jamais pendant une vidéo.
 command -v xset >/dev/null 2>&1 && xset s off +dpms dpms 0 0 0 >/dev/null 2>&1

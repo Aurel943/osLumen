@@ -37,6 +37,8 @@ pub struct InstalledApp {
     pub prog: String,
     /// Porte le même nom qu'une autre : absente du menu, mais reste utilisable si elle est épinglée.
     pub double: bool,
+    /// Peut s'ouvrir en fenêtre protégée.
+    pub protegeable: bool,
 }
 
 /// Découpe la ligne Exec d'un fichier .desktop et retire les codes de champ (%f, %U…).
@@ -245,7 +247,7 @@ fn scan() -> Vec<Found> {
 const ICONE_MAX: u64 = 400_000;
 
 /// Dossiers où les applis rangent leurs icônes.
-fn dossiers_icones() -> Vec<PathBuf> {
+pub(crate) fn dossiers_icones() -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = linux_dirs().iter().filter_map(|d| d.parent().map(|p| p.join("icons"))).collect();
     if let Some(h) = std::env::var_os("HOME") { v.push(Path::new(&h).join(".icons")); }
     v
@@ -323,10 +325,15 @@ fn trouvees(state: &AppsState) -> Vec<Found> {
 #[tauri::command(async)]
 pub fn list_apps(state: tauri::State<AppsState>) -> Vec<InstalledApp> {
     let found = scan();
-    let list = found.iter().map(|f| InstalledApp { cle: f.cle.clone(), name: f.name.clone(), wm: f.wm.clone(), prog: programme(&f.run), double: f.double }).collect();
+    let list = found.iter().map(|f| InstalledApp { cle: f.cle.clone(), name: f.name.clone(), wm: f.wm.clone(), prog: programme(&f.run), double: f.double, protegeable: cfg!(target_os = "linux") && crate::protege::possible(&f.run) }).collect();
     *state.0.lock().unwrap_or_else(|e| e.into_inner()) = found;
     list
 }
+
+/// Nom et icône d'une appli, sans la liste de l'interface (surveillance d'une fenêtre protégée).
+pub(crate) fn nom_et_icone(cle: &str) -> Option<(String, String)> { scan().into_iter().find(|f| f.cle == cle).map(|f| (f.name, f.icon)) }
+/// L'appli peut-elle s'ouvrir en fenêtre protégée ?
+pub(crate) fn protegeable(state: &AppsState, cle: &str) -> bool { trouvees(state).iter().any(|f| f.cle == cle && crate::protege::possible(&f.run)) }
 
 /// Nom et fichier de lancement d'une appli de la liste.
 pub(crate) fn fichier(state: &AppsState, cle: &str) -> Option<(String, PathBuf)> { trouvees(state).into_iter().find(|f| f.cle == cle).map(|f| (f.name, f.fichier)) }

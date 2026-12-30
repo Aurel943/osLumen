@@ -20,7 +20,8 @@
       <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
       <mousebind button="Left" action="DoubleClick"><action name="ToggleMaximize"/></mousebind>
     </context>
-    <context name="Close"><mousebind button="Left" action="Click"><action name="Close"/></mousebind></context>
+    <!-- Fenêtre protégée : la croix de l'écran à part emporterait l'appli et son travail ; c'est l'appli qu'on prie de se fermer. -->
+    <context name="Close"><mousebind button="Left" action="Click"><action name="If"><query target="default"><name>lumen-protege</name></query><then><action name="Execute"><command>lumen-os --fermer-protegee $wid</command></action></then><else><action name="Close"/></else></action></mousebind></context>
     <context name="Maximize"><mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind></context>
     <context name="Iconify"><mousebind button="Left" action="Click"><action name="Iconify"/></mousebind></context>
     <context name="Top"><mousebind button="Left" action="Drag"><action name="Resize"><edge>top</edge></action></mousebind></context>

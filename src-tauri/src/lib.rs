@@ -54,6 +54,7 @@ mod pilotes_cmd;
 mod navigateurs;
 mod pointeur;
 mod presse;
+mod protege;
 mod retrait;
 mod roles;
 mod sur;
@@ -78,7 +79,7 @@ pub(crate) fn locale_utf8() -> Option<&'static str> {
 }
 
 pub fn run() {
-    if let Some(code) = defaut_cmd::client().or_else(maj_cmd::client) { std::process::exit(code); }
+    if let Some(code) = defaut_cmd::client().or_else(maj_cmd::client).or_else(protege::client) { std::process::exit(code); }
     if let Some(l) = locale_utf8() {
         // Avant tout thread : vaut pour les programmes lancés par Lumen (Terminal, applis, .exe).
         std::env::set_var("LANG", l);
@@ -215,7 +216,7 @@ pub fn run() {
             web_cmd::web_mdp,
             versions::versions_regler, versions::versions_etat, versions::versions_liste, versions::versions_lire, versions::versions_texte, versions::versions_revenir, versions::versions_copie, versions::versions_disparus, versions::versions_oublier,
             assistant::assistant_etat, assistant::assistant_telecharger, assistant::assistant_suspendre, assistant::assistant_supprimer, assistant::assistant_demander, assistant::assistant_cartes, assistant::assistant_comparer, assistant::assistant_taire,
-            confid::confid_regler, confid::confid_etat, confid::confid_effacer, confid::confid_couper,
+            confid::confid_regler, confid::confid_etat, confid::confid_effacer, confid::confid_couper, confid::confid_proteger,
             telephone::phone_start, telephone::phone_stop, telephone::phone_ip, telephone::phone_file, telephone::phone_text,
             media_srv::media_open,
             media_srv::media_close,
