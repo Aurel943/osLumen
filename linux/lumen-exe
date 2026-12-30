@@ -1,0 +1,76 @@
+#!/bin/sh
+# Programmes .exe sur processeur ARM (machine virtuelle sur Mac à puce Apple), avec pkexec depuis Paramètres ou au premier
+# double-clic sur un .exe :
+#   lumen-exe installer   Hangover : Wine pour ARM, où seul le code Intel du programme est traduit (FEX, en 32 et 64 bits)
+#   lumen-exe retirer     l'enlève ; les programmes installés restent dans ~/.wine
+#   lumen-exe maj         la version choisie par Lumen OS, si une autre est installée (lumen-maj)
+# Debian n'a pas ce traducteur. La version est fixée ici avec son empreinte : rien d'autre ne peut être installé.
+set -eu
+export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+VERSION=12.0-rc3
+EMPREINTE=0dd5089160a469ed511f8ba9fa73399126247be03638429df5d4009ffae14940
+ADRESSE="https://github.com/AndreRH/hangover/releases/download/hangover-$VERSION/hangover_${VERSION}_debian13_trixie_arm64.tar"
+# Applis .NET : ce que Wine proposerait sinon de télécharger lui-même. Version et empreintes : celles qu'attend ce Wine.
+MONO=11.3.0
+MONO_ARM64=b0c47d374efaf22cbff76cb10488ac2d1627b067e085aef7acec573884120e0f
+MONO_X86=df2dfc1665c2511882e7cabd56eafd0c0a3d94e5a7e86f969277f6c189d418d3
+DOSSIER_MONO=/usr/share/wine/mono
+PAQUETS="hangover-wine hangover-wowbox64 hangover-libarm64ecfex hangover-libwow64fex"
+PLACE_MIN="${LUMEN_PLACE_MIN:-7000000}" # Ko : 2,8 Go une fois installé, 2,5 Go par compte au premier programme, et le téléchargement
+
+stop() { echo "$1" >&2; exit 2; }
+version() { dpkg-query -W -f '${db:Status-Status} ${Version}' "$1" 2>/dev/null | sed -n 's/^installed //p'; }
+a_jour() { for p in $PAQUETS; do case "$(version "$p")" in "$VERSION"|"$VERSION~"*) ;; *) return 1 ;; esac; done; [ -f "$DOSSIER_MONO/wine-mono-$MONO-arm64.msi" ] && [ -f "$DOSSIER_MONO/wine-mono-$MONO-x86.msi" ]; }
+# shellcheck disable=SC2086
+purger() { rm -rf "$DOSSIER_MONO"; apt-get purge -y -q -o DPkg::Lock::Timeout=300 $PAQUETS; }
+# prendre ADRESSE FICHIER EMPREINTE
+prendre() {
+  curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 20 -o "$2" "$1" || stop "téléchargement impossible : vérifiez la connexion Internet, puis réessayez"
+  [ "$(sha256sum < "$2" | cut -d' ' -f1)" = "$3" ] || stop "téléchargement abîmé ou modifié : rien n’a été installé"
+}
+
+installer() {
+  [ "$(dpkg --print-architecture)" = arm64 ] || stop "inutile ici : ce processeur lance les programmes .exe sans traduction"
+  # shellcheck source=/dev/null
+  . /etc/os-release
+  [ "${ID:-}" = debian ] && [ "${VERSION_CODENAME:-}" = trixie ] || stop "possible seulement sur Lumen OS installé depuis son image, ou sur Debian 13"
+  if a_jour; then return 0; fi
+  libre="$(df -k --output=avail /usr | tail -1 | tr -dc 0-9)"
+  [ "${libre:-0}" -ge "$PLACE_MIN" ] || stop "pas assez de place : il faut 7 Go libres"
+  d="$(mktemp -d /var/tmp/lumen-exe.XXXXXX)"
+  trap 'rm -rf "$d"' EXIT
+  prendre "$ADRESSE" "$d/h.tar" "$EMPREINTE"
+  prendre "https://dl.winehq.org/wine/wine-mono/$MONO/wine-mono-$MONO-arm64.msi" "$d/wine-mono-$MONO-arm64.msi" "$MONO_ARM64"
+  prendre "https://dl.winehq.org/wine/wine-mono/$MONO/wine-mono-$MONO-x86.msi" "$d/wine-mono-$MONO-x86.msi" "$MONO_X86"
+  mkdir "$d/p"; tar -xf "$d/h.tar" -C "$d/p" --no-same-owner; rm "$d/h.tar"
+  chmod 755 "$d" "$d/p"
+  apt-get update -q || stop "pas de connexion Internet, ou le serveur ne répond pas"
+  r=/usr/libexec/lumen-os/lumen-retour; if [ -x "$r" ] && "$r" possible 2>/dev/null; then "$r" creer "Avant les programmes .exe" || true; fi
+  avant="$(version hangover-wine)"
+  set -- "$d"/p/hangover-*.deb
+  # Seulement recommandés, et pourtant utiles à presque tous : polices, connexions sécurisées, fenêtres, impression.
+  for p in libfontconfig1 libfreetype6 libgnutls30t64 libxcomposite1 libxcursor1 libxfixes3 libxi6 libxinerama1 libxrandr2 libxrender1 libxxf86vm1 libcups2t64 libgl1 libvulkan1 libsdl2-2.0-0 fonts-liberation; do
+    if apt-cache policy "$p" | grep "Candidate: [^(]" >/dev/null; then set -- "$@" "$p"; fi
+  done
+  if ! apt-get install -y -q --no-install-recommends --allow-downgrades -o DPkg::Lock::Timeout=300 -o APT::Sandbox::User=root "$@"; then
+    # Mise à jour ratée : la version en place est gardée si elle marche encore.
+    if [ -n "$avant" ] && dpkg --configure -a && [ -n "$(version hangover-wine)" ]; then stop "mise à jour impossible : l’ancienne version reste en place"; fi
+    purger || true
+    stop "installation impossible : rien n’a été gardé"
+  fi
+  rm -rf "$DOSSIER_MONO"; mkdir -p "$DOSSIER_MONO"
+  install -m 644 "$d"/wine-mono-*.msi "$DOSSIER_MONO/"
+  apt-get clean || true
+}
+
+[ "$(id -u)" = 0 ] || stop "droits d’administrateur nécessaires"
+exec 9>/run/lumen-exe.verrou
+flock -n 9 || stop "une installation est déjà en cours"
+case "${1:-}" in
+  installer) installer ;;
+  retirer) purger ;;
+  maj) if [ -n "$(version hangover-wine)" ]; then installer; fi ;;
+  *) echo "usage : lumen-exe installer | retirer | maj" >&2; exit 64 ;;
+esac

@@ -18,7 +18,7 @@ Une image ISO ne crée pas de machine virtuelle toute seule : c'est un disque d'
 5. Lancez la machine avec ▶. Lumen OS s'ouvre en mode essai : double-cliquez sur **« Installer Lumen OS »** et choisissez « Effacer le disque » (celui de la machine virtuelle, pas celui du Mac).
 6. À la fin, éteignez la machine, retirez l'image (dans UTM, sur la page de la machine : menu du lecteur CD/DVD → « Effacer »), puis relancez-la : elle démarre sur votre Lumen OS.
 
-N'utilisez pas l'image `amd64` sur ces Mac : le processeur Intel y serait imité, et tout serait très lent. Les programmes .exe ne marchent pas sur ARM.
+N'utilisez pas l'image `amd64` sur ces Mac : le processeur Intel y serait imité, et tout serait très lent. Les programmes .exe marchent aussi sur ARM, une fois leur prise en charge ajoutée (voir « Programmes .exe » plus bas).
 
 ### Sur un PC (ou un Mac Intel)
 
@@ -208,7 +208,14 @@ Pour désinstaller un programme ou régler la compatibilité : Paramètres → S
 
 Ce qui marche bien : la plupart des logiciels courants (Notepad++, 7-Zip, VLC, Paint.NET, anciens jeux…) et beaucoup de jeux récents. Ce qui ne marche pas : les jeux avec anti-triche, les antivirus, les pilotes, et certaines versions récentes de grosses suites (Office, Adobe). Avant d'installer un logiciel, sa compatibilité se vérifie sur <https://appdb.winehq.org>.
 
-Les programmes .exe demandent un processeur Intel ou AMD : ils ne marchent pas dans une VM arm64 (UTM sur Mac à puce Apple).
+### Dans une machine virtuelle sur Mac à puce Apple (ARM)
+
+Les programmes .exe sont faits pour les processeurs Intel et AMD : ici, ils doivent être traduits. Au premier double-clic sur un `.exe`, Lumen OS propose d'ajouter ce qu'il faut (aussi dans Paramètres → Système → « Programmes .exe »). Il faut Lumen OS installé, pas en mode essai, 500 Mo à télécharger et 7 Go libres : 3 Go pour le système, puis 2,6 Go par compte au premier programme.
+
+- Essayés sur un serveur ARM : 7-Zip, PuTTY, Notepad++, VLC, SumatraPDF, KeePass, VSCodium et le jeu 2D Teeworlds s'ouvrent. Un calcul tourne à 60 à 80 % de la vitesse du processeur. Les applis .NET comme KeePass mettent une dizaine de secondes à s'ouvrir.
+- Prenez la version 64 bits (x64) quand il y a le choix : elle est un peu plus rapide.
+- Les jeux 3D ont peu de chances de marcher : UTM ne donne pas à la machine virtuelle l'accélération qu'ils demandent.
+- Le traducteur est [Hangover](https://github.com/AndreRH/hangover) (Wine et FEX), dans une version encore en préparation. Lumen OS en fixe la version et la vérifie ; il la met à jour avec lui.
 
 ## En cas de problème
 
@@ -227,5 +234,5 @@ Les programmes .exe demandent un processeur Intel ou AMD : ils ne marchent pas d
 
 - Comme SteamOS ou ChromeOS, Lumen OS s'appuie sur le noyau Linux et sur Debian, cachés sous son bureau : pilotes, sécurité et applis Linux viennent de là. Les programmes .exe passent par une couche de compatibilité : la plupart marchent, pas tous.
 - À chaque version, chaque image est installée automatiquement dans une machine virtuelle (démarrage sécurisé actif sur PC), puis le système installé est essayé : mot de passe, antivirus, administration, mise à jour, retour en arrière. Une image qui échoue n'est pas publiée. Elles n'ont pas encore été essayées sur de vrais PC ni dans chaque logiciel de virtualisation.
-- L'image `arm64` est faite pour les machines virtuelles (UTM, Parallels, VMware sur Mac à puce Apple). Elle ne démarre pas sur un Raspberry Pi ni directement sur un Mac : pour ces cartes, installez une Debian arm64 puis Lumen OS avec le script (méthode 2). Les programmes .exe ne marchent pas sur ARM.
+- L'image `arm64` est faite pour les machines virtuelles (UTM, Parallels, VMware sur Mac à puce Apple). Elle ne démarre pas sur un Raspberry Pi ni directement sur un Mac : pour ces cartes, installez une Debian arm64 puis Lumen OS avec le script (méthode 2). Les programmes .exe y sont traduits, donc plus lents ; cela n'a pas encore été essayé dans UTM sur un vrai Mac.
 - Le script a été testé sur Debian dans un conteneur, et la session complète (Openbox, son, réseau simulé) sous un écran virtuel. Il n'a pas encore été essayé dans chacun des logiciels de virtualisation listés ci-dessus : signalez tout problème dans les [issues du dépôt](https://github.com/Aurel943/osLumen/issues).
