@@ -34,6 +34,26 @@ describe('stockage des réglages', () => {
     expect(ecrits.at(-1)).toBe('{"a":"2"}');
   });
 
+  it('la place des fenêtres attend, une valeur identique n’est pas réécrite', async () => {
+    vi.useFakeTimers();
+    const save = vi.fn(async (_: string) => {});
+    useFileBackend({ a: '1' }, save);
+    store.set('a', 1); store.remove('absente');
+    await vi.advanceTimersByTimeAsync(20_000); expect(save).not.toHaveBeenCalled();
+    // Dix minutes à passer d'une fenêtre à l'autre, toutes les secondes : une écriture toutes les 15 s.
+    for (let i = 0; i < 600; i++) { store.set('session', [i]); await vi.advanceTimersByTimeAsync(1000); }
+    expect(save.mock.calls.length).toBeLessThanOrEqual(40); expect(save.mock.calls.length).toBeGreaterThan(30);
+    await vi.advanceTimersByTimeAsync(20_000); save.mockClear();
+    // Un vrai réglage part tout de suite, et emporte la place des fenêtres.
+    store.set('session', ['x']); store.set('a', 2); store.set('session', ['y']);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(save).toHaveBeenCalledTimes(1); expect(JSON.parse(save.mock.calls[0][0])).toEqual({ a: '2', session: '["y"]' });
+    // Extinction : rien n'attend.
+    store.set('session', ['z']); expect(await enregistrerTout()).toBe(true);
+    expect(JSON.parse(save.mock.calls.at(-1)![0]).session).toBe('["z"]');
+    vi.useRealTimers();
+  });
+
   it('disque plein : signalé une fois, puis réessayé', async () => {
     vi.useFakeTimers();
     let plein = true; const rate = vi.fn(), save = vi.fn(async (_: string) => { if (plein) throw new Error('plein'); });

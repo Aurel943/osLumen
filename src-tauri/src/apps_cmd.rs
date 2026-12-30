@@ -4,7 +4,7 @@
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::Mutex;
 
 #[derive(Clone)]
@@ -353,14 +353,13 @@ pub fn launch_app(state: tauri::State<AppsState>, cle: String) -> Result<(), Str
     } else {
         crate::confid::commande(&f.cle, &f.run)
     };
-    demarrer(cmd).map_err(|e| format!("impossible de lancer {} : {e}", f.name))
+    demarrer(cmd).map_err(|e| format!("{} : {e}", f.name))
 }
 
-/// Lance un programme dans le dossier personnel, sans l'attendre.
-fn demarrer(mut cmd: Command) -> std::io::Result<()> {
+/// Lance un programme dans le dossier personnel, sans l'attendre ; fini, il ne reste pas dans la liste des processus.
+fn demarrer(mut cmd: Command) -> Result<(), String> {
     if let Some(h) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) { cmd.current_dir(h); }
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    cmd.spawn().map(|_| ())
+    crate::exe_cmd::spawn(cmd)
 }
 
 // ---------------------------------------------------------------- Démarrage de la session

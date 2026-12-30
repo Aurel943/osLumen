@@ -51,6 +51,18 @@ jobs:
           P="$(cargo test --lib --no-run --message-format=json | jq -r 'select(.executable != null and .target.name == "lumen_os_lib") | .executable' | tail -1)"
           sudo ../linux/test-coupure.sh "$P"
 
+  # Programmes .exe sur processeur ARM : l'outil installe vraiment le traducteur, puis de vrais programmes Intel.
+  exe-arm:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: linux
+      - run: linux/test-lumen-exe.sh
+
   # Moteur de l'assistant hors ligne (moteur/, llama.cpp) : recompilé seulement quand il change. Compilateur récent,
   # demandé par les variantes de calcul pour processeurs ARM.
   moteur:

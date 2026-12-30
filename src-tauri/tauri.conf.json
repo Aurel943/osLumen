@@ -152,6 +152,8 @@
           "/etc/grub.d/41_lumen-retour": "../linux/41_lumen-retour",
           "/usr/libexec/lumen-os/lumen-pilotes": "../linux/lumen-pilotes",
           "/usr/share/polkit-1/actions/org.lumenos.pilotes.policy": "../linux/org.lumenos.pilotes.policy",
+          "/usr/libexec/lumen-os/lumen-exe": "../linux/lumen-exe",
+          "/usr/share/polkit-1/actions/org.lumenos.exe.policy": "../linux/org.lumenos.exe.policy",
           "/etc/grub.d/42_lumen-secours": "../linux/42_lumen-secours",
           "/usr/lib/systemd/system/lumen-pilotes.service": "../linux/lumen-pilotes.service",
           "/usr/lib/systemd/system/lumen-affichage-secours.service": "../linux/lumen-affichage-secours.service",
