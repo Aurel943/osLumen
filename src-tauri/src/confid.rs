@@ -28,7 +28,7 @@ pub enum Quoi { Camera, Micro, Reseau }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Usage { app: String, quoi: Quoi, debut: i64, fin: i64, #[serde(default)] vif: bool }
 #[derive(Serialize, Deserialize, Default)]
-pub struct Garde { #[serde(default)] journal: Vec<Usage>, #[serde(default)] coupes: BTreeMap<String, BTreeSet<Quoi>> }
+pub struct Garde { #[serde(default)] journal: Vec<Usage>, #[serde(default)] coupes: BTreeMap<String, BTreeSet<Quoi>>, /** Applis en fenêtre protégée, et dossiers permis à chacune. */ #[serde(default)] protegees: BTreeMap<String, Vec<PathBuf>> }
 
 struct Etat { garde: Garde, fichier: Option<PathBuf>, vifs: HashSet<(String, Quoi)>, ecrit: i64 }
 static ETAT: Mutex<Option<Etat>> = Mutex::new(None);
@@ -254,7 +254,7 @@ fn tour(app: &tauri::AppHandle, complet: bool) {
 }
 
 #[derive(Serialize)]
-pub struct Vue { journal: Vec<Usage>, coupes: BTreeMap<String, BTreeSet<Quoi>>, /** Caméra coupée pour tout l'ordinateur. */ camera_coupee: bool, /** Une caméra est branchée. */ camera: bool }
+pub struct Vue { journal: Vec<Usage>, coupes: BTreeMap<String, BTreeSet<Quoi>>, /** Applis en fenêtre protégée : dossiers permis, depuis le dossier personnel. */ protegees: BTreeMap<String, Vec<String>>, /** Caméra coupée pour tout l'ordinateur. */ camera_coupee: bool, /** Une caméra est branchée. */ camera: bool }
 
 fn session() -> bool { std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1") }
 /// Lit les choix de la personne, avant toute ouverture d'appli.
@@ -288,7 +288,9 @@ pub fn confid_etat() -> Option<Vue> {
     let mut journal = e.garde.journal.clone();
     let mut reste = e.vifs.clone();
     for u in journal.iter_mut().rev() { u.vif = reste.remove(&(u.app.clone(), u.quoi)); }
-    Some(Vue { journal, coupes: e.garde.coupes.clone(), camera_coupee: Path::new("/etc/udev/rules.d/72-lumen-camera.rules").exists(), camera: std::fs::read_dir("/sys/class/video4linux").is_ok_and(|mut d| d.next().is_some()) })
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let protegees = e.garde.protegees.iter().map(|(a, l)| (a.clone(), l.iter().map(|p| p.strip_prefix(&home).unwrap_or(p).to_string_lossy().into_owned()).collect())).collect();
+    Some(Vue { journal, coupes: e.garde.coupes.clone(), protegees, camera_coupee: Path::new("/etc/udev/rules.d/72-lumen-camera.rules").exists(), camera: std::fs::read_dir("/sys/class/video4linux").is_ok_and(|mut d| d.next().is_some()) })
 }
 #[tauri::command]
 pub fn confid_effacer() { if let Some(e) = ETAT.lock().unwrap().as_mut() { e.garde.journal.clear(); sauver(e, maintenant()); } }
@@ -350,6 +352,32 @@ pub async fn confid_couper(app: String, quoi: Quoi, coupe: bool) -> Result<(), S
     }).await.map_err(|e| e.to_string())?
 }
 
+/// Ouvre désormais l'appli en fenêtre protégée, avec ces dossiers permis (chemins de l'interface) ; ou plus du tout protégée.
+#[tauri::command]
+pub async fn confid_proteger(app: tauri::AppHandle, cle: String, dossiers: Option<Vec<String>>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let l = match dossiers {
+            None => None,
+            Some(d) => {
+                if !session() { return Err("disponible dans la session Lumen OS seulement".into()); }
+                if !crate::apps_cmd::protegeable(&app.state::<crate::apps_cmd::AppsState>(), &cle) { return Err("Cette appli ne peut pas s’ouvrir en fenêtre protégée.".into()); }
+                let m = crate::protege::manque();
+                if !m.is_empty() { return Err(format!("Il manque à l’ordinateur : {}. Ces outils arrivent avec les mises à jour de Lumen OS.", m.join(", "))); }
+                let home = app.path().home_dir().map_err(|e| e.to_string())?.canonicalize().map_err(|e| e.to_string())?;
+                let mut l = vec![];
+                for x in d { let p = crate::files_cmd::resolve_dir(&app, &x)?; if home.starts_with(&p) { return Err("Le dossier personnel entier ne peut pas être permis.".into()); } if !l.contains(&p) { l.push(p); } }
+                Some(l)
+            }
+        };
+        let mut g = ETAT.lock().unwrap();
+        let e = g.as_mut().ok_or("disponible dans la session Lumen OS seulement")?;
+        match l { Some(l) => { e.garde.protegees.insert(cle, l); } None => { e.garde.protegees.remove(&cle); } }
+        sauver(e, maintenant());
+        Ok(())
+    }).await.map_err(|e| e.to_string())?
+}
+
 fn isolement() -> bool { crate::ctl_cmd::run_for("bwrap", &["--dev-bind", "/", "/", "--unshare-net", "true"], 5).is_ok_and(|o| o.status.success()) }
 /// Bac à sable d'une appli coupée d'Internet ou de la caméra ; vide s'il n'en faut pas.
 pub fn enveloppe(coupes: &BTreeSet<Quoi>, cameras: &[String]) -> Vec<String> {
@@ -363,7 +391,15 @@ pub fn enveloppe(coupes: &BTreeSet<Quoi>, cameras: &[String]) -> Vec<String> {
 pub fn commande(cle: &str, run: &[String]) -> Command {
     crate::navigateurs::preparer(run);
     let flatpak = run.first().is_some_and(|r| base(r) == "flatpak") || run.iter().any(|a| a.starts_with("--command=")) && run.iter().any(|a| a == "run");
-    let coupes = ETAT.lock().unwrap().as_ref().and_then(|e| e.garde.coupes.get(cle).cloned()).unwrap_or_default();
+    let (coupes, protegee, base) = ETAT.lock().unwrap().as_ref().map(|e| (e.garde.coupes.get(cle).cloned().unwrap_or_default(), e.garde.protegees.get(cle).cloned(), e.fichier.as_ref().and_then(|f| f.parent()).map(|d| d.join("protegees")))).unwrap_or_default();
+    if let (Some(dossiers), Some(base), true) = (protegee, base, crate::protege::possible(run)) {
+        let d = crate::protege::Demande { cle: cle.into(), base, dossiers, internet: !coupes.contains(&Quoi::Reseau), camera: !coupes.contains(&Quoi::Camera), run: run.to_vec() };
+        // Impossible de le préparer : rien ne s'ouvre, plutôt qu'une appli sans protection.
+        let c = crate::protege::commande(&d).unwrap_or_else(|| vec!["false".into()]);
+        let mut p = Command::new(&c[0]);
+        p.args(&c[1..]).env(MARQUE, cle);
+        return p;
+    }
     let env = if coupes.is_empty() || flatpak { vec![] } else {
         let cams: Vec<String> = std::fs::read_dir("/dev").into_iter().flatten().flatten().filter(|e| { let n = e.file_name(); let n = n.to_string_lossy(); n.starts_with("video") || n.starts_with("media") }).map(|e| e.path().to_string_lossy().into_owned()).collect();
         enveloppe(&coupes, &cams)

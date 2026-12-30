@@ -47,9 +47,12 @@ class Essai:
             raise Echec(t)
         self.dire(f'✓ {t}')
 
+    # L'écran d'une session Lumen ne s'ouvre qu'avec sa clé.
+    ECRAN = 'DISPLAY=:0 XAUTHORITY=/run/user/$(id -u)/lumen-os/cle'
+
     def x(self, *args: str, delai: int = 120) -> str:
         """Clavier et souris de la personne devant l'écran."""
-        cmd = 'export DISPLAY=:0; ' + '; '.join(f'xdotool {a}' if not a.startswith('sleep') else a for a in args)
+        cmd = f'export {self.ECRAN}; ' + '; '.join(f'xdotool {a}' if not a.startswith('sleep') else a for a in args)
         return self.m.sh(f'su {self.qui} -c {shlex.quote(cmd)}', delai)
 
     def bureau(self, delai: int) -> bool:
@@ -74,8 +77,8 @@ class Essai:
         self.ok(self.bureau(120), 'le bureau s’affiche')
         self.capture('mode-essai')
 
-        m.sh("(setsid su lumen -c 'DISPLAY=:0 lumen-install' >/tmp/installateur.log 2>&1 &)")
-        self.ok(m.attendre(f"su lumen -c 'DISPLAY=:0 xdotool search --name \"{FEN}\"'", 60 * self.lent), 'l’installateur s’ouvre')
+        m.sh(f"(setsid su lumen -c '{self.ECRAN} lumen-install' >/tmp/installateur.log 2>&1 &)")
+        self.ok(m.attendre(f"su lumen -c '{self.ECRAN} xdotool search --name \"{FEN}\"'", 60 * self.lent), 'l’installateur s’ouvre')
         # Recherche du matériel terminée : le bouton « Suivant » répond.
         time.sleep(12 * self.lent)
         self.x('key alt+s'); time.sleep(3 * self.lent); self.capture('emplacement')
@@ -140,7 +143,7 @@ FIN""")
         """Action d'administration lancée dans la session d'ada : la fenêtre du mot de passe s'ouvre, on le tape."""
         self.m.sh('rm -f /tmp/admin.*')
         self.session(f'(setsid sh -c "pkexec {cmd}; echo \\$? > /tmp/admin.fin" > /tmp/admin.log 2>&1 &)')
-        self.ok(self.m.attendre("su ada -c 'DISPLAY=:0 xdotool search --onlyvisible --class lxpolkit'", 40 * self.lent), f'{nom} : le mot de passe est demandé')
+        self.ok(self.m.attendre(f"su ada -c '{self.ECRAN} xdotool search --onlyvisible --class lxpolkit'", 40 * self.lent), f'{nom} : le mot de passe est demandé')
         time.sleep(2 * self.lent); self.capture(nom)
         self.x(f'type --delay 80 {MDP}', 'key Return')
         fini = self.m.attendre('test -s /tmp/admin.fin', delai * self.lent, 5)
@@ -205,7 +208,7 @@ FIN""")
         # Antivirus : signatures, puis le fichier d'essai standard, inoffensif, dans Téléchargements.
         # Pendant l'attente, la souris bouge : sans personne devant lui, l'ordinateur se verrouillerait. ESSAI_SIGNATURES raccourcit l'attente
         # (en secondes) là où les signatures ne peuvent pas être téléchargées.
-        bouger = "su ada -c 'DISPLAY=:0 xdotool mousemove_relative 1 0 mousemove_relative -- -1 0'"
+        bouger = f"su ada -c '{self.ECRAN} xdotool mousemove_relative 1 0 mousemove_relative -- -1 0'"
         if m.attendre(f'{bouger}; ls /var/lib/clamav/daily.c?d /var/lib/clamav/main.c?d', int(os.environ.get('ESSAI_SIGNATURES', 600 * self.lent)), 15):
             m.sh(f"printf %s {shlex.quote(EICAR)} > /tmp/f; chmod 644 /tmp/f; su ada -c 'cp /tmp/f ~/Téléchargements/facture.exe'; rm /tmp/f")
             self.ok(m.attendre('test ! -e /home/ada/Téléchargements/facture.exe && ls /home/ada/.local/share/app.lumenos.desktop/quarantaine/*.q', 120 * self.lent), 'menace mise en quarantaine')

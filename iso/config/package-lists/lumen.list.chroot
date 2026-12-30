@@ -18,6 +18,7 @@ libpam-systemd
 xserver-xorg
 xinit
 x11-xserver-utils
+xauth
 dbus-x11
 lightdm
 lightdm-gtk-greeter
@@ -59,6 +60,13 @@ wpasupplicant
 bluez
 polkitd
 pkexec
+
+# Fenêtre protégée : l'écran à part d'une appli, son presse-papiers et sa taille
+labwc
+xwayland
+wl-clipboard
+wlr-randr
+xclip
 
 # Polices
 fonts-noto-core

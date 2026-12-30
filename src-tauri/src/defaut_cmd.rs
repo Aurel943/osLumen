@@ -270,7 +270,7 @@ pub async fn web_defaut_ouvre(url: String) -> bool {
 #[serde(tag = "type", content = "valeur", rename_all = "lowercase")]
 pub enum Cible { Web(String), /** Chemin depuis le dossier personnel. */ Fichier(Vec<String>), Ailleurs(String), Refus(String) }
 
-fn decoder(s: &str) -> String {
+pub(crate) fn decoder(s: &str) -> String {
     let (b, mut o, mut i) = (s.as_bytes(), Vec::new(), 0);
     while i < b.len() {
         let h = (b[i] == b'%').then(|| s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())).flatten();

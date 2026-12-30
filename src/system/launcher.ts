@@ -13,6 +13,8 @@ export interface Installed {
   prog: string;
   /** Porte le même nom qu'une autre appli : absente du menu. */
   double: boolean;
+  /** Peut s'ouvrir en fenêtre protégée. */
+  protegeable?: boolean;
 }
 
 let toutes: Installed[] = [], sig = '', at = 0, enCours: Promise<void> | null = null;

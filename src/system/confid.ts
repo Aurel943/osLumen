@@ -2,13 +2,13 @@
 import { emit } from '../core/bus';
 import { inTauri } from '../core/env';
 import { S } from '../settings/state';
-import { appliDeClasse, appliInstallee } from './launcher';
+import { appliDeClasse, appliInstallee, installedApps } from './launcher';
 import * as demo from './confidDemo';
 
 export type Quoi = 'camera' | 'micro' | 'reseau';
 /** `app` : appli installée, « lumen », ou « exe:programme » quand on ne la reconnaît pas. */
 export interface Usage { app: string; quoi: Quoi; debut: number; fin: number; /** En ce moment. */ vif: boolean }
-export interface Vue { journal: Usage[]; coupes: Record<string, Quoi[]>; camera_coupee: boolean; camera: boolean }
+export interface Vue { journal: Usage[]; coupes: Record<string, Quoi[]>; /** Applis en fenêtre protégée, et dossiers permis à chacune. */ protegees: Record<string, string[]>; camera_coupee: boolean; camera: boolean }
 export const QUOI: Record<Quoi, string> = { camera: 'Caméra', micro: 'Micro', reseau: 'Internet' };
 
 /** Dernier état connu ; null hors de la session Lumen OS. */
@@ -29,6 +29,14 @@ export async function couper(app: string, quoi: Quoi, coupe: boolean): Promise<v
   if (inTauri()) await call('confid_couper', { app, quoi, coupe }); else demo.couper(app, quoi, coupe);
   await lireConfid();
 }
+/** Fenêtre protégée : dossiers permis (chemins depuis le dossier personnel), ou null pour ne plus protéger l'appli. */
+export async function proteger(cle: string, dossiers: string[] | null): Promise<void> {
+  if (inTauri()) await call('confid_proteger', { cle, dossiers }); else demo.proteger(cle, dossiers);
+  await lireConfid();
+}
+/** Applis qui peuvent s'ouvrir en fenêtre protégée. */
+export const protegeables = async (): Promise<[string, string][]> => inTauri()
+  ? (await installedApps().catch(() => [])).filter(a => a.protegeable).map(a => [a.cle, a.name]) : Object.entries(demo.NOMS);
 export async function effacerConfid(): Promise<void> { if (inTauri()) await call('confid_effacer'); else demo.effacer(); await lireConfid(); }
 export async function reglerConfid(): Promise<void> { if (inTauri()) await call('confid_regler', { actif: S.confid }); await lireConfid(); }
 /** Caméra et micro utilisés en ce moment. */

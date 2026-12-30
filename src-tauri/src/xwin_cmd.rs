@@ -378,6 +378,8 @@ pub(crate) mod x {
             // Source 2 : demande venue d'une barre des tâches (Openbox l'honore toujours).
             "activate" => x.send(id, "_NET_ACTIVE_WINDOW", [2, 0, 0, 0, 0]),
             "minimize" => x.send(id, "WM_CHANGE_STATE", [3, 0, 0, 0, 0]),
+            // Sa croix couperait l'écran à part, et l'appli avec : c'est à l'appli de se fermer.
+            "close" if crate::protege::x::est_protegee(&x.c, id) => crate::protege::x::envoyer_fermeture(&x.c, id),
             "close" => x.send(id, "_NET_CLOSE_WINDOW", [0, 2, 0, 0, 0]),
             "maximize" => x.etat(id, true, "_NET_WM_STATE_MAXIMIZED_VERT", "_NET_WM_STATE_MAXIMIZED_HORZ"),
             "unmaximize" => x.etat(id, false, "_NET_WM_STATE_MAXIMIZED_VERT", "_NET_WM_STATE_MAXIMIZED_HORZ"),
