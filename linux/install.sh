@@ -76,7 +76,7 @@ fi
 systemctl disable clamav-freshclam-once.timer clamav-freshclam-once.service >/dev/null 2>&1 || true
 
 # Programmes .exe : couche de compatibilité Wine, 64 et 32 bits (beaucoup d'installateurs sont en 32 bits).
-# Seulement sur processeur Intel/AMD ; LUMEN_EXE=0 pour s'en passer.
+# Seulement sur processeur Intel/AMD (sur ARM : à la demande, par lumen-exe) ; LUMEN_EXE=0 pour s'en passer.
 if [ "$ARCH" = amd64 ] && [ "${LUMEN_EXE:-1}" != 0 ]; then
   say "Installation de la prise en charge des programmes .exe (Wine)"
   dpkg --add-architecture i386

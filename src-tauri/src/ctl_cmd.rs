@@ -675,13 +675,8 @@ pub fn open_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
         _ => ("xdg-open", vec![t.as_str()]),
     };
     let mut c = Command::new(prog);
-    c.args(&args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
-    c.spawn().map(|_| ()).map_err(|e| format!("aucune appli pour ouvrir ce fichier ({e})"))
+    c.args(&args);
+    crate::exe_cmd::spawn(c).map_err(|e| format!("aucune appli pour ouvrir ce fichier ({e})"))
 }
 
 #[cfg(test)]

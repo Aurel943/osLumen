@@ -1043,8 +1043,9 @@ fn menu_choisi(app: &AppHandle, win: &str, id: &str) {
 fn ouvrir_externe(url: &str) -> Result<(), String> {
     let url = web_url(url).ok_or("Adresse non prise en charge")?;
     let prog = match std::env::consts::OS { "windows" => "explorer", "macos" => "open", _ => "xdg-open" };
-    std::process::Command::new(prog).arg(url.as_str()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-        .spawn().map(|_| ()).map_err(|e| e.to_string())
+    let mut c = std::process::Command::new(prog);
+    c.arg(url.as_str());
+    crate::exe_cmd::spawn(c)
 }
 
 fn err(e: impl std::fmt::Display) -> String { e.to_string() }

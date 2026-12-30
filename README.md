@@ -28,7 +28,7 @@ Dans Lumen OS installé : vrais fichiers du dossier personnel, vrai shell dans l
 
 Volume et Wi-Fi sont réels dans Lumen OS installé : le curseur de volume et le bouton muet pilotent le son du système (PipeWire, PulseAudio ou ALSA) ; la vue Wi-Fi des paramètres rapides liste les réseaux, s'y connecte avec mot de passe et coupe le Wi-Fi (NetworkManager). Sur le site, ces réglages restent simulés car un navigateur ne peut pas les piloter.
 
-**Programmes .exe** : dans Lumen OS installé sur Linux (Intel/AMD), un double-clic sur un `.exe` ou un `.msi` dans Fichiers l'installe ou le lance grâce à la couche de compatibilité Wine, installée par le script ; les programmes installés apparaissent dans le menu Démarrer. La plupart des logiciels courants marchent, pas tous. Sur le site, ils ne peuvent pas s'exécuter.
+**Programmes .exe** : dans Lumen OS installé, un double-clic sur un `.exe` ou un `.msi` dans Fichiers l'installe ou le lance grâce à la couche de compatibilité Wine, déjà présente sur PC ; les programmes installés apparaissent dans le menu Démarrer. La plupart des logiciels courants marchent, pas tous. Sur un processeur ARM (UTM sur Mac à puce Apple), Lumen propose d'ajouter un traducteur au premier double-clic : les applis courantes marchent, plus lentement. Sur le site, ils ne peuvent pas s'exécuter.
 
 **Applis .deb et .AppImage** : dans la session Lumen OS, un double-clic dans Fichiers les installe après confirmation et analyse de l'antivirus (mot de passe demandé pour un `.deb`), puis elles apparaissent dans le menu Démarrer et se désinstallent d'un clic droit. Prenez le fichier fait pour votre processeur : `amd64` ou `x86_64` sur un PC, `arm64` ou `aarch64` dans une machine virtuelle sur Mac à puce Apple.
 

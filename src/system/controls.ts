@@ -10,7 +10,7 @@ export interface Network { ssid: string; signal: number; secure: boolean; active
 /** Connexion en cours et ses adresses. */
 export interface Lien { genre: 'wifi' | 'ethernet'; nom: string; ip: string; ip6: string; passerelle: string; dns: string[]; mac: string }
 /** Programmes .exe / .msi : natifs (Windows) ou via la couche de compatibilité (Linux). */
-export interface ExeSupport { available: boolean; native: boolean; firstRun: boolean; reason: string | null }
+export interface ExeSupport { available: boolean; native: boolean; firstRun: boolean; /** Code Intel traduit pour un processeur ARM : plus lent. */ translated: boolean; /** Peut être ajoutée ici, à la demande. */ installable: boolean; reason: string | null }
 export type PowerAction = 'shutdown' | 'reboot' | 'suspend' | 'logout';
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -89,6 +89,7 @@ export const installSystem = (): Promise<void> => call('install_system');
 /** Ouvre un fichier (chemin relatif au dossier personnel) avec l'appli par défaut de l'ordinateur. */
 export const exeSupport = (): Promise<ExeSupport | null> => (inTauri() ? orNull(call<ExeSupport>('exe_support')) : Promise.resolve(null));
 export const runExe = (path: string): Promise<void> => call('exe_run', { path });
+export const exeSupportSet = (on: boolean): Promise<void> => call('exe_support_set', { on });
 /** Appli Linux venue d'un fichier .deb ou .AppImage (installer.rs). */
 export interface Paquet { genre: 'deb' | 'appimage'; nom: string; version: string; installee: string | null; /** Version du fichier comparée à celle déjà installée. */ ordre: '' | 'plus' | 'moins' | 'meme'; /** Ce même .AppImage est déjà installé. */ cle: string | null; refus: string | null }
 export const paquetLire = (path: string): Promise<Paquet> => call('paquet_lire', { path });

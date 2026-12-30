@@ -247,7 +247,8 @@ fn tour(app: &tauri::AppHandle, complet: bool) {
     let nouveau = e.vifs != vus;
     let visible = nouveau && e.vifs.symmetric_difference(&vus).any(|x| x.1 != Quoi::Reseau);
     e.vifs = vus;
-    if visible || t - e.ecrit > 60_000 { sauver(e, t); }
+    // Le fichier entier est réécrit : pour une durée qui s'allonge, toutes les 5 minutes suffisent, et rien si rien ne sert.
+    if visible || (nouveau || !e.vifs.is_empty()) && t - e.ecrit > 5 * 60_000 { sauver(e, t); }
     drop(g);
     if nouveau { let _ = app.emit("confid", ()); }
 }

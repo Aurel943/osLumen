@@ -8,6 +8,7 @@ import './shell/quick.css';
 import './shell/calendar.css';
 import './shell/overlays.css';
 import './shell/session.css';
+import './styles/verre.css';
 
 import { initFS } from './fs';
 import { setApps, initWM } from './wm/wm';

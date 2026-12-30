@@ -264,7 +264,7 @@ pub fn run() {
             ctl_cmd::open_path,
             ctl_cmd::install_system,
             exe_cmd::exe_support,
-            exe_cmd::exe_run,
+            exe_cmd::exe_run, exe_cmd::exe_support_set,
             exe_cmd::exe_tool,
             installer::paquet_lire,
             installer::paquet_installer,
