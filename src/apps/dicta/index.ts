@@ -18,16 +18,25 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 /** Prise en cours : volume du micro (0 à 1), et fin. */
 interface Prise { niveau(): Promise<number>; fin(): Promise<void> }
 
+/** Volume d'un micro du navigateur, sur la même échelle que celui du système ; `fin` ferme le micro. */
+export function ecouter(flux: MediaStream): { niveau(): number; fin(): void } {
+  const ctx = new AudioContext(), a = ctx.createAnalyser(), t = new Uint8Array(a.fftSize = 1024);
+  ctx.createMediaStreamSource(flux).connect(a);
+  return {
+    niveau() { a.getByteTimeDomainData(t); const m = Math.sqrt(t.reduce((s, x) => s + (x - 128) ** 2, 0) / t.length) / 128; return Math.max(0, Math.min(1, (20 * Math.log10(m || 1e-4) + 55) / 55)); },
+    fin() { flux.getTracks().forEach(x => x.stop()); void ctx.close(); }
+  };
+}
+
 async function prendre(p: Path): Promise<Prise> {
   if (inTauri()) { await call('dictee_debut', { path: p.join('/') }); return { niveau: () => call<number>('dictee_niveau'), fin: async () => { await call('dictee_fin'); } }; }
-  const flux = await navigator.mediaDevices.getUserMedia({ audio: true }), ctx = new AudioContext(), a = ctx.createAnalyser(), bouts: Blob[] = [], t = new Uint8Array(a.fftSize = 1024);
-  ctx.createMediaStreamSource(flux).connect(a);
+  const flux = await navigator.mediaDevices.getUserMedia({ audio: true }), e = ecouter(flux), bouts: Blob[] = [];
   const rec = new MediaRecorder(flux), fini = new Promise<void>(ok => { rec.onstop = () => ok(); });
   rec.ondataavailable = e => { if (e.data.size) bouts.push(e.data); };
   rec.start(1000);
   return {
-    async niveau() { a.getByteTimeDomainData(t); const m = Math.sqrt(t.reduce((s, x) => s + (x - 128) ** 2, 0) / t.length) / 128; return Math.max(0, Math.min(1, (20 * Math.log10(m || 1e-4) + 55) / 55)); },
-    async fin() { rec.stop(); await fini; flux.getTracks().forEach(x => x.stop()); void ctx.close(); await fs().writeBytes(p, new Uint8Array(await new Blob(bouts).arrayBuffer())); }
+    niveau: async () => e.niveau(),
+    async fin() { rec.stop(); await fini; e.fin(); await fs().writeBytes(p, new Uint8Array(await new Blob(bouts).arrayBuffer())); }
   };
 }
 /** Le navigateur choisit son format ; dans l'appli, toujours Ogg Opus. */

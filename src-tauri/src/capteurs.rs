@@ -45,6 +45,8 @@ fn chaine(source: &str, format: &str, film: Option<(&str, bool)>, coeurs: usize)
     }
     a
 }
+/// Micro écouté sans rien enregistrer : seul son volume est mesuré.
+fn ecoute(source: &str) -> Vec<String> { format!("-e -m {source} ! audio/x-raw,channels=1 ! level interval=100000000 ! fakesink").split(' ').map(str::to_string).collect() }
 fn dictee(source: &str, fichier: &str) -> Vec<String> {
     let mut a: Vec<String> = format!("-e -m {source} ! audio/x-raw,channels=1 ! level interval=100000000 ! opusenc bitrate=64000 ! oggmux ! filesink").split(' ').map(str::to_string).collect();
     a.push(format!("location={fichier}"));
@@ -170,11 +172,12 @@ mod linux {
         let (n, i, _) = Marche::attendre(&etat(&CAMERA)?, n, 4000)?;
         Ok([&n.to_le_bytes()[..], &i].concat())
     }
-    pub fn micro(source: &str, fichier: &str) -> Result<(), String> {
+    /// Ouvre le micro ; sans `fichier`, il est seulement écouté.
+    pub fn micro(source: &str, fichier: Option<&str>) -> Result<(), String> {
         let mut g = pris(&MICRO);
-        if g.is_some() { return Err("le dictaphone enregistre déjà".into()); }
-        let m = lancer(&dictee(source, fichier), false)?;
-        if let Err(e) = Marche::attendre(&m.etat, 0, 5000) { m.arreter(); let _ = std::fs::remove_file(fichier); return Err(if e.contains("caméra") { "aucun micro disponible".into() } else { e }); }
+        if g.is_some() { return Err("le micro sert déjà dans Lumen OS".into()); }
+        let m = lancer(&fichier.map_or_else(|| ecoute(source), |f| dictee(source, f)), false)?;
+        if let Err(e) = Marche::attendre(&m.etat, 0, 5000) { m.arreter(); if let Some(f) = fichier { let _ = std::fs::remove_file(f); } return Err(if e.contains("caméra") { "aucun micro disponible".into() } else { e }); }
         *g = Some(m);
         Ok(())
     }
@@ -227,9 +230,17 @@ pub async fn camera_fin() {
 #[tauri::command]
 pub async fn dictee_debut(app: tauri::AppHandle, path: String) -> Result<(), String> {
     #[cfg(target_os = "linux")]
-    { permis()?; let f = nouveau(&app, &path, ".ogg")?; a_part(move || linux::micro(VOIX, &f)).await }
+    { permis()?; let f = nouveau(&app, &path, ".ogg")?; a_part(move || linux::micro(VOIX, Some(&f))).await }
     #[cfg(not(target_os = "linux"))]
     { let _ = (app, path); Err("indisponible sur ce système".into()) }
+}
+/// Écoute le micro sans rien garder (« Tester mon ordinateur ») ; volume et fin par `dictee_niveau` et `dictee_fin`.
+#[tauri::command]
+pub async fn micro_essai() -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    { permis()?; a_part(|| linux::micro(VOIX, None)).await }
+    #[cfg(not(target_os = "linux"))]
+    Err("indisponible sur ce système".into())
 }
 /// Volume du micro (0 à 1) ; erreur si l'enregistrement s'est arrêté.
 #[tauri::command]
@@ -305,13 +316,18 @@ mod tests {
         println!("film : {} octets", f.metadata().unwrap().len());
         assert!(f.metadata().unwrap().len() > 5000);
         let v = d.path().join("voix.ogg");
-        linux::micro("audiotestsrc is-live=true volume=0.3 ! audioconvert", v.to_str().unwrap()).unwrap();
+        linux::micro("audiotestsrc is-live=true volume=0.3 ! audioconvert", Some(v.to_str().unwrap())).unwrap();
         std::thread::sleep(std::time::Duration::from_secs(1));
         let x = linux::micro_niveau().unwrap();
         println!("volume {x}");
         assert!(x > 0.5 && x < 0.95);
         assert!(linux::micro_arret() && !linux::micro_arret());
         assert!(v.metadata().unwrap().len() > 2000);
-        println!("sans micro : {:?}", linux::micro(VOIX, d.path().join("b.ogg").to_str().unwrap()));
+        linux::micro("audiotestsrc is-live=true volume=0.3 ! audioconvert", None).unwrap();
+        assert!(linux::micro("audiotestsrc is-live=true", None).is_err());
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(linux::micro_niveau().unwrap() > 0.5 && linux::micro_arret());
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 2);
+        println!("sans micro : {:?}", linux::micro(VOIX, Some(d.path().join("b.ogg").to_str().unwrap())));
     }
 }

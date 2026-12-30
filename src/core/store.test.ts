@@ -34,6 +34,23 @@ describe('stockage des réglages', () => {
     expect(ecrits.at(-1)).toBe('{"a":"2"}');
   });
 
+  it('un réglage changé pendant une écriture ne bloque pas les suivantes', async () => {
+    vi.useFakeTimers();
+    const save = vi.fn((_: string) => new Promise<void>(ok => setTimeout(ok, 200)));
+    useFileBackend({}, save);
+    store.set('a', 1); await vi.advanceTimersByTimeAsync(500);
+    // Changé pendant l'écriture, donc emporté par la suivante : quand son propre délai arrive, il n'y a plus rien à écrire.
+    store.set('a', 2); await vi.advanceTimersByTimeAsync(2000);
+    expect(JSON.parse(save.mock.calls.at(-1)![0])).toEqual({ a: '2' });
+    store.set('a', 3); await vi.advanceTimersByTimeAsync(2000);
+    expect(JSON.parse(save.mock.calls.at(-1)![0])).toEqual({ a: '3' });
+    // Rien à écrire à l'extinction, puis un nouveau réglage (extinction annulée).
+    expect(await enregistrerTout()).toBe(true);
+    store.set('a', 4); await vi.advanceTimersByTimeAsync(2000);
+    expect(JSON.parse(save.mock.calls.at(-1)![0])).toEqual({ a: '4' });
+    vi.useRealTimers();
+  });
+
   it('la place des fenêtres attend, une valeur identique n’est pas réécrite', async () => {
     vi.useFakeTimers();
     const save = vi.fn(async (_: string) => {});

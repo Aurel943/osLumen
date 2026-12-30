@@ -11,9 +11,9 @@ import { isLocked } from '../../shell/session';
 import { isMin, openApp, type Win } from '../../wm/wm';
 import { openFile } from '../openFile';
 
-interface Cam { id: string; nom: string }
+export interface Cam { id: string; nom: string }
 /** D'où viennent les images : le système (capteurs.rs) dans l'appli, le navigateur sur le site. */
-interface Source {
+export interface Source {
   liste(): Promise<Cam[]>;
   /** Allume la caméra ; `film` : enregistre aussi une vidéo dans ce fichier. */
   debut(id: string, film: Path | null, son: boolean): Promise<void>;
@@ -24,7 +24,7 @@ interface Source {
 }
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> { const { invoke } = await import('@tauri-apps/api/core'); return invoke<T>(cmd, args); }
 
-function systeme(cv: HTMLCanvasElement, perdue: (e: unknown) => void): Source {
+export function systeme(cv: HTMLCanvasElement, perdue: (e: unknown) => void): Source {
   let tour = 0, der: Uint8Array | null = null;
   const boucle = async (t: number) => {
     const x = cv.getContext('2d')!;
@@ -47,7 +47,7 @@ function systeme(cv: HTMLCanvasElement, perdue: (e: unknown) => void): Source {
   };
 }
 
-function navigateur(v: HTMLVideoElement): Source {
+export function navigateur(v: HTMLVideoElement): Source {
   let flux: MediaStream | null = null, film: { rec: MediaRecorder; fini: Promise<void> } | null = null;
   const stop = async () => { if (film) { const f = film; film = null; if (f.rec.state !== 'inactive') f.rec.stop(); await f.fini; } flux?.getTracks().forEach(t => t.stop()); flux = null; v.srcObject = null; };
   return {

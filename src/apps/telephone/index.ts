@@ -16,8 +16,8 @@ import { undoCreate } from '../undo';
 import { DEPOT, getDragged, type Depot } from '../files/echange';
 
 /** QR code dessiné d'un seul tracé, toujours noir sur blanc : c'est ce que les téléphones lisent le mieux. */
-export function qr(texte: string): string {
-  const { data, size } = encode(texte, { ecc: 'M', border: 3 });
+export function qr(texte: string, ecc: 'L' | 'M' = 'M'): string {
+  const { data, size } = encode(texte, { ecc, border: 3 });
   let d = '';
   data.forEach((l, y) => { for (let x = 0; x < size; x++) if (l[x]) { let n = 1; while (l[x + n]) n++; d += `M${x} ${y}h${n}v1h-${n}z`; x += n; } });
   return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="QR code à scanner avec l’appareil photo du téléphone" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;

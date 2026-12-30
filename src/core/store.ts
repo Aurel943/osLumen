@@ -4,8 +4,8 @@
  * dans le dossier de configuration (voir useFileBackend). Ne lève jamais d'exception.
  */
 const P = 'lumen.';
-/** Hors des sauvegardes : les fichiers du site (archivés à part), les notifications déjà reçues et ce qui a été copié (peut-être un mot de passe). */
-const HORS = ['fs', 'notifs', 'clip'];
+/** Hors des sauvegardes : les fichiers du site (archivés à part), les notifications déjà reçues, les essais de cet ordinateur-ci et ce qui a été copié (peut-être un mot de passe). */
+const HORS = ['fs', 'notifs', 'clip', 'testpc'];
 /** Textes pas encore enregistrés : ceux d'aujourd'hui survivent à la restauration d'anciens réglages. */
 const BROUILLONS = 'brouillons';
 /** Place des fenêtres : change à chaque clic d'une fenêtre à l'autre. Elle part avec l'écriture suivante, ou au bout de `PATIENCE`. */
@@ -85,7 +85,8 @@ export function useFileBackend(initial: Record<string, string>, save: (json: str
     if (!ok) { clearTimeout(timer); timer = setTimeout(flush, 30_000); }
     return ok;
   };
-  const flush = () => { clearTimeout(timer); timer = undefined; cours ??= ecrire(); };
+  // Rien de neuf (déjà emporté par l'écriture d'avant) : sans ce test, `cours` resterait occupé et plus rien ne serait enregistré.
+  const flush = () => { clearTimeout(timer); timer = undefined; if (neuf) cours ??= ecrire(); };
   const later = (ms = 400) => {
     neuf = true;
     // Une écriture déjà prévue plus tôt emporte aussi une modification qui peut attendre.

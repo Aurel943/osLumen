@@ -68,7 +68,7 @@ function enter(): void {
     greeted = true;
     restoreSession();
     isLive().then(live => setTimeout(() => live
-      ? toast('Bienvenue dans l’essai de Lumen OS', 'Rien n’est modifié sur cet ordinateur. Pour garder Lumen OS, double-cliquez sur « Installer Lumen OS ».')
+      ? toast('Bienvenue dans l’essai de Lumen OS', 'Rien n’est modifié sur cet ordinateur. « Tester mon ordinateur » vérifie si tout marche ; « Installer Lumen OS » le garde.')
       : premiereFois(), 600));
   }
 }

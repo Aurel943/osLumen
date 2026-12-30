@@ -30,6 +30,7 @@ import { initTelephone } from './telephone';
 import { initCamera } from './camera';
 import { initHistorique } from './historique';
 import { initDicta } from './dicta';
+import { initTestpc } from './testpc';
 
 /** Catalogue des applis intégrées. L'ordre est celui du menu Démarrer. */
 export const APPS: Record<string, AppDef> = {
@@ -47,6 +48,7 @@ export const APPS: Record<string, AppDef> = {
   store: { n: 'Boutique', c: '#ff7a59', g: G.store, w: 820, h: 560, single: true, init: initStore },
   trash: { n: 'Corbeille', c: '#6c7a89', g: G.trash, w: 720, h: 440, single: true, init: initTrash },
   monitor: { n: 'Moniteur système', c: '#7c5cd6', g: G.monitor, w: 720, h: 560, single: true, init: initMonitor },
+  testpc: { n: 'Tester mon ordinateur', k: 'materiel diagnostic verifier compatible wifi son micro camera carte graphique veille rapport panne pc', c: '#3f8f6b', g: G.testpc, w: 760, h: 640, single: true, init: initTestpc },
   privacy: { n: 'Confidentialité', k: 'caméra micro internet espion surveillance vie privée journal couper autorisations permissions', c: '#3a6ea5', g: G.oeil, w: 760, h: 640, single: true, init: initPrivacy },
   security: { n: 'Sécurité', k: 'antivirus malware quarantaine pare-feu protection', c: '#2a9d8f', g: G.admin, w: 780, h: 620, single: true, init: initSecurity },
   network: { n: 'Partages réseau', k: 'nas smb serveur dossier partagé samba ordinateur réseau', c: '#3d8f9e', g: G.net, w: 560, h: 520, single: true, init: initNetwork },

@@ -16,6 +16,23 @@ const NOTES: Record<Sound, [number, number, number][]> = {
 
 let ctx: AudioContext | null = null;
 
+/** Un son de chaque côté, l'un après l'autre (« Tester mon ordinateur ») ; se termine avec le second. */
+export async function essaiSon(cote: (c: 'gauche' | 'droite') => void): Promise<void> {
+  ctx ??= new AudioContext();
+  await ctx.resume();
+  for (const c of ['gauche', 'droite'] as const) {
+    cote(c);
+    const t0 = ctx.currentTime + .05, p = ctx.createStereoPanner();
+    p.pan.value = c === 'gauche' ? -1 : 1; p.connect(ctx.destination);
+    [523, 659, 784].forEach((f, i) => {
+      const o = ctx!.createOscillator(), g = ctx!.createGain(), t = t0 + i * .3;
+      o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.35, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .28);
+      o.connect(g).connect(p); o.start(t); o.stop(t + .3);
+    });
+    await new Promise(ok => setTimeout(ok, 1200));
+  }
+}
+
 export function play(s: Sound): void {
   // Dans l'appli, l'ordinateur applique déjà son volume : on joue à pleine échelle relative.
   const vol = (Q.mute ? 0 : inTauri() ? .5 : S.vol / 100 * .5) * (s === 'alarm' ? 1 : S.sons / 100);

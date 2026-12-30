@@ -56,7 +56,7 @@ export async function renderDesk(): Promise<void> {
   if (t !== token) return;
   const s = T().i;
   icones = [
-    ...(essai ? [{ k: 'i', nom: 'Installer Lumen OS', html: tile('#ff7a59', G.inst, s) }] : []),
+    ...(essai ? [{ k: 'i', nom: 'Installer Lumen OS', html: tile('#ff7a59', G.inst, s) }, { k: 't', nom: nomAppli('testpc'), html: icoAppli('testpc', s) }] : []),
     ...deskApps().filter(existe).map(a => ({ k: 'a:' + a, nom: nomAppli(a), html: icoAppli(a, s), app: a })),
     ...files.map(f => ({ k: 'f:' + f.name, nom: f.name, html: fileIco(f, s), e: f })),
   ];
@@ -69,7 +69,7 @@ let vu = '';
 function dessiner(): void {
   const box = $('#icons'), t = T(), [cols, lignes] = cases();
   places = placer(icones.map(i => i.k), deskPos(), cols, lignes);
-  const html = icones.map(i => `<button class="di" data-k="${esc(i.k)}"${i.app ? ` data-app="${esc(i.app)}"` : i.e ? ` data-f="${esc(i.nom)}"${i.e.dir ? ' data-dir' : ''}` : ' data-install'} title="${esc(i.nom)}">${i.html}<span>${esc(i.nom)}</span></button>`).join('');
+  const html = icones.map(i => `<button class="di" data-k="${esc(i.k)}"${i.app ? ` data-app="${esc(i.app)}"` : i.e ? ` data-f="${esc(i.nom)}"${i.e.dir ? ' data-dir' : ''}` : i.k === 'i' ? ' data-install' : ''} title="${esc(i.nom)}">${i.html}<span>${esc(i.nom)}</span></button>`).join('');
   if (html !== vu) {
     const a = document.activeElement as HTMLElement | null, foc = a?.closest('#icons') ? a.dataset.k : undefined;
     vu = html; box.innerHTML = html;
@@ -92,7 +92,7 @@ function choisir(l: Iterable<string>): void { sel = new Set(l); marquer(); }
 
 const install = () => installSystem().then(() => toast('Installateur de Lumen OS', 'Il s’ouvre dans quelques secondes.', null), e => toast('Installation impossible', errText(e), 'error'));
 function ouvrir(k: string): void {
-  if (k === 'i') void install(); else if (k.startsWith('a:')) ouvrirAppli(k.slice(2)); else void openFile(chemin(k));
+  if (k === 'i') void install(); else if (k === 't') ouvrirAppli('testpc'); else if (k.startsWith('a:')) ouvrirAppli(k.slice(2)); else void openFile(chemin(k));
 }
 /** Entrée sur plusieurs icônes : toutes, avec une limite raisonnable. */
 const ouvrirTout = () => [...sel].slice(0, 10).forEach(ouvrir);
