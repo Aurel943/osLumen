@@ -36,7 +36,7 @@ ${inTauri() ? '' : '<label class="pick">Depuis cet appareil…<input type="file"
     free();
     try {
       const url = await fs().mediaURL(p);
-      if (list[idx] !== p || !w.el.isConnected) { fs().mediaClose(url); return; } // autre média choisi, ou fenêtre fermée entre-temps
+      if (list[idx] !== p || w.ferme) { fs().mediaClose(url); return; } // autre média choisi, ou fenêtre fermée entre-temps
       own.push(() => fs().mediaClose(url));
       show(url, p.at(-1)!);
     } catch (e) { stage.innerHTML = `<p class="err">Impossible d’ouvrir « ${esc(p.at(-1))} » : ${esc(errText(e))}.</p>`; }

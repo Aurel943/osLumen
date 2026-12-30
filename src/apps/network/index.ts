@@ -64,7 +64,7 @@ ${known().length ? `<h3>Mes partages</h3><ul>${known().map((d, i) => `<li><span>
     else if (c) disconnectShare(known()[+c], false).catch(x => toast('Fermeture impossible', errText(x), 'error'));
     else if (f) { const d = known()[+f]; ask(w.el, `Oublier « ${d.name} » ? Ses fichiers restent sur l’autre appareil.`, null, () => { disconnectShare(d, true).catch(x => toast('Action impossible', errText(x), 'error')); }); }
   });
-  const off = on('fs:changed', () => { if (w.el.isConnected) { if (!$('.dlg', w.el)) draw(); } else off(); });
+  w.onclose = on('fs:changed', () => { if (!$('.dlg', w.el)) draw(); });
   draw();
   void discoverShares().catch(() => []).then(l => { found = l; draw(); });
   const d = typeof start === 'string' ? known().find(x => x.id === start) : null;

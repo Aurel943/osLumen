@@ -103,7 +103,7 @@ ${avReady() ? `<h3>Antivirus</h3>${scanBox(av.scan)}` : ''}
     }
   };
   w.body.addEventListener('change', e => { const t = e.target as HTMLSelectElement; if ('every' in t.dataset) { S.avEvery = t.value as typeof S.avEvery; saveS(); } });
-  const off = on('security', () => { if (w.el.isConnected) draw(); else off(); });
+  w.onclose = on('security', draw);
   w.refresh = draw;
   r();
   void refreshSecurity();
