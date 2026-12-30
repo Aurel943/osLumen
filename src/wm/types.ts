@@ -44,6 +44,8 @@ export interface Win {
   reopen?: (arg: unknown) => void;
   onresize?: () => void;
   onclose?: () => void;
+  /** Fermée : ce qui arrive ensuite (fichier lu, micro ouvert) doit être rendu aussitôt. Son élément reste un instant, le temps de sa sortie. */
+  ferme?: boolean;
   onkey?: (e: KeyboardEvent) => void;
   /** Renvoie false pour empêcher la fermeture (ex. modifications non enregistrées). */
   canClose?: (() => boolean) | null;

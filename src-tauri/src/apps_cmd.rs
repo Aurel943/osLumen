@@ -4,7 +4,7 @@
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::Mutex;
 
 #[derive(Clone)]
@@ -303,6 +303,12 @@ pub(crate) fn image_url(f: &Path) -> Option<String> {
     Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&d)))
 }
 
+/// Icône désignée par son nom dans les thèmes. Jamais un chemin : ce nom vient d'une autre appli.
+pub(crate) fn icone_nommee(nom: &str) -> Option<String> {
+    if nom.contains('/') { return None; }
+    image_url(&fichier_icone(&dossiers_icones(), nom)?)
+}
+
 /// Icônes des applis demandées ; celles qu'on ne trouve pas sont absentes de la réponse.
 #[tauri::command(async)]
 pub fn app_icons(state: tauri::State<AppsState>, cles: Vec<String>) -> std::collections::HashMap<String, String> {
@@ -346,14 +352,13 @@ pub fn launch_app(state: tauri::State<AppsState>, cle: String) -> Result<(), Str
     } else {
         crate::confid::commande(&f.cle, &f.run)
     };
-    demarrer(cmd).map_err(|e| format!("impossible de lancer {} : {e}", f.name))
+    demarrer(cmd).map_err(|e| format!("{} : {e}", f.name))
 }
 
-/// Lance un programme dans le dossier personnel, sans l'attendre.
-fn demarrer(mut cmd: Command) -> std::io::Result<()> {
+/// Lance un programme dans le dossier personnel, sans l'attendre ; fini, il ne reste pas dans la liste des processus.
+fn demarrer(mut cmd: Command) -> Result<(), String> {
     if let Some(h) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) { cmd.current_dir(h); }
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    cmd.spawn().map(|_| ())
+    crate::exe_cmd::spawn(cmd)
 }
 
 // ---------------------------------------------------------------- Démarrage de la session

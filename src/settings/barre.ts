@@ -44,7 +44,7 @@ export function poserBarre(): void {
   if (sig === posee) return;
   const avant = posee; posee = sig;
   const b = document.body, v = (n: string, x: number) => b.style.setProperty(n, `${x}px`);
-  b.dataset.barre = p; b.classList.toggle('vert', verticale());
+  b.dataset.barre = p; b.classList.toggle('vert', verticale()); b.classList.toggle('barreauto', S.barreAuto);
   v('--be', m.barre); v('--bt', m.bouton); v('--bs', m.dessin); v('--bl', m.logo);
   const e = marges(m.barre), r = marges(S.barreAuto ? 0 : m.barre);
   for (const k of ['haut', 'droite', 'bas', 'gauche'] as const) { v(`--e${k[0]}`, e[k]); v(`--r${k[0]}`, r[k]); }

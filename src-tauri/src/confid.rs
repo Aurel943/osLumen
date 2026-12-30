@@ -74,6 +74,8 @@ pub fn programme(exe: &str, args: &[&str]) -> String {
 }
 fn parent(p: &Path) -> Option<u32> { let s = std::fs::read_to_string(p.join("stat")).ok()?; s.rsplit(") ").next()?.split(' ').nth(1)?.parse().ok() }
 
+/// Appli installée (ou « exe:programme ») à laquelle appartient un processus.
+pub fn appli_du_processus(pid: u32) -> Option<String> { appli(Path::new("/proc"), pid) }
 /// Appli d'un processus ; None pour un service de la session.
 fn appli(proc_: &Path, pid: u32) -> Option<String> {
     let mut pid = pid;
@@ -245,7 +247,8 @@ fn tour(app: &tauri::AppHandle, complet: bool) {
     let nouveau = e.vifs != vus;
     let visible = nouveau && e.vifs.symmetric_difference(&vus).any(|x| x.1 != Quoi::Reseau);
     e.vifs = vus;
-    if visible || t - e.ecrit > 60_000 { sauver(e, t); }
+    // Le fichier entier est réécrit : pour une durée qui s'allonge, toutes les 5 minutes suffisent, et rien si rien ne sert.
+    if visible || (nouveau || !e.vifs.is_empty()) && t - e.ecrit > 5 * 60_000 { sauver(e, t); }
     drop(g);
     if nouveau { let _ = app.emit("confid", ()); }
 }

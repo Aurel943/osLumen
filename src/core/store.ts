@@ -8,6 +8,8 @@ const P = 'lumen.';
 const HORS = ['fs', 'notifs', 'clip', 'testpc'];
 /** Textes pas encore enregistrés : ceux d'aujourd'hui survivent à la restauration d'anciens réglages. */
 const BROUILLONS = 'brouillons';
+/** Place des fenêtres : change à chaque clic d'une fenêtre à l'autre. Elle part avec l'écriture suivante, ou au bout de `PATIENCE`. */
+const LENTES = ['session'], PATIENCE = 15_000;
 
 interface Backend {
   get(k: string): string | null;
@@ -71,7 +73,7 @@ export const enregistrerTout = (): Promise<boolean> => vider();
  */
 export function useFileBackend(initial: Record<string, string>, save: (json: string) => Promise<unknown>, rate: (e: unknown) => void = () => {}): () => void {
   const m = new Map(Object.entries(initial));
-  let timer: ReturnType<typeof setTimeout> | undefined, neuf = false, cours: Promise<boolean> | null = null, dit = false;
+  let timer: ReturnType<typeof setTimeout> | undefined, echeance = 0, neuf = false, cours: Promise<boolean> | null = null, dit = false;
   const ecrire = async (): Promise<boolean> => {
     let ok = true;
     while (neuf && ok) {
@@ -84,12 +86,18 @@ export function useFileBackend(initial: Record<string, string>, save: (json: str
     return ok;
   };
   const flush = () => { clearTimeout(timer); timer = undefined; cours ??= ecrire(); };
-  const later = () => { neuf = true; clearTimeout(timer); timer = setTimeout(flush, 400); };
+  const later = (ms = 400) => {
+    neuf = true;
+    // Une écriture déjà prévue plus tôt emporte aussi une modification qui peut attendre.
+    const t = Date.now() + ms; if (timer && ms > 400 && echeance <= t) return;
+    clearTimeout(timer); echeance = t; timer = setTimeout(flush, ms);
+  };
   B = {
     get: k => m.get(k) ?? null,
-    set: (k, v) => { m.set(k, v); later(); },
+    // Tout le fichier est réécrit à chaque fois : rien à faire quand la valeur est la même.
+    set: (k, v) => { if (m.get(k) === v) return; m.set(k, v); later(LENTES.includes(k) ? PATIENCE : 400); },
     keys: () => [...m.keys()],
-    remove: k => { m.delete(k); later(); }
+    remove: k => { if (m.delete(k)) later(); }
   };
   vider = async () => { flush(); return (await cours) ?? true; };
   addEventListener('pagehide', () => { if (timer) flush(); });

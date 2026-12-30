@@ -41,6 +41,7 @@ import { versionsClick, versionsLoad, versionsSection } from './versions';
 import { MOTEURS } from '../../web/moteurs';
 import { defautsSection, demarrageSection, pointeurSection, sesChange, sesClick, sesInput, sesLoad } from './session';
 import { disksSection, firmwareSection, matClick, matLoad, powerSection } from './materiel';
+import { exeClick, exeSection } from './exe';
 import { pilotesClick, pilotesLoad, pilotesSection } from './pilotes';
 import { majContenu } from '../../system/contenu';
 import { barreClick, barreSection } from './barre';
@@ -116,7 +117,7 @@ export function initSettings(w: Win, arg?: unknown): void {
       card('Couleur d’accentuation', '', `<div class="acc">${pastilles(ACC, accentActuel(), c => `data-ac="${c}"`)}</div>`, 'accent couleur personnalisée autre'))
       + group('Fond d’écran', `<div class="walls card-l" data-w="fond d’écran image">${WALLS.map((x, i) => `<button data-wl="${i}" class="${fondActuel() === i ? 'on' : ''}" style="background-image:${wallURL(i).replace(/"/g, "'")}">${x.n}</button>`).join('')}<button data-wp class="${fondActuel() < 0 ? 'on' : ''}" ${aFond() ? `style="background-image:${fondCSS(-1).replace(/"/g, "'")}"` : ''}>Ma photo…</button></div>`)
       + barreSection()
-      + group('Effets', card('Effets visuels', flousRetires() ? 'Flous retirés : l’affichage ralentissait. Choisissez « Complets » pour les garder.' : 'Automatique : les flous sont retirés si l’affichage ralentit. Allégés : sans flou ni animation', `<div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'animations flou petit pc machine virtuelle fluide')),
+      + group('Effets', card('Effets visuels', flousRetires() ? 'Flous retirés : l’affichage ralentissait. Choisissez « Complets » pour les garder.' : 'Automatique : flou léger, calculé d’après le fond d’écran. Complets : les fenêtres se devinent aussi derrière les panneaux. Allégés : sans flou ni animation', `<div class="seg">${(([['auto', 'Automatique'], ['full', 'Complets'], ['light', 'Allégés']]) as [Fx, string][]).map(([k, l]) => `<button data-fx="${k}" class="${S.fx === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'animations flou petit pc machine virtuelle fluide')),
     espaces: espacesSection,
     ecran: () => group('Affichage',
       range('bright', 'Luminosité', 30, S.bright),
@@ -153,7 +154,7 @@ export function initSettings(w: Win, arg?: unknown): void {
         : card('Installer Lumen OS', 'Ce site est une démo. Le vrai système s’installe sur un PC ou une machine virtuelle : vrais fichiers, applis, Wi-Fi, son…', `<a class="dl" href="${DOWNLOAD_URL}" target="_blank" rel="noopener">Télécharger</a>`, 'télécharger iso')
           + (canInstall() ? card('Installer ce site comme une appli', 'Une icône sur cet appareil ; Lumen OS s’ouvre alors aussi sans connexion', '<span class="btns"><button data-pwa>Installer</button></span>') : '')))
       + (session ? group('Applis Linux', card('Applis .deb et .AppImage', 'Double-cliquez sur le fichier dans Fichiers : l’appli s’ajoute au menu Démarrer. Pour la retirer, clic droit sur son icône, puis « Désinstaller ». La Boutique en propose aussi, sans fichier à télécharger.', '', 'installer logiciel paquet programme désinstaller')) : '')
-      + (exe && !exe.native ? group('Programmes .exe', card('Programmes .exe', exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? ''), exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : '', 'désinstaller')) : '')
+      + exeSection(exe)
       + group('Matériel', card('Tester mon ordinateur', 'Wi-Fi, son, micro, caméra, carte graphique et veille, avec un rapport à envoyer', '<span class="btns"><button data-testpc>Ouvrir</button></span>', 'diagnostic vérifier matériel compatible panne'))
       + disksSection(),
     admin: adminSection,
@@ -224,6 +225,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     else if ('avx' in d) S.avatar = '';
     else if ('chk' in d) { refreshUpdates(); return; }
     else if ('upd' in d) { ask(w.el, U.info?.appUpdate ? 'Installer la nouvelle version ? Lumen OS redémarrera : enregistrez d’abord vos documents ouverts.' : 'Installer toutes les mises à jour maintenant ?', null, () => installAll()); return; }
+    else if (d.exe === 'installer' || d.exe === 'retirer') { exeClick(w, d.exe, sync); return; }
     else if (d.exe) { exeTool(d.exe as 'uninstaller' | 'winecfg').catch(err => toast('Ouverture impossible', errText(err), 'error')); return; }
     else if ('pwa' in d) { installSite().then(ok => { if (ok) toast('Lumen OS est installé', 'Il s’ouvre depuis l’icône de cet appareil, même hors ligne.'); w.refresh!(); }); return; }
     else if ('pinset' in d) { pinEdit = true; w.refresh!(); setTimeout(() => w.body.querySelector<HTMLInputElement>('[data-pinf] input')?.focus(), 20); return; }

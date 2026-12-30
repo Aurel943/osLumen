@@ -136,8 +136,8 @@ export function initPasswords(w: Win): void {
       await load();
     } catch (x) { toast(f.dataset.f === 'save' ? 'Enregistrement impossible' : 'Coffre fermé', errText(x), 'error'); if (go) go.disabled = false; }
   });
-  const off = on('vault', () => { if (w.el.isConnected) void load(); else off(); });
-  w.onclose = hide;
+  const off = on('vault', () => void load());
+  w.onclose = () => { off(); hide(); };
   draw();
   void load();
 }

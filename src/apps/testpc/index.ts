@@ -36,15 +36,16 @@ const INVITES: Record<Essai, string> = {
 /** Essais faits, gardés d'une ouverture à l'autre. `nuit` : veille commencée et pas finie, avec le démarrage de l'ordinateur à ce moment. */
 interface Garde { faits: Partial<Record<Essai, Ligne>>; remarques: string; nuit: string; ordi: string }
 
-/** Images par seconde pendant un mouvement ; null si rien ne se dessine (fenêtre cachée). */
-async function images(hote: HTMLElement): Promise<number | null> {
+/** Images par seconde pendant un mouvement ; null si rien ne se dessine (fenêtre cachée), ou dès que la fenêtre se ferme. */
+async function images(w: Win): Promise<number | null> {
   if (document.hidden) return null;
-  const b = h('div', 'tp-m'); hote.append(b);
+  const b = h('div', 'tp-m'); w.body.append(b);
   const t: number[] = [];
-  await Promise.race([pause(2500), new Promise<void>(ok => {
-    const pas = (x: number) => { t.push(x); b.style.transform = `translateX(${(x % 1000) / 4}px)`; if (x - t[0] < 1000) requestAnimationFrame(pas); else ok(); };
+  await new Promise<void>(ok => {
+    const limite = setTimeout(ok, 2500), fin = () => { clearTimeout(limite); ok(); };
+    const pas = (x: number) => { if (w.ferme) { fin(); return; } t.push(x); b.style.transform = `translateX(${(x % 1000) / 4}px)`; if (x - t[0] < 1000) requestAnimationFrame(pas); else fin(); };
     requestAnimationFrame(pas);
-  })]);
+  });
   b.remove();
   // La médiane : une image longue pendant les autres vérifications ne compte pas.
   const e = t.slice(1).map((x, i) => x - t[i]).sort((a, z) => a - z), m = e[Math.floor(e.length / 2)];
@@ -58,16 +59,16 @@ function carteWeb(): string | null {
   return /swiftshader|llvmpipe|software|basic render/i.test(n) ? '' : /^webkit webgl$/i.test(n) || !n ? null : n;
 }
 
-async function relever(hote: HTMLElement): Promise<Faits> {
+async function relever(w: Win): Promise<Faits> {
   const app = inTauri(), session = app && await isSession(), k = devicePixelRatio || 1;
   const [mat, info, radios, liens, essai, logiciel, luminosite, img] = await Promise.all([
     session ? call<Materiel | null>('test_materiel').catch(() => null) : null, readInfo().catch(() => null), getRadios(), getLiens(), isLive(), isSoftRender(),
-    app ? call<number | null>('brightness_get').catch(() => null) : null, images(hote), lirePilotes(), session ? lireMateriel() : undefined
+    app ? call<number | null>('brightness_get').catch(() => null) : null, images(w), lirePilotes(), session ? lireMateriel() : undefined
   ] as const);
-  const reseaux = radios?.wifi && radios.canScan ? await scanWifi().catch(() => null) : null;
+  const reseaux = !w.ferme && radios?.wifi && radios.canScan ? await scanWifi().catch(() => null) : null;
   return {
     mat, pilotes: P.etat, radios, reseaux, cable: liens.some(l => l.genre === 'ethernet'), disques: M.disques, batterie: info?.battery ?? null, luminosite,
-    ecran: `${Math.round(screen.width * (app ? 1 : k))} × ${Math.round(screen.height * (app ? 1 : k))}`, images: img, carte: app ? null : carteWeb(), logiciel,
+    ecran: `${Math.round(screen.width * (app ? 1 : k))} × ${Math.round(screen.height * (app ? 1 : k))}`, images: img, carte: app || w.ferme ? null : carteWeb(), logiciel,
     cpu: app ? info?.cpuName ?? '' : '', memoire: bytes(info?.memTotal ?? null), essai
   };
 }
@@ -109,7 +110,7 @@ ${inTauri() ? '' : '<p class="note">Un site ne voit pas le Wi-Fi, les pilotes ni
     if (b) { b.textContent = occupe === l.id ? 'Arrêter' : l.etat === 'faire' ? 'Tester' : 'Refaire'; b.disabled = !faits || (!!occupe && occupe !== l.id) || (occupe === 'veille'); b.setAttribute('aria-label', `${b.textContent} : ${NOMS[l.id]}`); }
   };
   const dessiner = () => {
-    if (!w.el.isConnected) return;
+    if (w.ferme) return;
     const l = lignes(), r = resume(l), tete = $('header', w.body);
     for (const x of l) ligne(ESSAIS.includes(x.id as Essai) ? E : A, x);
     for (const li of [...A.children] as HTMLElement[]) if (!auto.some(x => x.id === li.dataset.l)) li.remove();
@@ -127,13 +128,13 @@ ${inTauri() ? '' : '<p class="note">Un site ne voit pas le Wi-Fi, les pilotes ni
     occupe = 'auto'; dessiner();
     try {
       session = await isSession();
-      faits = await relever(w.body); auto = juger(faits);
+      faits = await relever(w); if (w.ferme) return; auto = juger(faits);
       const ordi = faits.mat?.modele ?? '';
       // Réglages restaurés ou disque branché ailleurs : ces essais étaient ceux d'un autre ordinateur.
       if (g.ordi !== ordi) { if (g.ordi) g.faits = {}; g.ordi = ordi; }
       g.faits.veille = veilleConnue(faits.mat, g.nuit, g.faits.veille); g.nuit = '';
       garder();
-    } catch (e) { toast('Vérification impossible', errText(e), 'error'); }
+    } catch (e) { if (!w.ferme) toast('Vérification impossible', errText(e), 'error'); }
     occupe = ''; dessiner();
   };
 
@@ -238,7 +239,7 @@ ${inTauri() ? '' : '<p class="note">Un site ne voit pas le Wi-Fi, les pilotes ni
     // Arrêté par la personne : l'ancien résultat reste.
     if (r) { g.faits[id] = { id, ...r }; garder(); }
     dessiner();
-    if (w.el.isConnected && !isLocked()) $(`[data-t="${id}"]`, E).focus();
+    if (!w.ferme && !isLocked()) $(`[data-t="${id}"]`, E).focus();
   };
   const essayer = (id: Essai) => {
     if (id !== 'veille') { void lancer(id); return; }

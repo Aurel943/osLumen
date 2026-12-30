@@ -75,7 +75,10 @@ export function initDicta(w: Win): void {
       const d = dossier(), t = new Date(), z = (n: number) => String(n).padStart(2, '0');
       if (!(await fs().stat(d))) await fs().mkdir(d);
       chemin = [...d, await freeName(d, `Note vocale du ${z(t.getDate())}-${z(t.getMonth() + 1)}-${t.getFullYear()} à ${z(t.getHours())}.${z(t.getMinutes())}.${z(t.getSeconds())}`, ext())];
-      prise = await prendre(chemin); vols = []; depuis = Date.now(); dire.textContent = 'Enregistrement en cours';
+      prise = await prendre(chemin);
+      // Fenêtre fermée pendant l'ouverture du micro : il ne doit pas continuer d'enregistrer, sans rien à l'écran.
+      if (w.ferme) { occupe = false; await fin(); return; }
+      vols = []; depuis = Date.now(); dire.textContent = 'Enregistrement en cours';
       tic = window.setInterval(() => { T.textContent = horodate(Date.now() - depuis); prise?.niveau().then(v => { vols.push(v); if (vols.length > POINTS) vols.shift(); dessiner(); }, e => { const r = errText(e); void fin(r === 'arret' ? 'Le micro a été coupé' : r); }); }, 100);
     } catch (e) { dire.textContent = e instanceof DOMException && e.name === 'NotAllowedError' ? 'Le navigateur n’a pas donné accès au micro.' : `Micro indisponible : ${errText(e)}.`; }
     occupe = false; boutons();
@@ -85,7 +88,7 @@ export function initDicta(w: Win): void {
     const n = liste[i].n, deja = joue === n; taire(); if (deja) return;
     joue = n;
     try {
-      const u = await fs().mediaURL([...dossier(), n]); if (joue !== n || !w.el.isConnected) { fs().mediaClose(u); return; }
+      const u = await fs().mediaURL([...dossier(), n]); if (joue !== n || w.ferme) { fs().mediaClose(u); return; }
       url = u; const a = document.createElement('audio'); a.controls = a.autoplay = true; a.src = u; a.onerror = () => toast('Lecture impossible', n, 'error');
       L.querySelector(`[data-i="${liste.findIndex(e => e.n === n)}"]`)?.append(a);
     } catch (e) { toast('Lecture impossible', errText(e), 'error'); }

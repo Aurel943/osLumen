@@ -28,7 +28,7 @@ export function initScan(w: Win): void {
   let list: Scanner[] | null = null, id = '', opt: Options | null = null, error = '', mode = '', source = '', dpi = 0, running = false, pct = 0, busy = false;
   const shots: Shot[] = [];
   let stop: () => void = () => {};
-  void import('@tauri-apps/api/event').then(async m => { stop = await m.listen<number>('scan', e => { pct = e.payload; const p = w.body.querySelector('progress'); if (p) p.value = pct; }); if (!w.el.isConnected) stop(); });
+  void import('@tauri-apps/api/event').then(async m => { stop = await m.listen<number>('scan', e => { pct = e.payload; const p = w.body.querySelector('progress'); if (p) p.value = pct; }); if (w.ferme) stop(); });
 
   const sel = (n: string, label: string, l: [string, string][], cur: string) => (l.length > 1 ? `<label>${label}<select name="${n}" ${running ? 'disabled' : ''}>${l.map(([v, t]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : '');
   const draw = () => {

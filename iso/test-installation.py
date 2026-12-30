@@ -73,9 +73,10 @@ class Essai:
         self.x('mousemove 640 400 click 1')
         self.ok(self.bureau(120), 'le bureau s’affiche')
         self.capture('mode-essai')
-        # « Tester mon ordinateur », tel qu'on l'ouvre depuis la clé USB : seulement une capture, à regarder.
-        self.x('key ctrl+alt+space', f'sleep {2 * self.lent}', 'type --delay 80 tester mon', f'sleep {2 * self.lent}', 'key Return'); time.sleep(12 * self.lent)
-        self.capture('tester-mon-ordinateur')
+        # « Tester mon ordinateur », tel qu'on l'ouvre depuis la clé USB. Ses premières mesures sont gardées dès qu'il s'ouvre.
+        self.x('key ctrl+alt+space', f'sleep {2 * self.lent}', 'type --delay 80 "tester mon"', f'sleep {2 * self.lent}', 'key Return')
+        self.ok(m.attendre("grep -q '\"testpc\":' /home/*/.config/app.lumenos.desktop/config.json", 60 * self.lent), '« Tester mon ordinateur » s’ouvre et mesure')
+        time.sleep(2 * self.lent); self.capture('tester-mon-ordinateur')
         self.x('key ctrl+alt+w'); time.sleep(2 * self.lent)
 
         m.sh("(setsid su lumen -c 'DISPLAY=:0 lumen-install' >/tmp/installateur.log 2>&1 &)")

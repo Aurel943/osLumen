@@ -18,7 +18,7 @@ Une image ISO ne crée pas de machine virtuelle toute seule : c'est un disque d'
 5. Lancez la machine avec ▶. Lumen OS s'ouvre en mode essai : double-cliquez sur **« Installer Lumen OS »** et choisissez « Effacer le disque » (celui de la machine virtuelle, pas celui du Mac).
 6. À la fin, éteignez la machine, retirez l'image (dans UTM, sur la page de la machine : menu du lecteur CD/DVD → « Effacer »), puis relancez-la : elle démarre sur votre Lumen OS.
 
-N'utilisez pas l'image `amd64` sur ces Mac : le processeur Intel y serait imité, et tout serait très lent. Les programmes .exe ne marchent pas sur ARM.
+N'utilisez pas l'image `amd64` sur ces Mac : le processeur Intel y serait imité, et tout serait très lent. Les programmes .exe marchent aussi sur ARM, une fois leur prise en charge ajoutée (voir « Programmes .exe » plus bas).
 
 ### Sur un PC (ou un Mac Intel)
 
@@ -134,7 +134,7 @@ Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verroui
   - **Carte NVIDIA** : le pilote libre est utilisé d'office. Un bouton installe le pilote officiel, plus rapide dans les jeux, si Debian le propose pour votre carte. Avec le démarrage sécurisé, notez le code affiché : au redémarrage, sur l'écran bleu, choisissez « Enroll MOK », « Continue », « Yes », tapez le code (rangée de chiffres du haut, sans Maj), puis « Reboot ». Si le pilote officiel ne démarre pas, Lumen OS reprend seul le pilote libre.
   - **PC très récent** : « Pilotes plus récents » installe un noyau, des micrologiciels et un affichage plus neufs. L'ancien noyau reste dans les options avancées du menu de démarrage. Le pilote officiel NVIDIA ne marche pas encore avec eux : c'est l'un ou l'autre.
 - **Matériel** (Paramètres → Écran et Appareils) : résolution des écrans et deuxième écran (Étendre, Dupliquer, un seul ; sans réponse en 15 secondes, l'ancien affichage revient), taille de l'affichage de 100 à 200 % (choisie toute seule au premier démarrage sur un écran très fin, 4K par exemple), appareils Bluetooth (rechercher, associer, connecter, oublier), imprimantes. La luminosité suit les touches du clavier sur un portable. À la mise en veille, l'écran se verrouille.
-- **Boutique** (icône de sac dans la barre des tâches) : des milliers d'applis Linux de Flathub (LibreOffice, VLC, GIMP, Spotify, Discord, Steam…), installées en un clic pour votre compte, sans mot de passe. Elles apparaissent ensuite dans le menu Démarrer, où un clic droit permet de les désinstaller ou de les ouvrir au démarrage.
+- **Boutique** (icône de sac dans la barre des tâches) : des milliers d'applis Linux de Flathub (LibreOffice, VLC, GIMP, Spotify, Discord, Steam…), installées en un clic pour votre compte, sans mot de passe. Elles apparaissent ensuite dans le menu Démarrer, où un clic droit permet de les désinstaller ou de les ouvrir au démarrage. Sur un processeur ARM (un Mac M1 avec UTM, par exemple), certaines applis n'existent pas : leur éditeur ne les publie que pour PC. La Boutique le dit et propose autre chose quand c'est possible, comme la version web de Spotify ou de Discord. Une appli qui continue de tourner fenêtre fermée montre son icône à droite de la barre : un clic la rouvre, un clic droit permet de la quitter.
 - **Mises à jour** : Paramètres → Mises à jour. Lumen OS vérifie seul quelques minutes après l'ouverture de session, puis toutes les 6 heures. « Tout installer » met à jour le système, les applis de la Boutique et Lumen OS lui-même (la signature du paquet téléchargé est vérifiée avant l'installation), avec une seule demande de mot de passe.
 - **Coupure de courant et disque plein** : une mise à jour coupée en route se termine toute seule au démarrage suivant, avant l'écran de connexion (quelques minutes au plus). Lumen OS prévient quand le disque se remplit, et garde 300 Mo de côté pour que la session s'ouvre même quand il est plein : libérez alors de la place sans attendre. Une clé USB peut être débranchée dès que la copie est annoncée terminée.
 - **Revenir en arrière** (Lumen OS installé depuis l'image ISO, disque Btrfs) : le système est copié tout seul avant chaque mise à jour, et les 5 dernières copies sont gardées. Si une mise à jour se passe mal : Paramètres → Mises à jour → « Revenir en arrière ». Si l'ordinateur ne s'ouvre plus : appuyez sur Échap au démarrage, puis choisissez « Revenir en arrière (avant une mise à jour) » et une copie ; Lumen OS propose ensuite de la garder. Vos fichiers personnels ne reculent jamais. Un Lumen OS installé avant cette nouveauté n'a pas ce découpage du disque : il faut le réinstaller pour en profiter.
@@ -182,7 +182,7 @@ Au redémarrage, la session Lumen OS s'ouvre toute seule sur l'écran de verroui
 - **Plusieurs comptes** : « Changer de compte », dans le menu d'alimentation ou sur l'écran de verrouillage, garde vos applis ouvertes. Au retour, votre mot de passe est demandé deux fois : à l'écran de connexion, puis par Lumen OS.
 - **Impression** : bouton « Imprimer » dans Bloc-notes, Dessin, Visionneuse et Lecteur PDF.
 - **Mémoire** : une partie de la mémoire est compressée automatiquement, ce qui laisse plus d'applis ouvertes sur un ordinateur de 4 Go ou moins.
-- **Fluidité** : sans carte graphique (machine virtuelle), Lumen OS allège seul ses effets (flou, animations). Sur un petit PC, il retire seulement les flous si l’affichage ralentit. Paramètres → Apparence → « Effets visuels » pour choisir.
+- **Fluidité** : sans carte graphique (machine virtuelle), Lumen OS allège seul ses effets (flou, animations). Sur un petit PC, il retire seulement les derniers flous calculés en direct si l’affichage ralentit : les grands panneaux gardent leur verre dépoli, préparé une seule fois d’après le fond d’écran. Paramètres → Apparence → « Effets visuels » pour choisir.
 
 Raccourcis utiles : **Alt + Tab** passe d'une appli à l'autre, **Alt + F4** ferme l'appli active, **Ctrl + Alt + Espace** ramène le bureau Lumen OS devant.
 
@@ -211,7 +211,14 @@ Pour désinstaller un programme ou régler la compatibilité : Paramètres → S
 
 Ce qui marche bien : la plupart des logiciels courants (Notepad++, 7-Zip, VLC, Paint.NET, anciens jeux…) et beaucoup de jeux récents. Ce qui ne marche pas : les jeux avec anti-triche, les antivirus, les pilotes, et certaines versions récentes de grosses suites (Office, Adobe). Avant d'installer un logiciel, sa compatibilité se vérifie sur <https://appdb.winehq.org>.
 
-Les programmes .exe demandent un processeur Intel ou AMD : ils ne marchent pas dans une VM arm64 (UTM sur Mac à puce Apple).
+### Dans une machine virtuelle sur Mac à puce Apple (ARM)
+
+Les programmes .exe sont faits pour les processeurs Intel et AMD : ici, ils doivent être traduits. Au premier double-clic sur un `.exe`, Lumen OS propose d'ajouter ce qu'il faut (aussi dans Paramètres → Système → « Programmes .exe »). Il faut Lumen OS installé, pas en mode essai, 500 Mo à télécharger et 7 Go libres : 3 Go pour le système, puis 2,6 Go par compte au premier programme.
+
+- Essayés sur un serveur ARM : 7-Zip, PuTTY, Notepad++, VLC, SumatraPDF, KeePass, VSCodium et le jeu 2D Teeworlds s'ouvrent. Un calcul tourne à 60 à 80 % de la vitesse du processeur. Les applis .NET comme KeePass mettent une dizaine de secondes à s'ouvrir.
+- Prenez la version 64 bits (x64) quand il y a le choix : elle est un peu plus rapide.
+- Les jeux 3D ont peu de chances de marcher : UTM ne donne pas à la machine virtuelle l'accélération qu'ils demandent.
+- Le traducteur est [Hangover](https://github.com/AndreRH/hangover) (Wine et FEX), dans une version encore en préparation. Lumen OS en fixe la version et la vérifie ; il la met à jour avec lui.
 
 ## En cas de problème
 
@@ -230,5 +237,5 @@ Les programmes .exe demandent un processeur Intel ou AMD : ils ne marchent pas d
 
 - Comme SteamOS ou ChromeOS, Lumen OS s'appuie sur le noyau Linux et sur Debian, cachés sous son bureau : pilotes, sécurité et applis Linux viennent de là. Les programmes .exe passent par une couche de compatibilité : la plupart marchent, pas tous.
 - À chaque version, chaque image est installée automatiquement dans une machine virtuelle (démarrage sécurisé actif sur PC), puis le système installé est essayé : mot de passe, antivirus, administration, mise à jour, retour en arrière. Une image qui échoue n'est pas publiée. Elles n'ont pas encore été essayées sur de vrais PC ni dans chaque logiciel de virtualisation.
-- L'image `arm64` est faite pour les machines virtuelles (UTM, Parallels, VMware sur Mac à puce Apple). Elle ne démarre pas sur un Raspberry Pi ni directement sur un Mac : pour ces cartes, installez une Debian arm64 puis Lumen OS avec le script (méthode 2). Les programmes .exe ne marchent pas sur ARM.
+- L'image `arm64` est faite pour les machines virtuelles (UTM, Parallels, VMware sur Mac à puce Apple). Elle ne démarre pas sur un Raspberry Pi ni directement sur un Mac : pour ces cartes, installez une Debian arm64 puis Lumen OS avec le script (méthode 2). Les programmes .exe y sont traduits, donc plus lents ; cela n'a pas encore été essayé dans UTM sur un vrai Mac.
 - Le script a été testé sur Debian dans un conteneur, et la session complète (Openbox, son, réseau simulé) sous un écran virtuel. Il n'a pas encore été essayé dans chacun des logiciels de virtualisation listés ci-dessus : signalez tout problème dans les [issues du dépôt](https://github.com/Aurel943/osLumen/issues).

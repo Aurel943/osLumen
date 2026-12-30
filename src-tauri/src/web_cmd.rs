@@ -162,11 +162,15 @@ struct Fen {
     /** Liste de suggestions ouverte : la barre occupe toute la fenêtre. */ liste: bool,
     /** Mode appareil : largeur et hauteur d'écran simulées (en pixels CSS). */ appareil: Option<(f64, f64)>,
     /** Mot de passe tapé dans une page, en attente de « Enregistrer ? ». */ attente: Option<coffre::Entree>,
+    /** Lien vers une appli (« discord:… »), en attente de « Ouvrir avec… ? », et moment du dernier refus. */ lien: Option<String>, refus: Option<std::time::Instant>,
 }
 
 #[derive(Clone, Serialize)]
 struct OngletVu { id: u32, titre: String, url: String, interne: Option<String>, chargement: bool, zoom: f64, epingle: bool, son: bool, muet: bool,
     /** Bouton « Mots de passe » : None, caché ; sinon, nombre de comptes connus pour ce site. */ cle: Option<usize>, bloque: String }
+/// Proposition d'ouvrir un lien dans son appli ; `appli` : None si aucune n'est installée pour lui.
+#[derive(Clone, Serialize)]
+struct LienAppli { site: String, appli: Option<String>, protocole: String }
 /// Proposition d'enregistrer un mot de passe (sans le mot de passe lui-même).
 #[derive(Clone, Serialize)]
 struct Proposition { site: String, user: String, maj: bool }
@@ -452,6 +456,7 @@ fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()>
                     return false;
                 }
             }
+            if vers_appli(&a5, &w5, id, u) { return false; }
             matches!(u.scheme(), "http" | "https" | "about" | "blob" | "data")
         })
         .on_page_load(move |wv, p| {
@@ -494,6 +499,8 @@ fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()>
             let (app, win) = (a3.clone(), w3.clone());
             if est_fichier(&u) {
                 if let Some(v) = app.get_webview(&vue_label(&win, id)) { let _ = v.navigate(u); }
+            } else if vers_appli(&app, &win, id, &u) {
+                // La question est posée dans la barre du Navigateur.
             } else if web_url(u.as_str()).is_some() {
                 tauri::async_runtime::spawn(async move { let _ = nouvel_onglet(&app, &win, Some(u), true); });
             }
@@ -522,6 +529,34 @@ fn creer_vue(app: &AppHandle, win: &str, id: u32, url: Url) -> tauri::Result<()>
         });
     });
     Ok(())
+}
+
+/// Lien fait pour une appli (Discord, Zoom, Spotify, courriel…) : la page ne l'ouvre jamais seule, la personne choisit
+/// dans la barre du Navigateur. Vrai si c'en est un.
+fn vers_appli(app: &AppHandle, win: &str, id: u32, u: &Url) -> bool {
+    let Some(protocole) = crate::defaut_cmd::protocole(u.as_str()) else { return false };
+    if !crate::lock_cmd::in_session() { return false; }
+    // Un onglet caché n'interrompt pas ; une page qui insiste juste après un refus non plus.
+    let demander = avec_fen(app, win, |f| f.actif == id && f.lien.is_none() && f.refus.is_none_or(|t| t.elapsed().as_secs() >= 5)).unwrap_or(false);
+    if !demander { return true; }
+    let (app, win, u) = (app.clone(), win.to_string(), u.to_string());
+    tauri::async_runtime::spawn_blocking(move || {
+        let appli = crate::defaut_cmd::appli_du_lien(&u);
+        let site = avec_fen(&app, &win, |f| {
+            if appli.is_some() { f.lien = Some(u); }
+            f.onglets.iter().find(|o| o.id == id).and_then(|o| site_de(&o.url)).unwrap_or_default()
+        }).unwrap_or_default();
+        let _ = app.emit_to(format!("{win}-bar").as_str(), "web:lien", LienAppli { site, appli, protocole });
+    });
+    true
+}
+
+/// Réponse à « Ouvrir avec… ? ».
+#[tauri::command]
+pub async fn web_lien(app: AppHandle, webview: Webview, oui: bool) -> Result<(), String> {
+    let Some(u) = avec_fen(&app, &win_de(&webview), |f| { if !oui { f.refus = Some(std::time::Instant::now()); } f.lien.take() }).flatten() else { return Ok(()) };
+    if !oui { return Ok(()); }
+    tauri::async_runtime::spawn_blocking(move || crate::defaut_cmd::ouvrir_lien(&u)).await.map_err(|e| e.to_string())?
 }
 
 fn telechargement(app: &AppHandle, bar: &str, prive: bool, ev: DownloadEvent<'_>) -> bool {
@@ -942,7 +977,7 @@ fn ouvrir(app: &AppHandle, url: Option<Url>, moteur: &str, accent: &str, theme: 
     let win = WindowBuilder::new(app, &label).title(titre).inner_size(1200.0 * ech(), 800.0 * ech()).min_inner_size(520.0 * ech(), 360.0 * ech()).build()?;
     crate::roles::donner(&win, &label);
     app.state::<WebState>().fen.lock().unwrap().insert(label.clone(), Fen {
-        onglets: vec![], actif: 0, haut: HAUT, fermes: vec![], jeton: jeton(), moteur: moteur.into(), accent: accent.into(), theme: theme.into(), prive, liste: false, attente: None, appareil: None,
+        onglets: vec![], actif: 0, haut: HAUT, fermes: vec![], jeton: jeton(), moteur: moteur.into(), accent: accent.into(), theme: theme.into(), prive, liste: false, attente: None, lien: None, refus: None, appareil: None,
     });
     let size = win.inner_size()?.to_logical::<f64>(win.scale_factor()?);
     let reglages = serde_json::json!({ "moteur": moteur, "accent": accent, "theme": theme, "prive": prive, "bloqueur": bloqueur::DISPONIBLE, "zoom": ech() });
@@ -969,6 +1004,16 @@ fn ouvrir(app: &AppHandle, url: Option<Url>, moteur: &str, accent: &str, theme: 
         tauri::async_runtime::spawn(async move { menu_choisi(&app, &win, &id) });
     });
     nouvel_onglet(app, &label, url, true)?;
+    // Ouverte à la demande d'une autre appli (« Se connecter » de Spotify…), elle resterait derrière celle-ci : Openbox
+    // laisse devant la fenêtre où la personne vient de cliquer.
+    #[cfg(target_os = "linux")]
+    if crate::lock_cmd::in_session() {
+        let l = label.clone();
+        std::thread::spawn(move || for _ in 0..20 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if crate::xwin_cmd::x::devant(&l) { break; }
+        });
+    }
     Ok(label)
 }
 
@@ -998,8 +1043,9 @@ fn menu_choisi(app: &AppHandle, win: &str, id: &str) {
 fn ouvrir_externe(url: &str) -> Result<(), String> {
     let url = web_url(url).ok_or("Adresse non prise en charge")?;
     let prog = match std::env::consts::OS { "windows" => "explorer", "macos" => "open", _ => "xdg-open" };
-    std::process::Command::new(prog).arg(url.as_str()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-        .spawn().map(|_| ()).map_err(|e| e.to_string())
+    let mut c = std::process::Command::new(prog);
+    c.arg(url.as_str());
+    crate::exe_cmd::spawn(c)
 }
 
 fn err(e: impl std::fmt::Display) -> String { e.to_string() }

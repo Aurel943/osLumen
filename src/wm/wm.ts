@@ -214,7 +214,7 @@ export function close(w: Win): void {
   // L'appli pose une question (texte non enregistré) : on la montre, même si la fenêtre était réduite.
   if (w.canClose && !w.canClose()) { if (isMin(w) || !onDesk(w)) restore(w); return; }
   hideFlyout(); retenir(w);
-  emit('wm:closing', w);
+  emit('wm:closing', w); w.ferme = true;
   w.onclose && w.onclose();
   w.el.classList.add('closing'); setTimeout(() => w.el.remove(), 160);
   delete W[w.id]; if (active === w) { active = null; focusNext(); }
