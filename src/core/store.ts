@@ -85,7 +85,8 @@ export function useFileBackend(initial: Record<string, string>, save: (json: str
     if (!ok) { clearTimeout(timer); timer = setTimeout(flush, 30_000); }
     return ok;
   };
-  const flush = () => { clearTimeout(timer); timer = undefined; cours ??= ecrire(); };
+  // Rien de neuf (déjà emporté par l'écriture d'avant) : sans ce test, `cours` resterait occupé et plus rien ne serait enregistré.
+  const flush = () => { clearTimeout(timer); timer = undefined; if (neuf) cours ??= ecrire(); };
   const later = (ms = 400) => {
     neuf = true;
     // Une écriture déjà prévue plus tôt emporte aussi une modification qui peut attendre.
