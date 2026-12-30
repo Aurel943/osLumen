@@ -4,8 +4,8 @@
  * dans le dossier de configuration (voir useFileBackend). Ne lève jamais d'exception.
  */
 const P = 'lumen.';
-/** Hors des sauvegardes : les fichiers du site (archivés à part), les notifications déjà reçues et ce qui a été copié (peut-être un mot de passe). */
-const HORS = ['fs', 'notifs', 'clip'];
+/** Hors des sauvegardes : les fichiers du site (archivés à part), les notifications déjà reçues, les essais de cet ordinateur-ci et ce qui a été copié (peut-être un mot de passe). */
+const HORS = ['fs', 'notifs', 'clip', 'testpc'];
 /** Textes pas encore enregistrés : ceux d'aujourd'hui survivent à la restauration d'anciens réglages. */
 const BROUILLONS = 'brouillons';
 

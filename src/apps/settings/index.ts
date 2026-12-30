@@ -154,6 +154,7 @@ export function initSettings(w: Win, arg?: unknown): void {
           + (canInstall() ? card('Installer ce site comme une appli', 'Une icône sur cet appareil ; Lumen OS s’ouvre alors aussi sans connexion', '<span class="btns"><button data-pwa>Installer</button></span>') : '')))
       + (session ? group('Applis Linux', card('Applis .deb et .AppImage', 'Double-cliquez sur le fichier dans Fichiers : l’appli s’ajoute au menu Démarrer. Pour la retirer, clic droit sur son icône, puis « Désinstaller ». La Boutique en propose aussi, sans fichier à télécharger.', '', 'installer logiciel paquet programme désinstaller')) : '')
       + (exe && !exe.native ? group('Programmes .exe', card('Programmes .exe', exe.available ? 'Double-cliquez sur un fichier .exe ou .msi dans Fichiers pour l’installer ou le lancer ; il apparaît ensuite dans le menu Démarrer. La plupart des programmes fonctionnent, pas tous.' : esc(exe.reason ?? ''), exe.available ? '<span class="btns"><button data-exe="winecfg">Réglages</button><button data-exe="uninstaller">Désinstaller…</button></span>' : '', 'désinstaller')) : '')
+      + group('Matériel', card('Tester mon ordinateur', 'Wi-Fi, son, micro, caméra, carte graphique et veille, avec un rapport à envoyer', '<span class="btns"><button data-testpc>Ouvrir</button></span>', 'diagnostic vérifier matériel compatible panne'))
       + disksSection(),
     admin: adminSection,
     maj: () => group('Mises à jour', updatesCard(app)) + pilotesSection() + firmwareSection() + rollbackSection(),
@@ -211,6 +212,7 @@ export function initSettings(w: Win, arg?: unknown): void {
     const d = t.dataset;
     if ('accueil' in d) { openWelcome(); return; }
     if ('secu' in d) { openApp('security'); return; }
+    if ('testpc' in d) { openApp('testpc'); return; }
     if ('wp' in d) { void parcourirFond(w.el); return; }
     if ('avp' in d) { void parcourirAvatar(w.el); return; }
     if (barreClick(t)) { /* enregistré plus bas */ }
