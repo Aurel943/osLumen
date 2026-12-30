@@ -25,6 +25,11 @@
 .ico.ext img{width:100%;height:100%;object-fit:contain;display:block;-webkit-user-drag:none}
 .tbtn.hid .ico{opacity:.75}
 #rec{display:flex;align-items:center;gap:7px;padding:0 10px;height:34px;border-radius:17px;background:#d93f3f;color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+/* Applis ouvertes sans fenêtre (Discord, Steam…). */
+#zone{display:flex;align-items:center;gap:1px}#zone[hidden]{display:none}
+#zone button{position:relative;width:30px;height:calc(var(--be) - 8px);padding:0;border-radius:6px;display:grid;place-items:center}
+#zone button:hover{background:var(--hov)}
+#zone .att::after{content:"";position:absolute;top:7px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--ac)}
 #rec[hidden],#temoin[hidden]{display:none}
 #temoin{display:flex;align-items:center;gap:4px;padding:0 9px;height:30px;border-radius:15px;background:#d98a00;color:#fff}
 #temoin svg{width:18px;height:18px}
@@ -75,6 +80,7 @@ body.vert .tray>button{width:calc(var(--be) - 6px);height:auto;min-height:34px;p
 body.vert #clk{align-items:center;font-size:12px}
 body.vert #clk small{display:none}
 body.vert .tray #showd{width:100%;height:12px;min-height:0;margin:4px 0 0;padding:0;border-left:0;border-top:1px solid var(--line)}
+body.vert #zone{flex-direction:column}body.vert #zone button{width:calc(var(--be) - 6px);height:30px}
 body.vert #rec{border-radius:12px;font-size:11px}
 body.vert #wdgb{flex:none;flex-direction:column;justify-content:center;gap:0;width:calc(var(--be) - 6px);height:auto;min-height:36px;margin:6px 0 0;padding:5px 0;font-size:12px}
 body.vert #espb{width:calc(var(--be) - 6px);justify-content:center;margin:2px 0 0;padding:0}

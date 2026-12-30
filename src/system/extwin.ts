@@ -8,9 +8,10 @@ import { inTauri } from '../core/env';
 import { annonce } from '../shell/toast';
 import { margesApplis } from '../settings/barre';
 import { isSession } from './controls';
+import { appliDeClasse, appliInstallee, launchInstalled } from './launcher';
 import { lock } from '../shell/session';
 import { blurActive, curDesk, deskCount, ensureDesks, focus, getActive, setNext, showSnap, switchDesk, topWin, type Win } from '../wm/wm';
-import { nextZone, zoneAt, zoneRect, type Rect, type Zone } from '../wm/snap';
+import { contenir, nextZone, zoneAt, zoneRect, type Rect, type Zone } from '../wm/snap';
 
 export interface ExtWin extends Rect { id: number; title: string; class: string; active: boolean; hidden: boolean; icon: string | null; /** Bureau virtuel ; -1 : tous. */ desk: number; max: boolean; /** Plein écran (vidéo, jeu). */ full: boolean; /** Fenêtre du Navigateur de Lumen (« web1 »), absente de EXT. */ label: string | null }
 
@@ -55,6 +56,18 @@ export function extToDesk(w: { id: number }, d: number): void {
   invoke('ext_desk', { id: w.id, desk: d }).catch(() => { /* fermée */ }).finally(poll);
 }
 
+/**
+ * Une appli s'ouvre parfois plus grande que l'écran (OBS, 960 points de haut), ou avec le bas sous la barre des tâches :
+ * ses boutons du bas seraient hors d'atteinte. Regardée deux fois, car beaucoup reprennent leur taille juste après.
+ */
+let premiere = true;
+function nouvelle(id: number): void {
+  for (const ms of [250, 1500]) setTimeout(() => void invoke<ExtWin[]>('ext_windows').then(l => {
+    const w = l.find(x => x.id === id); if (!w || w.max || w.full || w.hidden || PLACE.has(id) || !w.w) return;
+    const r = contenir(w, utile(ecranDe(w))); if (r) void placer(id, r);
+  }).catch(() => { /* fermée */ }), ms);
+}
+
 let sig = '';
 async function poll(): Promise<void> {
   const v = await invoke<ExtWin[]>('ext_windows').catch(() => TOPS);
@@ -62,7 +75,8 @@ async function poll(): Promise<void> {
   const s = JSON.stringify(v.map(w => [w.id, w.title, w.hidden, w.active, !!w.icon, w.desk, w.max, w.full, w.x, w.y, w.w, w.h]));
   if (s === sig) return;
   sig = s; TOPS = v; EXT = v.filter(w => !w.label);
-  for (const w of v) if (!ORD.has(w.id)) monter(w.id);
+  for (const w of v) if (!ORD.has(w.id)) { monter(w.id); if (!premiere) nouvelle(w.id); }
+  premiere = false;
   for (const id of PLACE.keys()) if (!v.some(w => w.id === id)) PLACE.delete(id);
   // Fenêtre activée par une appli sur un autre bureau : on la suit.
   if (a && a.desk >= 0 && a.desk !== curDesk() && a.desk < deskCount()) switchDesk(a.desk);
@@ -129,6 +143,15 @@ export const ecranPrincipal = (): Rect => ecrans[0] ?? { x: 0, y: 0, w: innerWid
 
 const relireEcrans = async () => { ecrans = (await invoke<{ ecrans: Rect[] }>('bureaux_get')).ecrans; };
 
+/** Clic sur la notification d'une appli : elle est prévenue (la bonne conversation s'ouvre), et sa fenêtre passe devant. */
+async function suivreNotif(id: number, cle: string | null, clic: boolean): Promise<void> {
+  if (clic) { await invoke('notif_clic', { id }).catch(() => { /* appli fermée */ }); await new Promise(r => setTimeout(r, 400)); await poll(); }
+  if (!cle) return;
+  const w = EXT.filter(x => appliDeClasse(x.class)?.cle === cle).sort((a, b) => ordre(b.id) - ordre(a.id))[0];
+  if (w) extAction(w, 'activate');
+  else if (!clic) await launchInstalled(cle).catch(() => { /* désinstallée depuis */ });
+}
+
 export async function initExtWindows(): Promise<void> {
   if (!inTauri() || !(await isSession())) return;
   here = true;
@@ -174,9 +197,9 @@ export async function initExtWindows(): Promise<void> {
   await listen('lumen:ecrans', async () => { await relireEcrans(); replacer(); });
   on('barre', replacer);
   void poll(); setInterval(poll, 5000);
-  await listen<{ app: string; summary: string; body: string }>('lumen:notif', e => {
-    const n = e.payload;
-    annonce(n.app, n.summary || n.app, n.body);
+  await listen<{ id: number; app: string; summary: string; body: string; cle: string | null; clic: boolean }>('lumen:notif', e => {
+    const n = e.payload, connue = !!n.cle && !!appliInstallee(n.cle);
+    annonce(n.app, n.summary || n.app, n.body, n.clic || connue ? () => void suivreNotif(n.id, connue ? n.cle : null, n.clic) : undefined);
   });
   // Mise en veille (capot fermé…) : écran verrouillé au réveil.
   await listen('lumen:sleep', () => lock());
