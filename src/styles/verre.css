@@ -1,0 +1,21 @@
+/* Verre dépoli des grands panneaux (settings/verre.ts) : le fond d'écran déjà flouté, au lieu d'un flou recalculé à chaque image.
+   --vx et --vy calent l'image flouée sur le vrai fond d'écran ; 100 % : bord droit ou bas du panneau. */
+body.verre :is(.panel,#clipp,#emo,#kbdx){-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(var(--glass),var(--glass)),var(--verre) var(--vx) var(--vy)/calc(100vw - var(--rg) - var(--rd)) calc(100vh - var(--rh) - var(--rb)) no-repeat;
+  --vx:calc(50% + (var(--rg) - var(--rd))/2);--vy:calc(100% + var(--eb) - var(--rb) + 10px)}
+body.verre :is(#quick,#cal){--vx:calc(100% + var(--ed) - var(--rd) + 8px)}
+body.verre #wdg{--vx:calc(var(--rg) - var(--eg) - 8px)}
+body.verre[data-barre=haut] :is(.panel,#menu),body.verre #kbdx.haut{--vy:calc(var(--rh) - var(--eh) - 10px)}
+body.verre.vert #menu{--vy:50%}
+body.verre.vert #wdg{--vy:-10px}
+body.verre[data-barre=gauche] :is(#menu,#quick,#cal){--vx:calc(var(--rg) - var(--eg) - 8px)}
+body.verre[data-barre=droite] :is(#menu,#wdg){--vx:calc(100% + var(--ed) - var(--rd) + 8px)}
+/* Vue des tâches : elle couvre tout le bureau. */
+body.verre #tview{-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(rgba(0,0,0,.42),rgba(0,0,0,.42)),var(--verre) 50%/100% 100% no-repeat}
+/* Barre des tâches : le bureau s'arrête à son bord, elle n'a derrière elle que la couleur de la page (avivée) ; masquée d'elle-même, elle passe sur le fond d'écran. */
+body.verre #bar{-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(var(--glass),var(--glass)),#00413d}
+body.verre.barreauto #bar{background:linear-gradient(var(--glass),var(--glass)),var(--verre) 0 100%/100vw 100vh no-repeat}
+body.verre.barreauto[data-barre=haut] #bar,body.verre.barreauto[data-barre=gauche] #bar{background-position:0 0,0 0}
+body.verre.barreauto[data-barre=droite] #bar{background-position:0 0,100% 0}
+/* Flous en direct retirés (affichage qui saccade) : ce verre ne coûte rien, il garde sa transparence. */
+body.verre[data-mode=light] :is(.panel,#clipp,#emo,#kbdx,#bar){--glass:rgba(246,247,249,.8)}
+body.verre[data-mode=dark] :is(.panel,#clipp,#emo,#kbdx,#bar){--glass:rgba(30,32,36,.8)}

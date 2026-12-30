@@ -11,7 +11,9 @@ const cadence = (page: Page, ms: number) => page.addInitScript(ecart => {
 async function gestes(page: Page, n: number): Promise<void> {
   for (let i = 0; i < n; i++) { await page.locator('#start').click(); await page.waitForTimeout(350); }
 }
-const flou = (page: Page) => page.locator('#bar').evaluate(e => getComputedStyle(e).backdropFilter);
+const flouDe = (page: Page, sel: string) => page.locator(sel).evaluate(e => getComputedStyle(e).backdropFilter);
+/** Flou en direct des petits éléments : les grands panneaux n'en ont plus en « Automatique ». */
+const flou = (page: Page) => flouDe(page, '#snap');
 const choisir = async (page: Page, fx: string) => { await page.locator(`[data-fx="${fx}"]`).click(); await expect(page.locator(`[data-fx="${fx}"]`)).toHaveClass(/on/); };
 
 test('effets : flous retirés quand l’affichage saccade, animations gardées, choix respecté', async ({ page }) => {
@@ -31,6 +33,8 @@ test('effets : flous retirés quand l’affichage saccade, animations gardées, 
   expect(await flou(page)).toContain('blur');
   await gestes(page, 14);
   await expect(corps).not.toHaveClass(/sansflou/);
+  await expect(corps).not.toHaveClass(/verre/);
+  expect(await flouDe(page, '#menu')).toContain('blur');
   // « Allégés » : tout est coupé, comme avant.
   await choisir(page, 'light');
   await expect(corps).toHaveClass(/eco/);
@@ -44,4 +48,30 @@ test('effets : flous gardés quand l’affichage est fluide', async ({ page }) =
   await gestes(page, 14);
   await expect(page.locator('body')).not.toHaveClass(/sansflou/);
   expect(await flou(page)).toContain('blur');
+});
+
+test('effets : les grands panneaux montrent le fond d’écran flouté d’avance, sans flou refait à chaque image', async ({ page }) => {
+  const erreurs = await demarrer(page), corps = page.locator('body');
+  await expect(corps).toHaveClass(/verre/);
+  const verre = () => corps.evaluate(e => e.style.getPropertyValue('--verre'));
+  const avant = await verre();
+  expect(avant).toContain('data:image/png');
+  await page.locator('#start').click();
+  for (const p of ['#menu', '#bar']) expect(await flouDe(page, p)).toBe('none');
+  expect(await page.locator('#menu').evaluate(e => getComputedStyle(e).backgroundImage)).toContain('data:image/png');
+  await page.keyboard.press('Escape');
+  // L'image suit le fond d'écran et la taille de l'écran.
+  await ouvrir(page, 'Fond d’écran');
+  await page.locator('[data-wl="3"]').click();
+  await expect.poll(verre).not.toBe(avant);
+  await expect(corps).toHaveClass(/verre/);
+  const nuit = await verre();
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect.poll(verre).not.toBe(nuit);
+  // Contraste élevé et « Allégés » : panneaux pleins, sans verre.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ouvrir(page, 'Effets visuels');
+  await choisir(page, 'light');
+  await expect(corps).not.toHaveClass(/verre/);
+  expect(erreurs).toEqual([]);
 });
