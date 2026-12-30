@@ -20,7 +20,11 @@ fn inhibit_add(cookie: u32, owner: String) { if let Ok(mut m) = INHIBIT.lock() {
 fn inhibit_del(f: impl Fn(u32, &str) -> bool) { if let Ok(mut m) = INHIBIT.lock() { if let Some(m) = m.as_mut() { m.retain(|c, o| !f(*c, o)); } } }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct ExtNotif { pub id: u32, pub app: String, pub summary: String, pub body: String }
+pub struct ExtNotif { pub id: u32, pub app: String, pub summary: String, pub body: String,
+    /** Appli installée qui l'envoie, si on la reconnaît. */ pub cle: Option<String>, /** L'appli veut savoir quand on clique dessus. */ pub clic: bool }
+
+/// L'appli donne-t-elle une action au clic sur la notification elle-même ? (suite « nom, libellé, nom, libellé… »)
+pub fn cliquable(actions: &[String]) -> bool { actions.iter().step_by(2).any(|a| a == "default") }
 
 /// Texte simple : balises retirées (<b>, <a href>…) et entités courantes décodées.
 pub fn plain(s: &str) -> String {
@@ -41,22 +45,42 @@ mod srv {
     use zbus::zvariant::OwnedValue;
 
     struct Server { app: tauri::AppHandle, next: AtomicU32 }
+    static BUS: std::sync::OnceLock<zbus::Connection> = std::sync::OnceLock::new();
 
     #[zbus::interface(name = "org.freedesktop.Notifications")]
     impl Server {
         #[allow(clippy::too_many_arguments)]
         async fn notify(&self, app_name: String, replaces_id: u32, _app_icon: String, summary: String, body: String,
-                        _actions: Vec<String>, _hints: HashMap<String, OwnedValue>, _expire_timeout: i32) -> u32 {
+                        actions: Vec<String>, hints: HashMap<String, OwnedValue>, _expire_timeout: i32, #[zbus(header)] h: zbus::message::Header<'_>) -> u32 {
             let id = if replaces_id != 0 { replaces_id } else { self.next.fetch_add(1, Ordering::Relaxed) };
-            let n = ExtNotif { id, app: plain(&app_name), summary: plain(&summary), body: plain(&body) };
+            let n = ExtNotif { id, app: plain(&app_name), summary: plain(&summary), body: plain(&body), cle: auteur(&hints, h.sender()).await, clic: super::cliquable(&actions) };
             if !n.summary.is_empty() || !n.body.is_empty() { let _ = self.app.emit("lumen:notif", n); }
             id
         }
-        fn get_capabilities(&self) -> Vec<String> { vec!["body".into()] }
+        fn get_capabilities(&self) -> Vec<String> { vec!["body".into(), "actions".into()] }
         fn get_server_information(&self) -> (String, String, String, String) {
             ("Lumen OS".into(), "Lumen OS".into(), env!("CARGO_PKG_VERSION").into(), "1.2".into())
         }
         async fn close_notification(&self, _id: u32) {}
+        #[zbus(signal)]
+        async fn action_invoked(s: &zbus::object_server::SignalEmitter<'_>, id: u32, action_key: &str) -> zbus::Result<()>;
+        #[zbus(signal)]
+        async fn notification_closed(s: &zbus::object_server::SignalEmitter<'_>, id: u32, reason: u32) -> zbus::Result<()>;
+    }
+
+    /// Appli qui envoie une notification : celle qu'elle annonce (« desktop-entry »), sinon celle du processus qui parle.
+    async fn auteur(hints: &HashMap<String, OwnedValue>, qui: Option<&zbus::names::UniqueName<'_>>) -> Option<String> {
+        if let Some(d) = hints.get("desktop-entry").and_then(|v| <&str>::try_from(v).ok()).filter(|d| !d.is_empty() && d.len() < 200) { return Some(d.trim_end_matches(".desktop").into()); }
+        let bus = zbus::fdo::DBusProxy::new(BUS.get()?).await.ok()?;
+        let pid = bus.get_connection_unix_process_id(qui?.to_owned().into()).await.ok()?;
+        tauri::async_runtime::spawn_blocking(move || crate::confid::appli_du_processus(pid)).await.ok().flatten()
+    }
+    /// La personne a cliqué : l'appli ouvre la bonne conversation, le bon onglet…
+    pub async fn clic(id: u32) -> zbus::Result<()> {
+        let Some(c) = BUS.get() else { return Ok(()) };
+        let s = zbus::object_server::SignalEmitter::new(c, "/org/freedesktop/Notifications")?;
+        Server::action_invoked(&s, id, "default").await?;
+        Server::notification_closed(&s, id, 2).await
     }
 
     /// org.freedesktop.ScreenSaver : Inhibit / UnInhibit, utilisés par les lecteurs vidéo et les navigateurs.
@@ -125,14 +149,24 @@ mod srv {
     }
 
     pub async fn run(app: tauri::AppHandle) -> zbus::Result<()> {
-        let _conn = zbus::connection::Builder::session()?
+        let c = zbus::connection::Builder::session()?
             .name("org.freedesktop.Notifications")?
             .serve_at("/org/freedesktop/Notifications", Server { app, next: AtomicU32::new(1) })?
             .build().await?;
+        let _ = BUS.set(c);
         // La connexion vit aussi longtemps que Lumen OS.
         std::future::pending::<()>().await;
         Ok(())
     }
+}
+
+/// Clic sur la notification d'une autre appli.
+#[tauri::command]
+pub async fn notif_clic(id: u32) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    { srv::clic(id).await.map_err(|e| e.to_string()) }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = id; Ok(()) }
 }
 
 /// Démarre le serveur dans la session Lumen OS (variable LUMEN_SESSION posée par lumen-os-session).
@@ -161,6 +195,13 @@ mod tests {
         assert_eq!(plain("<b>Nouveau</b> message de <a href=\"x\">Léa</a>"), "Nouveau message de Léa");
         assert_eq!(plain("Tom &amp; Jerry &lt;3"), "Tom & Jerry <3");
         assert_eq!(plain("  a > b  "), "a > b");
+    }
+
+    #[test]
+    fn action_au_clic() {
+        let v = |l: &[&str]| cliquable(&l.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert!(v(&["default", "Ouvrir", "x", "Répondre"]));
+        assert!(!v(&["reply", "default"]) && !v(&[]));
     }
 
     #[test]

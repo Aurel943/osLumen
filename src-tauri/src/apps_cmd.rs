@@ -303,6 +303,12 @@ pub(crate) fn image_url(f: &Path) -> Option<String> {
     Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&d)))
 }
 
+/// Icône désignée par son nom dans les thèmes. Jamais un chemin : ce nom vient d'une autre appli.
+pub(crate) fn icone_nommee(nom: &str) -> Option<String> {
+    if nom.contains('/') { return None; }
+    image_url(&fichier_icone(&dossiers_icones(), nom)?)
+}
+
 /// Icônes des applis demandées ; celles qu'on ne trouve pas sont absentes de la réponse.
 #[tauri::command(async)]
 pub fn app_icons(state: tauri::State<AppsState>, cles: Vec<String>) -> std::collections::HashMap<String, String> {

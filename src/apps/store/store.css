@@ -18,6 +18,8 @@
 .sinfo{flex:1;min-width:0}
 .sinfo b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sinfo small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--mut);font-size:12.5px;line-height:1.3}
+.sapp.absente .sico{opacity:.45}
+.sapp.absente .sinfo small{-webkit-line-clamp:3}
 .sbtn{display:flex;flex-direction:column;gap:6px}
 .sbtn button{padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--win);font-size:13px;white-space:nowrap}
 .sbtn button:hover:not(:disabled){background:var(--hov)}

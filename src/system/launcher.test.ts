@@ -35,6 +35,14 @@ describe('appli d’une fenêtre', () => {
   });
 });
 
+describe('LibreOffice', () => {
+  it('reconnaît ses boîtes de dialogue', () => {
+    const l = [app('org.libreoffice.LibreOffice', { wm: 'libreoffice-startcenter' }), app('org.libreoffice.LibreOffice.writer', { wm: 'libreoffice-writer' })];
+    expect(trouverAppli('Soffice', l)?.cle).toBe('org.libreoffice.LibreOffice');
+    expect(trouverAppli('libreoffice-writer', l)?.cle).toBe('org.libreoffice.LibreOffice.writer');
+  });
+});
+
 describe('applis de l’ordinateur épinglées', () => {
   beforeEach(() => { localStorage.clear(); vi.resetModules(); });
   /** Appli de bureau simulée : seules les commandes du lanceur répondent. */
