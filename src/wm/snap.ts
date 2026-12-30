@@ -61,3 +61,10 @@ export function nextZone(cur: Zone | null, max: boolean, dir: 'left' | 'right' |
   }
 }
 
+
+/** Fenêtre qui dépasse de la partie utile `u` de l'écran : rétrécie et ramenée dedans ; null si elle y tient. */
+export function contenir(w: Rect, u: Rect): Rect | null {
+  const l = Math.min(w.w, u.w), h = Math.min(w.h, u.h);
+  const x = Math.max(u.x, Math.min(w.x, u.x + u.w - l)), y = Math.max(u.y, Math.min(w.y, u.y + u.h - h));
+  return x === w.x && y === w.y && l === w.w && h === w.h ? null : { x, y, w: l, h };
+}

@@ -226,6 +226,28 @@ fn lancer(a: &Appli, cible: &str) -> Result<(), String> {
     crate::exe_cmd::spawn(c)
 }
 
+/// Protocole d'un lien fait pour une appli (« discord:… », « zoommtg:… », « mailto:… »). None : adresse web, fichier, ou
+/// protocole interne d'un moteur web, que jamais une page ne doit pouvoir confier à une autre appli.
+pub fn protocole(url: &str) -> Option<String> {
+    let p = url.split_once(':')?.0.to_ascii_lowercase();
+    let forme = p.len() <= 40 && p.starts_with(|c: char| c.is_ascii_alphabetic()) && p.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
+    const INTERNES: [&str; 20] = ["http", "https", "file", "ftp", "about", "data", "blob", "javascript", "vbscript", "ws", "wss", "tauri", "asset", "ipc", "webkit", "resource", "view-source", "chrome", "intent", "lumen-nav"];
+    (forme && url.len() <= 8192 && !url.chars().any(char::is_control) && !INTERNES.contains(&p.as_str())).then_some(p)
+}
+/// Appli installée qui ouvre ce protocole : celle qui est choisie, sinon la première.
+fn pour_protocole(p: &str) -> Option<Appli> {
+    let (m, l) = (format!("x-scheme-handler/{p}"), applis());
+    let id = actuelle(&choix(), &l, &m);
+    l.into_iter().filter(|a| a.id != LUMEN && a.mimes.contains(&m)).min_by_key(|a| id.as_ref() != Some(&a.id))
+}
+/// Nom de l'appli qui ouvrirait ce lien.
+pub fn appli_du_lien(url: &str) -> Option<String> { pour_protocole(&protocole(url)?).map(|a| a.nom) }
+/// Ouvre le lien avec son appli.
+pub fn ouvrir_lien(url: &str) -> Result<(), String> {
+    let a = protocole(url).and_then(|p| pour_protocole(&p)).ok_or("aucune appli installée n’ouvre ce lien")?;
+    lancer(&a, url)
+}
+
 /// Ouvre une adresse web avec le navigateur choisi ; faux si c'est celui de Lumen OS, ou s'il n'y en a pas d'autre.
 #[tauri::command]
 pub async fn web_defaut_ouvre(url: String) -> bool {
@@ -362,6 +384,14 @@ mod tests {
         assert!(n.contains("[Added Associations]\nimage/png=gimp.desktop;"));
         assert_eq!(fixer(&n, &["image/png", "image/jpeg"], "vlc.desktop").lines().count(), n.lines().count());
         assert_eq!(lire_choix(&fixer("", &["a/b"], "x.desktop"))["a/b"], ["x.desktop"]);
+    }
+
+    #[test]
+    fn liens_vers_une_appli() {
+        assert_eq!(protocole("discord://-/channels/1").as_deref(), Some("discord"));
+        assert_eq!(protocole("ZoomMtg://zoom.us/join?confno=1").as_deref(), Some("zoommtg"));
+        assert_eq!(protocole("mailto:a@b.fr").as_deref(), Some("mailto"));
+        for u in ["https://a.fr", "file:///etc/passwd", "javascript:alert(1)", "lumen-nav://x/y", "--option", "pas un lien", "-x:y", "tg:a\nb"] { assert_eq!(protocole(u), None, "{u}"); }
     }
 
     #[test]

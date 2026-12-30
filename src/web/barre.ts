@@ -360,6 +360,26 @@ mdp.onclick = e => {
   invoke('web_mdp', { choix }).catch(x => alert(`Mot de passe non enregistré : ${x}.`));
 };
 
+// ---------- Ouvrir un lien dans son appli ? ----------
+
+const lien = $('lien');
+let lienFin = 0;
+const cacherLien = () => { clearTimeout(lienFin); lien.hidden = true; hauteur(); };
+listen<{ site: string; appli: string | null; protocole: string }>('web:lien', e => {
+  const { site: s, appli, protocole: p } = e.payload, oui = lien.querySelector<HTMLElement>('.oui')!;
+  $('lienT').innerHTML = appli ? `${s ? `<b>${esc(s)}</b>` : 'Cette page'} veut ouvrir <b>${esc(appli)}</b>.`
+    : p === 'mailto' ? 'Aucune appli de courriel n’est installée. La Boutique en propose.' : `Aucune appli installée n’ouvre ce lien (« ${esc(p)} »).`;
+  oui.hidden = !appli; oui.textContent = `Ouvrir ${appli ?? ''}`;
+  lien.querySelector('[data-lien=non]')!.textContent = appli ? 'Non' : 'Fermer';
+  lien.hidden = false; hauteur();
+  clearTimeout(lienFin); if (!appli) lienFin = window.setTimeout(cacherLien, 8000);
+}, { target: moi });
+lien.onclick = e => {
+  const c = (e.target as Element).closest<HTMLElement>('[data-lien]')?.dataset.lien; if (!c) return;
+  cacherLien();
+  invoke('web_lien', { oui: c === 'oui' }).catch(x => alert(`Ouverture impossible : ${x}.`));
+};
+
 // ---------- Téléchargement en cours (dans la barre) ----------
 
 const dl = $('dl'), dlNom = $('dlNom'), dlBtns = $('dlBtns');

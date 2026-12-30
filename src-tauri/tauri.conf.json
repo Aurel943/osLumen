@@ -73,6 +73,7 @@
           "openbox",
           "xdg-utils",
           "x11-xserver-utils",
+          "xauth",
           "xsettingsd",
           "gsettings-desktop-schemas",
           "dconf-gsettings-backend",

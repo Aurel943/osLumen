@@ -74,6 +74,8 @@ pub fn programme(exe: &str, args: &[&str]) -> String {
 }
 fn parent(p: &Path) -> Option<u32> { let s = std::fs::read_to_string(p.join("stat")).ok()?; s.rsplit(") ").next()?.split(' ').nth(1)?.parse().ok() }
 
+/// Appli installée (ou « exe:programme ») à laquelle appartient un processus.
+pub fn appli_du_processus(pid: u32) -> Option<String> { appli(Path::new("/proc"), pid) }
 /// Appli d'un processus ; None pour un service de la session.
 fn appli(proc_: &Path, pid: u32) -> Option<String> {
     let mut pid = pid;

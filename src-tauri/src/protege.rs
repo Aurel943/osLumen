@@ -238,11 +238,10 @@ pub mod x {
         };
         essai().unwrap_or(false)
     }
-    fn fermer_la_porte() -> R<()> {
+    fn porte_fermee() -> R<()> {
         let n = std::env::var("DISPLAY").ok().and_then(|d| d.rsplit(':').next().map(|s| s.split('.').next().unwrap_or("0").to_string())).ok_or("aucun affichage")?;
-        if !sans_cle(&n) { return Ok(()); }
-        let _ = crate::ctl_cmd::run_for("xhost", &[&format!("-si:localuser:{}", std::env::var("USER").unwrap_or_default())], 4);
-        if sans_cle(&n) { Err("Cette session laisse les applis lire l’écran sans clé : la protection serait fausse, l’appli n’a pas été ouverte.".into()) } else { Ok(()) }
+        // Refuser plutôt que retirer l'accès ici : sans la clé préparée par `lumen-os-session`, les autres applis pourraient ne plus s'ouvrir.
+        if sans_cle(&n) { Err("Cette session laisse les applis lire l’écran sans clé, la protection serait fausse. Ferme la session puis rouvre-la.".into()) } else { Ok(()) }
     }
 
     /// Programme qui s'arrête avec la surveillance.
@@ -503,7 +502,7 @@ pub mod x {
             if cites(&d.run, &home).1.is_empty() && !d.run.iter().any(|a| a.contains("://")) { return Ok(()); }
             return Err(format!("« {nom} » est déjà ouverte : fermez-la d’abord pour lui donner un autre fichier."));
         }
-        fermer_la_porte()?;
+        porte_fermee()?;
 
         if rt.exists() { std::fs::remove_dir_all(&rt).map_err(e)?; }
         let l = Lieux {

@@ -9,8 +9,8 @@ import { menu } from '../../shell/contextmenu';
 import { ouvrirAppli } from '../../shell/applis';
 import { pinItems } from '../../shell/epingles';
 import { DOWNLOAD_URL } from '../../system/download';
-import { errText, storeInstall, storeInstalled, storeLaunch, storeRemove, storeSearch, storeStatus, type StoreApp, type StoreStatus } from '../../system/controls';
-import { CATS, PICKS, iconURL } from './catalog';
+import { errText, storeInstall, storeInstalled, storeLaunch, storeRemove, storeSearch, storeSite, storeStatus, type StoreApp, type StoreStatus } from '../../system/controls';
+import { CATS, PICKS, iconURL, installeeSous, manque, selection } from './catalog';
 import { openApp } from '../../wm/wm';
 import { plier } from '../../fs/texte';
 
@@ -27,22 +27,26 @@ export function initStore(w: Win): void {
   let host: Installed[] = [];
   const onHost = (name: string): Installed | undefined => host.find(i => i.name.toLowerCase().includes(name.toLowerCase()));
 
-  const picks = (): StoreApp[] => PICKS.filter(p => !cat || p.cat === cat).map(p => ({ id: p.id, name: p.name, summary: p.summary, icon: iconURL(p.id) }));
+  const picks = (): StoreApp[] => selection(cat, status?.arch).map(p => ({ id: p.id, name: p.name, summary: p.summary, icon: iconURL(p.id) }));
+  const pickDe = (id: string) => PICKS.find(p => p.id === id || p.aussi?.includes(id));
   const card = (a: StoreApp) => {
-    const b = busy.get(a.id), has = installed.has(a.id), site = app && !real() ? PICKS.find(p => p.id === a.id)?.site : undefined;
+    const p = pickDe(a.id), b = busy.get(a.id), sous = installeeSous(a.id, installed), has = !!sous, absente = real() && !has && (a.ici === false || !!p && manque(p, status?.arch)), site = app && !real() ? PICKS.find(p => p.id === a.id)?.site : undefined;
     const there = site ? onHost(a.name) : undefined;
     const btn = there ? `<button class="pri" data-inst="${esc(there.cle)}" data-n="${esc(there.name)}">Ouvrir</button>`
       : site ? `<button class="pri" data-site="${esc(site)}">Télécharger</button>` : b ? `<button class="pri" disabled>${b === 'install' ? 'Installation…' : 'Retrait…'}</button>`
-      : has ? `<button class="pri" data-open="${esc(a.id)}">Ouvrir</button><button data-rm="${esc(a.id)}" aria-label="Désinstaller ${esc(a.name)}">Désinstaller</button>`
+      : has ? `<button class="pri" data-open="${esc(sous!)}">Ouvrir</button><button data-rm="${esc(sous!)}" aria-label="Désinstaller ${esc(a.name)}">Désinstaller</button>`
+      : absente ? (p?.pc?.web ? `<button data-web="${esc(a.id)}" data-n="${esc(a.name)}">Version web</button>`
+        : p?.pc?.appli ? (installed.has(p.pc.appli) ? `<button data-open="${esc(p.pc.appli)}">Ouvrir ${esc(p.pc.nom!)}</button>` : `<button data-get="${esc(p.pc.appli)}" data-n="${esc(p.pc.nom!)}"${busy.has(p.pc.appli) ? ' disabled' : ''}>Installer ${esc(p.pc.nom!)}</button>`)
+        : p?.pc?.lumen ? `<button data-lumen="${esc(p.pc.lumen)}">Ouvrir ${esc(p.pc.nom!)}</button>` : '')
         : `<button class="pri" data-get="${esc(a.id)}" data-n="${esc(a.name)}">Installer</button>`;
-    return `<div class="sapp"><span class="sico" data-letter="${esc(a.name)}">${a.icon ? `<img src="${esc(a.icon)}" alt="" loading="lazy">` : letterIco(a.name, 48)}</span>
-<div class="sinfo"><b>${esc(a.name)}</b><small>${esc(a.summary)}</small></div><div class="sbtn">${btn}</div></div>`;
+    return `<div class="sapp${absente ? ' absente' : ''}"><span class="sico" data-letter="${esc(a.name)}">${a.icon ? `<img src="${esc(a.icon)}" alt="" loading="lazy">` : letterIco(a.name, 48)}</span>
+<div class="sinfo"><b>${esc(a.name)}</b><small>${absente ? `Pas de version pour processeur ARM. ${esc(p?.pc?.texte ?? '')}` : esc(a.summary)}</small></div><div class="sbtn">${btn}</div></div>`;
   };
 
   const list = (): string => {
     if (tab === 'installed') {
       if (!real()) return '<p class="mut">Les applis installées depuis la Boutique apparaissent ici.</p>';
-      const v = [...installed].map(([id, name]) => PICKS.find(p => p.id === id) ? { ...PICKS.find(p => p.id === id)!, icon: iconURL(id) } : { id, name, summary: '', icon: iconURL(id) });
+      const v = [...installed].map(([id, name]) => pickDe(id) ? { ...pickDe(id)!, id, icon: iconURL(id) } : { id, name, summary: '', icon: iconURL(id) });
       return v.length ? v.map(card).join('') : '<p class="mut">Aucune appli installée depuis la Boutique pour l’instant.</p>';
     }
     if (query) {
@@ -125,13 +129,19 @@ ${notice()}<div class="sgrid">${list()}</div></div>`;
       if (!real()) { toast(`« ${name} »`, app ? (status?.reason ?? '') : 'Dans Lumen OS installé, ce bouton installe vraiment l’appli.'); return; }
       busy.set(id, 'install'); r();
       toast(`Installation de « ${name} »`, 'Cela peut prendre quelques minutes. Vous pouvez continuer à utiliser Lumen OS.', null);
-      storeInstall(id).then(() => {
-        installed.set(id, name); forgetInstalled();
-        toast(`« ${name} » est installée`, 'Elle est aussi dans le menu Démarrer.', 'notif', () => storeLaunch(id).catch(err => toast('Ouverture impossible', errText(err), 'error')));
+      storeInstall(id).then(vrai => {
+        installed.set(vrai, name); forgetInstalled();
+        toast(`« ${name} » est installée`, 'Elle est aussi dans le menu Démarrer.', 'notif', () => storeLaunch(vrai).catch(err => toast('Ouverture impossible', errText(err), 'error')));
       }, err => toast(`« ${name} » n’a pas pu être installée`, errText(err), 'error'))
         .finally(() => { busy.delete(id); if (w.el.isConnected) r(); });
       return;
     }
+    if (d.web) {
+      const n = d.n ?? '';
+      storeSite(d.web).then(ok => { if (!ok) toast(`Version web de ${n}`, 'Elle s’ouvre dans Google Chrome : installez-le d’abord, ici dans la Boutique.'); }, err => toast('Ouverture impossible', errText(err), 'error'));
+      return;
+    }
+    if (d.lumen) { openApp(d.lumen); return; }
     if (d.open) { storeLaunch(d.open).catch(err => toast('Ouverture impossible', errText(err), 'error')); return; }
     if (d.rm) {
       const id = d.rm, name = installed.get(id) ?? id;

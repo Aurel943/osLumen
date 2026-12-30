@@ -59,6 +59,7 @@ mod retrait;
 mod roles;
 mod sur;
 mod xwin_cmd;
+mod zone_cmd;
 
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -122,6 +123,7 @@ pub fn run() {
             if !session { let _ = app.global_shortcut().register(summon); }
             confid::ouvrir(app.handle());
             notif_srv::start(app.handle());
+            zone_cmd::start(app.handle());
             sites::demarrer(app.handle());
             ecrans::start(app.handle());
             #[cfg(target_os = "linux")]
@@ -214,6 +216,12 @@ pub fn run() {
             coffre::vault_export,
             web_cmd::web_menu_mdp,
             web_cmd::web_mdp,
+            web_cmd::web_lien,
+            zone_cmd::zone_liste,
+            zone_cmd::zone_activer,
+            zone_cmd::zone_menu,
+            zone_cmd::zone_choisir,
+            notif_srv::notif_clic,
             versions::versions_regler, versions::versions_etat, versions::versions_liste, versions::versions_lire, versions::versions_texte, versions::versions_revenir, versions::versions_copie, versions::versions_disparus, versions::versions_oublier,
             assistant::assistant_etat, assistant::assistant_telecharger, assistant::assistant_suspendre, assistant::assistant_supprimer, assistant::assistant_demander, assistant::assistant_cartes, assistant::assistant_comparer, assistant::assistant_taire,
             confid::confid_regler, confid::confid_etat, confid::confid_effacer, confid::confid_couper, confid::confid_proteger,
@@ -269,6 +277,7 @@ pub fn run() {
             store_cmd::store_install,
             store_cmd::store_remove,
             store_cmd::store_launch,
+            store_cmd::store_site,
             xwin_cmd::ext_windows,
             xwin_cmd::ext_window_action,
             xwin_cmd::ext_place,

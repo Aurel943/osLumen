@@ -70,12 +70,14 @@ export function iconeInstallee(cle: string): string {
 }
 
 const net = (s: string): string => s.trim().toLowerCase().replace(/\.exe$/, '');
+/** Fenêtres dont le nom ne dit pas l'appli : boîtes de dialogue et accueil de LibreOffice. */
+const ALIAS: Record<string, string> = { soffice: 'libreoffice-startcenter' };
 /**
  * Appli à laquelle appartient une fenêtre, d'après le nom que celle-ci donne au système (WM_CLASS). Du plus sûr au
  * moins sûr ; quand plusieurs applis conviennent autant, celle que `prefere` désigne, et sinon aucune plutôt qu'une fausse.
  */
 export function trouverAppli(classe: string, l: Installed[], prefere: (cle: string) => boolean = () => false): Installed | null {
-  const c = net(classe); if (!c) return null;
+  const n = net(classe), c = ALIAS[n] ?? n; if (!c) return null;
   const essais: ((a: Installed) => boolean)[] = [
     a => net(a.wm) === c,
     a => a.cle.toLowerCase() === c,

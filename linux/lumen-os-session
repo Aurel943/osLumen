@@ -8,8 +8,24 @@ export XDG_CURRENT_DESKTOP=Lumen
 export XDG_SESSION_DESKTOP=lumen-os
 export DESKTOP_SESSION=lumen-os
 
+LUMEN_DOSSIER="${XDG_RUNTIME_DIR:-$HOME/.cache}/lumen-os"
+export LUMEN_DOSSIER
+mkdir -p "$LUMEN_DOSSIER" && chmod 700 "$LUMEN_DOSSIER"
+
 # L'écran ne s'ouvre qu'avec la clé de la session : le système l'ouvre d'habitude à tout programme du compte, même enfermé.
-if [ -r "${XAUTHORITY:-$HOME/.Xauthority}" ] && command -v xhost >/dev/null 2>&1; then xhost "-si:localuser:$(id -un)" >/dev/null 2>&1; fi
+# La clé d'origine ne vaut que pour le nom actuel de l'ordinateur : après un changement de nom, plus aucune fenêtre ne
+# s'ouvrirait. On en fait donc une copie valable sous tout nom (ffff), refaite à chaque session et jamais rangée dans
+# ~/.Xauthority, où une clé périmée empêcherait la session suivante. L'accès sans clé n'est retiré que si elle marche.
+cle="$LUMEN_DOSSIER/cle"
+rm -f "$cle"
+if command -v xauth >/dev/null 2>&1 && command -v xhost >/dev/null 2>&1; then
+  xauth nlist "${DISPLAY:-}" 2>/dev/null | sed 's/^..../ffff/' | xauth -f "$cle" nmerge - >/dev/null 2>&1
+  if [ -s "$cle" ] && XAUTHORITY="$cle" xhost "-si:localuser:$(id -un)" >/dev/null 2>&1 && XAUTHORITY="$cle" xhost >/dev/null 2>&1; then
+    export XAUTHORITY="$cle"
+    # Aussi pour ce que la messagerie de la session ouvre elle-même.
+    command -v dbus-update-activation-environment >/dev/null 2>&1 && dbus-update-activation-environment --systemd XAUTHORITY >/dev/null 2>&1
+  else xhost "+si:localuser:$(id -un)" >/dev/null 2>&1; fi
+fi
 
 # Pas d'économiseur d'écran X, et X n'éteint jamais l'écran de lui-même : Lumen OS s'en charge
 # (Paramètres > Alimentation), jamais pendant une vidéo.
@@ -24,9 +40,6 @@ command -v xdg-user-dirs-update >/dev/null 2>&1 && xdg-user-dirs-update
 if command -v lxpolkit >/dev/null 2>&1; then lxpolkit >/dev/null 2>&1 & fi
 
 # Réglages des fenêtres et des applis, réécrits par Lumen OS quand le thème ou la taille de l'affichage change.
-LUMEN_DOSSIER="${XDG_RUNTIME_DIR:-$HOME/.cache}/lumen-os"
-export LUMEN_DOSSIER
-mkdir -p "$LUMEN_DOSSIER" && chmod 700 "$LUMEN_DOSSIER"
 cp /usr/share/lumen-os/openbox-rc.xml "$LUMEN_DOSSIER/openbox.xml"
 if command -v xsettingsd >/dev/null 2>&1; then
   printf 'Net/ThemeName "Adwaita"\nXft/DPI 98304\n' >"$LUMEN_DOSSIER/xsettings.conf"

@@ -237,6 +237,10 @@ pub(crate) mod x {
         fn principale(&self) -> Option<u32> { self.ids().into_iter().find(|&w| self.est_a_nous(w) && self.role(w).as_deref() == Some("main")) }
         fn bureau(&self) -> i64 { self.prop32(self.root, self.a["_NET_CURRENT_DESKTOP"], 1).first().copied().unwrap_or(0) as i64 }
 
+        /// Nom que l'appli donne à cette fenêtre.
+        fn classe(&self, w: Window) -> String {
+            self.text(w, AtomEnum::WM_CLASS.into()).map(|s| s.split('\0').next_back().unwrap_or_default().to_string()).unwrap_or_default()
+        }
         fn list(&mut self, nous: bool) -> Vec<ExtWin> {
             let active = self.prop32(self.root, self.a["_NET_ACTIVE_WINDOW"], 1).first().copied().unwrap_or(0);
             let ids = self.ids();
@@ -249,8 +253,9 @@ pub(crate) mod x {
                 if state.contains(&self.a["_NET_WM_STATE_SKIP_TASKBAR"]) { continue; }
                 let types = self.prop32(w, self.a["_NET_WM_WINDOW_TYPE"], 16);
                 if !types.is_empty() && !types.iter().any(|t| ok_types.contains(t)) { continue; }
-                let class = self.text(w, AtomEnum::WM_CLASS.into())
-                    .map(|s| s.split('\0').next_back().unwrap_or_default().to_string()).unwrap_or_default();
+                // Boîte de dialogue : elle appartient à l'appli de sa fenêtre, même si elle porte un autre nom (LibreOffice).
+                let mere = self.prop32(w, AtomEnum::WM_TRANSIENT_FOR.into(), 1).first().copied().filter(|m| *m != w && ids.contains(m)).unwrap_or(w);
+                let class = self.classe(mere);
                 // Une ancienne instance de Lumen OS qui se ferme n'est pas une autre appli.
                 if label.is_none() && class.eq_ignore_ascii_case("lumen-os") { continue; }
                 let title = self.text(w, self.a["_NET_WM_NAME"]).or_else(|| self.text(w, AtomEnum::WM_NAME.into())).unwrap_or_else(|| class.clone());
@@ -380,6 +385,13 @@ pub(crate) mod x {
             "unmaximize" => x.etat(id, false, "_NET_WM_STATE_MAXIMIZED_VERT", "_NET_WM_STATE_MAXIMIZED_HORZ"),
             _ => Err("action inconnue".into()),
         }).unwrap_or_else(sans_x)
+    }
+    /// Amène devant la fenêtre de Lumen qui porte ce rôle ; faux si elle n'est pas encore à l'écran.
+    pub fn devant(role: &str) -> bool {
+        with(|x| {
+            let Some(w) = x.ids().into_iter().find(|&w| x.est_a_nous(w) && x.role(w).as_deref() == Some(role)) else { return false };
+            x.send(w, "_NET_ACTIVE_WINDOW", [2, 0, 0, 0, 0]).is_ok()
+        }).unwrap_or(false)
     }
     pub fn placer(id: u32, r: Rect) -> Result<(), String> { with(|x| x.placer(id, r)).unwrap_or_else(sans_x) }
     /// Écran principal : pixels et millimètres.

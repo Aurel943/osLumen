@@ -108,11 +108,14 @@ export const installUpdates = (lumen: boolean): Promise<void> => call('updates_i
 export const lumenOutdated = (u: Updates): boolean => u.build !== null && u.latest !== null && u.latest > u.build;
 
 /** Boutique : applis Linux de Flathub, installées pour l'utilisateur avec Flatpak. */
-export interface StoreApp { id: string; name: string; summary: string; icon: string | null }
-export interface StoreStatus { available: boolean; reason: string | null }
+export interface StoreApp { id: string; name: string; summary: string; icon: string | null; /** Faux : n'existe pas pour ce processeur. */ ici?: boolean }
+export interface StoreStatus { available: boolean; reason: string | null; /** « x86_64 », « aarch64 »… */ arch?: string }
 export const storeStatus = (): Promise<StoreStatus | null> => (inTauri() ? orNull(call<StoreStatus>('store_status')) : Promise.resolve(null));
 export const storeSearch = (query: string): Promise<StoreApp[]> => call('store_search', { query });
 export const storeInstalled = (): Promise<StoreApp[]> => call('store_installed');
-export const storeInstall = (id: string): Promise<void> => call('store_install', { id });
+/** Renvoie l'identifiant sous lequel l'appli est installée : Flathub en renomme parfois. */
+export const storeInstall = (id: string): Promise<string> => call('store_install', { id });
 export const storeRemove = (id: string): Promise<void> => call('store_remove', { id });
+/** Site d'une appli dans sa propre fenêtre de Chrome ; faux si Chrome n'est pas installé. */
+export const storeSite = (id: string): Promise<boolean> => call('store_site', { id });
 export const storeLaunch = (id: string): Promise<void> => call('store_launch', { id });
