@@ -7,6 +7,7 @@ import { fondCSS } from './image';
 import { accentTexte, accentVisible, surAccent } from './lisible';
 import { syncRaccourcis } from '../shell/raccourcis';
 import { margesApplis, poserBarre } from './barre';
+import { initVerre, poserVerre } from './verre';
 import { setZoom } from '../system/controls';
 import { inTauri } from '../core/env';
 import { hwNight, syncNight } from '../system/nuit';
@@ -64,6 +65,7 @@ export function apply(): void {
   // Appli de bureau : vrai zoom de la page (textes, icônes, fenêtres), les coordonnées restent justes.
   if (S.zoom !== zoomed) { zoomed = S.zoom; setZoom(S.zoom / 100).catch(() => { /* zoom refusé */ }); }
   poserBarre();
+  poserVerre(u, S.fx === 'auto' && !document.body.classList.contains('eco'));
   void autresApplis(mode === 'dark');
   $('#tWifi').classList.toggle('off', !navigator.onLine);
   $('#usrN').textContent = S.user; peindreAvatar($('#avL'));
@@ -85,6 +87,7 @@ async function autresApplis(sombre: boolean): Promise<void> {
 
 /** Suit le thème du système et celui imposé par la page hôte (attribut data-theme). */
 export function initApply(): void {
+  initVerre();
   mq.addEventListener?.('change', apply);
   calm.addEventListener?.('change', apply);
   new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
