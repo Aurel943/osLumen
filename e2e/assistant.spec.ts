@@ -54,3 +54,55 @@ test('menu Démarrer : une phrase comprise se fait avec Entrée', async ({ page 
   await expect(fenetre(page, 'Calculatrice')).toBeVisible();
   expect(erreurs).toEqual([]);
 });
+
+/** Imite les commandes de l'appli installée : Qwen3 est resté sur le disque après son remplacement par Qwen3.5. */
+const modelesInstalles = (page: import('@playwright/test').Page, raison: string | null) => page.evaluate(async r => {
+  const m = (id: string, nom: string, taille: number, ram: number, ancien: boolean, present: boolean, recu = 0) => ({ id, nom, avis: ancien ? 'Ancienne version' : 'Rapide, pour la plupart des ordinateurs', taille, ram, ancien, present, recu });
+  let modeles = [m('qwen3.5-4b', 'Qwen3.5 4B', 2.7e9, 8, false, true), m('qwen3.5-9b', 'Qwen3.5 9B', 5.7e9, 12, false, false), m('qwen3-4b', 'Qwen3 4B', 2.5e9, 8, true, true), m('qwen3-1.7b', 'Qwen3 1.7B', 1.1e9, 4, true, false, 4e8)];
+  const g = window as unknown as Record<string, unknown>; g.effaces = [];
+  g.__TAURI_INTERNALS__ = { transformCallback: () => 0, invoke: async (c: string, a: { id: string }) => {
+    if (c === 'assistant_etat') return { possible: !r, raison: r, modeles, memoire: 4 * 2 ** 30, libre: 2e10, telecharge: false };
+    if (c === 'assistant_cartes') return [];
+    if (c === 'assistant_supprimer') { (g.effaces as string[]).push(a.id); modeles = modeles.filter(x => x.id !== a.id || !x.ancien).map(x => (x.id === a.id ? { ...x, present: false, recu: 0 } : x)); }
+    return null;
+  } };
+  const s = '/src/settings/state.ts'; (await import(s)).S.modele = 'qwen3.5-4b';
+  const w = '/src/wm/wm.ts'; (await import(w)).openApp('assistant', { modele: true });
+}, raison);
+
+test('modèles : un ancien se supprime même dans une petite fenêtre, ou inachevé', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 480 });
+  const erreurs = await demarrer(page);
+  await modelesInstalles(page, null);
+  const w = fenetre(page, 'Assistant'), suppr = (nom: string) => w.getByRole('button', { name: `Supprimer ${nom}…`, exact: true });
+  const effaces = () => page.evaluate(() => (window as unknown as { effaces: string[] }).effaces);
+  await expect(w.getByText('Anciennes versions')).toBeAttached();
+  // La liste défile, sans pousser la saisie hors de la fenêtre.
+  expect(await w.locator('.asst-m').evaluate(m => m.scrollHeight > m.clientHeight && getComputedStyle(m).overflowY === 'auto')).toBe(true);
+  await expect(w.getByRole('textbox', { name: 'Votre demande' })).toBeInViewport({ ratio: 1 });
+  await suppr('Qwen3 1.7B').click();
+  await w.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(suppr('Qwen3 1.7B')).toHaveCount(0);
+  await suppr('Qwen3 4B').click();
+  await expect(w).toContainText('Supprimer Qwen3 4B ? 2,3 Go seront libérés.');
+  expect(await effaces()).toEqual(['qwen3-1.7b']);
+  await w.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(w.getByText('Anciennes versions')).toHaveCount(0);
+  expect(await effaces()).toEqual(['qwen3-1.7b', 'qwen3-4b']);
+  // Le modèle utilisé n'a pas bougé.
+  await expect(w.locator('[data-actif="qwen3.5-4b"]')).toBeChecked();
+  expect(erreurs).toEqual([]);
+});
+
+test('modèles : visibles et supprimables quand le moteur ne marche pas', async ({ page }) => {
+  const erreurs = await demarrer(page);
+  await modelesInstalles(page, 'Le moteur de l’assistant ne fonctionne pas sur cet ordinateur.');
+  const w = fenetre(page, 'Assistant');
+  await expect(w.locator('.asst-n')).toContainText('ne fonctionne pas');
+  await expect(w.locator('[data-suppr]')).toHaveCount(3);
+  await expect(w.locator('[data-tele], [data-actif]')).toHaveCount(0);
+  await w.getByRole('button', { name: 'Supprimer Qwen3 4B…', exact: true }).click();
+  await w.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(w.locator('[data-suppr]')).toHaveCount(2);
+  expect(erreurs).toEqual([]);
+});
