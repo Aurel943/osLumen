@@ -363,7 +363,7 @@ ${inTauri() ? '' : '<label class="pick">Depuis cet appareil…<input type="file"
   });
   let rt = 0;
   w.onresize = () => { if (fit) { clearTimeout(rt); rt = window.setTimeout(layout, 200); } };
-  w.onclose = () => { io.disconnect(); finSelection(); tour++; doc = null; void task?.destroy(); };
+  w.onclose = () => { io.disconnect(); finSelection(); tour++; gen++; doc = null; void task?.destroy(); };
 
   const lire = (p: Path) => {
     w.arg = p;

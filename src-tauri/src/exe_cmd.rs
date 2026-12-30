@@ -151,6 +151,21 @@ mod tests {
         assert_eq!(kind_of("exe"), None);
     }
 
+    /// Une appli fermée ne reste pas dans la liste des processus jusqu'à la fin de la session.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn un_programme_fini_disparait() {
+        // Le programme note son numéro, puis se termine.
+        let d = tempfile::tempdir().unwrap(); let f = d.path().join("numero");
+        let mut c = Command::new("sh"); c.args(["-c", "echo $$ > \"$0.tmp\"; mv \"$0.tmp\" \"$0\""]).arg(&f);
+        spawn(c).unwrap();
+        let attendre = |ok: &dyn Fn() -> bool| (0..100).any(|_| ok() || { std::thread::sleep(std::time::Duration::from_millis(100)); false });
+        assert!(attendre(&|| f.exists()), "programme pas lancé");
+        let p = std::path::PathBuf::from("/proc").join(std::fs::read_to_string(&f).unwrap().trim());
+        // Si personne n'attendait sa fin, il y resterait (état « Z »).
+        assert!(attendre(&|| !p.exists()), "programme fini encore dans la liste");
+    }
+
     #[test]
     fn wine_arguments() {
         assert_eq!(wine_args(Kind::Exe, "/home/a/b c.exe"), vec!["start", "/unix", "/home/a/b c.exe"]);

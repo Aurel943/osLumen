@@ -80,6 +80,26 @@ test('Dictaphone : enregistre, écoute, renomme', async ({ page }) => {
   expect(erreurs).toEqual([]);
 });
 
+test('fenêtre fermée pendant l’ouverture du micro ou de la caméra : rien ne reste allumé', async ({ page }) => {
+  const erreurs = await demarrer(page);
+  // Appareils lents à répondre, comme au premier branchement.
+  await page.evaluate(() => {
+    const m = navigator.mediaDevices, vrai = m.getUserMedia.bind(m), flux: MediaStream[] = []; (window as unknown as { flux: MediaStream[] }).flux = flux;
+    m.getUserMedia = async c => { const f = await vrai(c); flux.push(f); await new Promise(r => setTimeout(r, 400)); return f; };
+  });
+  const allumes = () => page.evaluate(() => { const l = (window as unknown as { flux: MediaStream[] }).flux; return [l.length, l.flatMap(f => f.getTracks()).filter(t => t.readyState === 'live').length]; });
+  await ouvrir(page, 'dicta');
+  const d = fenetre(page, 'Dictaphone');
+  await d.locator('.dic-r').click(); await expect.poll(async () => (await allumes())[0]).toBe(1);
+  await page.waitForTimeout(250); await d.locator('.tb button').last().click();
+  await expect.poll(allumes).toEqual([1, 0]);
+  await ouvrir(page, 'camera'); await fenetre(page, 'Caméra').locator('[data-go]').click();
+  await expect.poll(async () => (await allumes())[0]).toBe(2);
+  await page.waitForTimeout(250); await fenetre(page, 'Caméra').locator('.tb button').last().click();
+  await expect.poll(allumes).toEqual([2, 0]);
+  expect(erreurs).toEqual([]);
+});
+
 test('clavier à l’écran : écrit dans le champ choisi', async ({ page }) => {
   const erreurs = await demarrer(page);
   await ouvrir(page, 'notes');

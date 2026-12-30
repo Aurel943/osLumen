@@ -21,7 +21,7 @@ ${libelle('filmer') ? `<p><small>Raccourci : ${libelle('filmer')}, pour commence
   ({ son: son.checked, micro: micro.checked } = options());
   const dessiner = () => { b.textContent = depuis ? 'Arrêter l’enregistrement' : 'Enregistrer une vidéo'; son.disabled = micro.disabled = !!depuis; };
   dessiner();
-  const off = on('enregistrement', () => { if (w.el.isConnected) dessiner(); else off(); });
+  w.onclose = on('enregistrement', dessiner);
   void peutEnregistrer().then(ok => { v.hidden = !ok; });
   v.onchange = () => garderOptions({ son: son.checked, micro: micro.checked });
   w.body.onclick = e => {

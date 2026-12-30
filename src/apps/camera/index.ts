@@ -108,7 +108,7 @@ export function initCamera(w: Win): void {
       // Le navigateur ne donne le nom des caméras qu'une fois l'accès accordé.
       if (!inTauri()) { l = await src.liste(); if (!opt.id) opt.id = l[0]?.id ?? ''; }
       sel.innerHTML = l.map(c => `<option value="${esc(c.id)}"${c.id === opt.id ? ' selected' : ''}>${esc(c.nom)}</option>`).join(''); sel.hidden = l.length < 2;
-      if (!w.el.isConnected || isMin(w)) { marche = false; await src.fin(); return; }
+      if (w.ferme || isMin(w)) { marche = false; await src.fin(); return; }
       marche = true; film = chemin; etat('');
       if (film) { depuis = Date.now(); T.textContent = '0:00'; tic = window.setInterval(() => { T.textContent = horodate(Date.now() - depuis); }, 500); }
     } catch (e) {
