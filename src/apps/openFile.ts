@@ -6,6 +6,7 @@ import { ask } from '../wm/dialog';
 import { autreAppli, categorie } from '../system/defauts';
 import { installerPaquet, isPackageName } from './paquet';
 import { errText, exeSupport, openExternal, runExe } from '../system/controls';
+import { TAILLE_EXE, changerExe } from '../system/exe';
 
 export { isTextName } from '../fs/textNames';
 import { isTextName } from '../fs/textNames';
@@ -18,15 +19,20 @@ export async function runProgram(p: Path): Promise<void> {
   const name = p.at(-1)!;
   if (fs().kind !== 'tauri') return toast('Programme .exe', 'Les programmes .exe s’installent dans Lumen OS installé sur un ordinateur ou une machine virtuelle, pas sur le site.');
   const s = await exeSupport();
+  if (s?.installable) {
+    // Processeur ARM : la traduction s'ajoute au premier besoin, puis le programme est proposé.
+    ask(document.body, `Ajouter les programmes .exe à Lumen OS ? ${TAILLE_EXE}. Ils sont traduits pour ce processeur : la plupart marchent, plus lentement.`, null, () => { void changerExe(true).then(ok => { if (ok) void runProgram(p); }); });
+    return;
+  }
   if (!s?.available) return toast('Programme impossible à lancer', s?.reason ?? 'Programmes .exe indisponibles ici.', 'error');
   ask(document.body, `${/\.msi$/i.test(name) ? 'Installer' : 'Lancer'} « ${name} » ? N’ouvrez que des programmes de confiance.`, null, async () => {
     // La première vérification charge les signatures : une dizaine de secondes, sauf si le fichier a été vu à son arrivée.
+    if (s.firstRun) toast('Préparation des programmes .exe', 'Premier lancement : cela prend une minute environ, puis le programme s’ouvre.', null);
     const wait = setTimeout(() => toast(`Vérification de « ${name} »…`, 'L’antivirus l’examine avant de le lancer.', null), 800);
     try {
       await runExe(p.join('/'));
       addRecent(p);
-      if (s.firstRun) toast('Préparation des programmes .exe', 'Premier lancement : cela prend une minute environ, puis le programme s’ouvre.', null);
-      else toast(`Lancement de « ${name} »`, s.native ? undefined : 'La plupart des programmes .exe fonctionnent ici, mais pas tous.', null);
+      if (!s.firstRun) toast(`Lancement de « ${name} »`, s.native ? undefined : 'La plupart des programmes .exe fonctionnent ici, mais pas tous.', null);
     } catch (e) { toast('Lancement impossible', errText(e), 'error'); }
     finally { clearTimeout(wait); }
   });
