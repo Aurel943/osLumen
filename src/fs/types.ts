@@ -87,6 +87,8 @@ export interface FileSystem {
   /** Contenu de la corbeille, pour l'appli Corbeille. */
   readonly bin: TrashBin;
   places(): Promise<Place[]>;
+  /** Dossiers système utiles, en lecture seule (systeme.ts). */
+  readonly systeme?: Place[];
   stat(p: Path): Promise<Entry | null>;
   list(p: Path): Promise<Entry[]>;
   /** Taille et date des éléments d'un dossier, par nom. */

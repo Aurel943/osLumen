@@ -1,5 +1,5 @@
 /** Couper, copier, coller, glisser et déposer : communs à toutes les fenêtres Fichiers et au bureau. */
-import { fs, freeName, sameOrInside, type Path } from '../../fs';
+import { fs, freeName, onSystem, sameOrInside, type Path } from '../../fs';
 import { emit, on } from '../../core/bus';
 import { toast } from '../../shell/toast';
 import { undoCreate, undoPut, type Fait } from '../undo';
@@ -32,6 +32,7 @@ export const isCut = (p: Path): boolean => !!clip?.cut && clip.items.some(x => s
 
 export function take(l: Path[], cut: boolean): void {
   if (!l.length) return;
+  if (l.some(onSystem)) cut = false;
   clip = { items: l, cut }; copies++;
   toast(cut ? 'Coupé' : 'Copié', (l.length === 1 ? l[0].at(-1) : many(l.length)) + ' · Ctrl + V pour coller', null);
   emit('clip');
@@ -45,8 +46,17 @@ async function dansCorbeille(p: Path): Promise<string> {
   return l.sort((a, b) => b.deletedAt - a.deletedAt)[0]?.id ?? '';
 }
 
+/** Dossier système : l'explique et renvoie true. */
+function lectureSeule(dir: Path): boolean {
+  if (!onSystem(dir)) return false;
+  toast('Dossier système', 'Il est en lecture seule : rien ne peut y être ajouté depuis Fichiers.', 'error');
+  return true;
+}
 /** Déplace (ou copie) les éléments dans le dossier dir ; renvoie les chemins obtenus. Un nom déjà pris est demandé avant de commencer. */
 export async function put(src: Path[], dir: Path, cut: boolean): Promise<Path[]> {
+  if (lectureSeule(dir)) return [];
+  // Rien ne quitte un dossier système : un déplacement y devient une copie.
+  if (src.some(onSystem)) cut = false;
   if (src.some(p => sameOrInside(dir, p))) { toast('Impossible', 'Un dossier ne peut pas aller dans lui-même.', 'error'); return []; }
   const todo = cut ? src.filter(p => !same(p.slice(0, -1), dir)) : src;
   if (!todo.length) return [];
@@ -102,6 +112,7 @@ export const fromOutside = (e: DragEvent): boolean => !dragged && !!e.dataTransf
 
 /** Enregistre dans dir des fichiers déposés depuis l'ordinateur. */
 export async function importFiles(files: File[], dir: Path): Promise<Path[]> {
+  if (lectureSeule(dir)) return [];
   const made: Path[] = [], ko: string[] = [];
   const slow = setTimeout(() => toast('Copie en cours…', many(files.length), null), 800);
   for (const f of files) {

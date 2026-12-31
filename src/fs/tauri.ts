@@ -5,6 +5,7 @@ import { decoderTexte, nomRefuse, plier } from './texte';
 import { emit } from '../core/bus';
 import { copyName } from './tree';
 import { onDisk, onNet, roots, segLabel } from './disks';
+import { avecSysteme, placesSysteme, type Element } from './systeme';
 import { FsError, isImageName, mimeOf, sameOrInside, type Entry, type Avance, type FileSystem, type Mesure, type Options, type Path, type Place, type TrashBin, type TrashItem } from './types';
 
 const Home = { baseDir: BaseDirectory.Home };
@@ -54,6 +55,8 @@ function wrap(e: unknown): FsError {
   if (e instanceof FsError) return e;
   const m = String(e);
   if (/not allowed|forbidden|denied|scope/i.test(m)) return new FsError('denied', m);
+  if (/trop gros pour être ouvert/.test(m)) return new FsError('big');
+  if (/n’est pas un dossier/.test(m)) return new FsError('not-dir');
   if (/copie annulée/.test(m)) return new FsError('cancel');
   if (/existe déjà/.test(m)) return new FsError('exists');
   if (/plus assez de place|no space left/i.test(m)) return new FsError('full');
@@ -227,5 +230,19 @@ export async function createTauriFS(): Promise<FileSystem> {
       return l.map(t => ({ path: t.chemin, before: t.avant, hit: t.trouve, after: t.apres }));
     }
   };
-  return self;
+  const sysPath = (p: Path) => ({ path: rel(p) });
+  return avecSysteme(self, {
+    places: placesSysteme(home),
+    lister: p => guard(() => invoke<Element[]>('systeme_lister', sysPath(p))),
+    voir: p => guard(() => invoke<Element | null>('systeme_voir', sysPath(p))),
+    lire: p => guard(async () => new Uint8Array(await invoke<ArrayBuffer>('systeme_lire', sysPath(p)))),
+    mesurer: p => guard(() => invoke<Mesure>('fs_mesure', sysPath(p))),
+    media: p => guard(() => invoke<string>('media_open', sysPath(p))),
+    copier: (p, dir, o) => guard(async () => {
+      check(dir);
+      const nom = copyName((await readDir(...loc(dir))).map(e => e.name), o.nom);
+      await transfer(p, dir, nom, false, o); changed();
+      return nom;
+    })
+  });
 }

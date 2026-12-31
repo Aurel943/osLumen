@@ -1,11 +1,13 @@
 import { openBrowserFS } from './browser';
 import { inTauri } from '../core/env';
 import { uniqName } from './tree';
+import { avecSysteme } from './systeme';
+import { sourceDemo } from './systemeDemo';
 import type { FileSystem, Path } from './types';
 
 export * from './types';
 import { onNet } from './disks';
-export { onDisk, segLabel, showPath } from './disks';
+export { onDisk, onSystem, racineDe, segLabel, showPath } from './disks';
 
 let current: FileSystem | null = null;
 
@@ -20,7 +22,7 @@ export { inTauri } from '../core/env';
 
 /** Dans l'appli Tauri, les vrais fichiers ; dans un navigateur, ceux du site (IndexedDB). */
 export async function initFS(): Promise<FileSystem> {
-  const f = inTauri() ? await (await import('./tauri')).createTauriFS() : await openBrowserFS();
+  const f = inTauri() ? await (await import('./tauri')).createTauriFS() : await openBrowserFS().then(b => avecSysteme(b, sourceDemo(b)));
   setFS(f);
   return f;
 }

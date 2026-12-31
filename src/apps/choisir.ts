@@ -1,7 +1,7 @@
 /** Choisir un fichier à ouvrir, ou l'endroit et le nom d'un fichier à enregistrer : la même boîte dans toutes les applis. */
 import './choisir.css';
 import { $, $$, esc, h } from '../core/dom';
-import { fs, onDisk, segLabel, type Entry, type Path } from '../fs';
+import { fs, onDisk, onSystem, segLabel, type Entry, type Path } from '../fs';
 import { clean } from '../fs/tree';
 import { nomRefuse, plier } from '../fs/texte';
 import { donnerClavier, poser } from '../wm/dialog';
@@ -87,7 +87,7 @@ export function choisir(host: HTMLElement, o: Choix): Promise<Path | null> {
     $('[data-non]', d).onclick = () => fin(null);
     $('form', d).onsubmit = e => { e.preventDefault(); void valider(); };
     poser(d, host, () => fin(null));
-    void Promise.all([fs().places(), Promise.all(favoris().map(async p => ((await fs().stat(p).catch(() => null))?.dir ? [{ path: p, label: segLabel(p.at(-1)!) }] : [])))]).then(([pl, fv]) => {
+    void Promise.all([fs().places(), Promise.all(favoris().filter(p => !onSystem(p)).map(async p => ((await fs().stat(p).catch(() => null))?.dir ? [{ path: p, label: segLabel(p.at(-1)!) }] : [])))]).then(([pl, fv]) => {
       const l = [...pl, ...fv.flat()];
       $('.chp', d).innerHTML = l.map(p => `<button type="button" tabindex="-1" data-p="${esc(JSON.stringify(p.path))}">${esc(p.label)}</button>`).join('');
       void aller(cur);

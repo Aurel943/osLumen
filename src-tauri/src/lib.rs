@@ -59,6 +59,7 @@ mod protege;
 mod retrait;
 mod roles;
 mod sur;
+mod systeme;
 mod xwin_cmd;
 mod zone_cmd;
 
@@ -173,6 +174,7 @@ pub fn run() {
             drives_cmd::drive_eject, drives_cmd::drive_format, partages_cmd::tel_ouvrir, partages_cmd::tel_fermer,
             capteurs::cameras, capteurs::camera_debut, capteurs::camera_image, capteurs::camera_fin, capteurs::dictee_debut, capteurs::dictee_niveau, capteurs::dictee_fin, capteurs::micro_essai, diagnostic::test_materiel, diagnostic::test_veille,
             files_cmd::dir_details,
+            systeme::systeme_lister, systeme::systeme_voir, systeme::systeme_lire,
             files_cmd::fs_write, files_cmd::fs_transfer, files_cmd::fs_transfer_stop, files_cmd::fs_mesure,
             niveaux::niveau_touche, frappe::clavier_zone, frappe::clavier_texte, frappe::clavier_touche, frappe::coller_dans,
             presse::presse_fichiers, presse::presse_vider, presse::presse_secret, presse::presse_suivre,

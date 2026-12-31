@@ -27,6 +27,7 @@ impl<'a> Suivi<'a> {
 
 /// Racine (dossier personnel ou disque externe) et reste du chemin.
 fn split(app: &tauri::AppHandle, path: &str) -> Result<(PathBuf, String), String> {
+    if crate::systeme::est_systeme(path) { return Err("dossier système : lecture seule".into()); }
     if path.starts_with(drives_cmd::PREFIX) {
         let (seg, rest) = path.split_once('/').unwrap_or((path, ""));
         return Ok((drives_cmd::root_of(seg)?, rest.to_string()));
@@ -74,7 +75,8 @@ pub async fn dir_details(app: tauri::AppHandle, path: String) -> Result<Vec<Deta
 #[derive(Serialize, Default, Debug)]
 pub struct Mesure { taille: u64, fichiers: u64, dossiers: u64, /** Millisecondes ; 0 si inconnue. */ cree: i64, modifie: i64, /** Trop long à compter : au moins cette taille. */ partiel: bool }
 
-fn mesurer(p: &Path, secondes: u64) -> Result<Mesure, String> {
+/// `ici` : sans entrer dans les autres disques ni dans /proc et /sys, dont les tailles n'ont pas de sens.
+fn mesurer(p: &Path, secondes: u64, ici: bool) -> Result<Mesure, String> {
     let ms = |t: std::io::Result<std::time::SystemTime>| t.ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
     let m = p.symlink_metadata().map_err(|e| e.to_string())?;
     let mut r = Mesure { cree: ms(m.created()), modifie: ms(m.modified()), ..Default::default() };
@@ -85,7 +87,7 @@ fn mesurer(p: &Path, secondes: u64) -> Result<Mesure, String> {
         for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
             // Un lien ne compte pas : ce qu'il montre est ailleurs.
             let Ok(m) = e.metadata() else { continue };
-            if m.is_dir() { r.dossiers += 1; file.push(e.path()); } else if m.is_file() { r.fichiers += 1; r.taille += m.len(); }
+            if m.is_dir() { r.dossiers += 1; if !ici || !autre_disque(&e.path(), p) { file.push(e.path()); } } else if m.is_file() { r.fichiers += 1; r.taille += m.len(); }
         }
         if std::time::Instant::now() > fin { r.partiel = !file.is_empty(); break; }
     }
@@ -94,7 +96,7 @@ fn mesurer(p: &Path, secondes: u64) -> Result<Mesure, String> {
 /// Taille complète, dates et nombre d'éléments, pour la fenêtre Propriétés.
 #[tauri::command]
 pub async fn fs_mesure(app: tauri::AppHandle, path: String) -> Result<Mesure, String> {
-    tauri::async_runtime::spawn_blocking(move || mesurer(&resolve(&app, &path).or_else(|_| resolve_dir(&app, &path))?, 15)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || if crate::systeme::est_systeme(&path) { mesurer(&crate::systeme::resolve(&path)?, 15, true) } else { mesurer(&resolve(&app, &path).or_else(|_| resolve_dir(&app, &path))?, 15, false) }).await.map_err(|e| e.to_string())?
 }
 
 /// D'un disque à l'autre, écrit pour de vrai à cette cadence : la barre avance au rythme du disque, pas de la mémoire.
@@ -204,6 +206,8 @@ pub(crate) fn io_text(e: &std::io::Error) -> String {
         Some(libc::ENOSPC | libc::EDQUOT) => "plus assez de place sur le disque".into(),
         #[cfg(unix)]
         Some(libc::EFBIG) => "fichier trop gros pour ce disque (4 Go au plus sur une clé FAT32)".into(),
+        #[cfg(unix)]
+        Some(libc::EACCES) => "droits insuffisants".into(),
         #[cfg(unix)]
         Some(libc::EROFS) => "disque en lecture seule".into(),
         _ => e.to_string(),
@@ -329,7 +333,7 @@ pub async fn fs_transfer(app: tauri::AppHandle, from: String, dir: String, name:
     if let Some(id) = id { app.state::<Copies>().0.lock().unwrap().insert(id, stop.clone()); }
     let a = app.clone();
     let r = tauri::async_runtime::spawn_blocking(move || {
-        let de = if cut { resolve(&a, &from)? } else { suivre_lien(&a, &from)? };
+        let de = if cut { resolve(&a, &from)? } else if crate::systeme::est_systeme(&from) { crate::systeme::resolve(&from)? } else { suivre_lien(&a, &from)? };
         let mut dire = |octets, fichiers| if let Some(id) = id { let _ = a.emit("lumen:copie", Avance { id, octets, fichiers }); };
         let mut s = Suivi::new(&stop, &mut dire);
         transfer(&de, &resolve_dir(&a, &dir)?.join(name), cut, dir.starts_with(drives_cmd::PREFIX), &mut s).map(|()| s.laisses)
@@ -450,10 +454,10 @@ mod tests {
         fs::write(d.path().join("a/b/.y"), "678").unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink("/", d.path().join("a/racine")).unwrap();
-        let m = mesurer(d.path(), 5).unwrap();
+        let m = mesurer(d.path(), 5, false).unwrap();
         assert_eq!((m.taille, m.fichiers, m.dossiers, m.partiel), (8, 2, 2, false));
         assert!(m.modifie > 0);
-        assert_eq!(mesurer(&d.path().join("a/x"), 5).unwrap().taille, 5);
+        assert_eq!(mesurer(&d.path().join("a/x"), 5, true).unwrap().taille, 5);
     }
 
     #[test]

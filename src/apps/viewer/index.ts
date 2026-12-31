@@ -1,6 +1,6 @@
 import './viewer.css';
 import { $ } from '../../core/dom';
-import { fs, isImageName, type Path } from '../../fs';
+import { fs, onSystem, isImageName, type Path } from '../../fs';
 import { addRecent } from '../../fs/recent';
 import { openApp, type Win } from '../../wm/wm';
 import { printNode } from '../../system/print';
@@ -68,7 +68,7 @@ export function initViewer(w: Win, path?: unknown): void {
     if (!p || voisines.length < 2) return;
     const i = voisines.findIndex(v => v.at(-1) === p!.at(-1)); void show(voisines[(Math.max(0, i) + n + voisines.length) % voisines.length]);
   };
-  const ouvrir = async () => { const n = await choisir(w.el, { titre: 'Ouvrir une image', depart: p?.slice(0, -1) ?? fs().special.pictures, filtre: e => e.image, accept: 'image/*' }); if (n) { p = n; await lister(); void show(n); } };
+  const ouvrir = async () => { const n = await choisir(w.el, { titre: 'Ouvrir une image', depart: (p && !onSystem(p) ? p.slice(0, -1) : null) ?? fs().special.pictures, filtre: e => e.image, accept: 'image/*' }); if (n) { p = n; await lister(); void show(n); } };
   const imprimer = () => {
     const d = document.createElement('div'), i = new Image();
     d.className = 'une'; i.src = im.src; d.append(i);

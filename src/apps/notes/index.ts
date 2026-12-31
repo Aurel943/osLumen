@@ -1,6 +1,6 @@
 import './notes.css';
 import { $, esc } from '../../core/dom';
-import { fs, showPath, type Path } from '../../fs';
+import { fs, onSystem, showPath, type Path } from '../../fs';
 import { addRecent } from '../../fs/recent';
 import { close, openApp, type Win } from '../../wm/wm';
 import { ask, askSave } from '../../wm/dialog';
@@ -25,17 +25,20 @@ export function initNotes(w: Win, path?: unknown): void {
 <div class="nrec" hidden><span>Modifications non enregistrées retrouvées.</span><button data-a="drop">Abandonner</button><button data-a="ok">Garder</button></div>
 <div class="nx"><div class="nhl" aria-hidden="true" hidden></div><textarea spellcheck="false" aria-label="Texte"></textarea></div><div class="fstat"></div></div>`;
   const ta = $<HTMLTextAreaElement>('textarea', w.body), st = $('.fstat', w.body), hl = $('.nhl', w.body), bar = $('.nfind', w.body), q = $<HTMLInputElement>('.nq', w.body), by = $<HTMLInputElement>('.nr', w.body), rec = $('.nrec', w.body);
+  let absent = false;
   const old = adoptDraft(p), id = old?.[0] ?? newDraftId();
 
+  /** Fichier système : à lire seulement. « Enregistrer » propose d'en garder une copie ailleurs. */
+  const fige = () => !!p && onSystem(p);
   const upd = () => {
+    ta.readOnly = absent || fige();
     w.title((dirty ? '• ' : '') + (p ? p.at(-1) : 'Sans titre') + ' – Bloc-notes');
     const v = ta.value, l = v.split('\n').length;
-    st.textContent = `${l} ligne${l > 1 ? 's' : ''} · ${v.length} caractère${v.length > 1 ? 's' : ''}${p ? ' · ' + showPath(p.slice(0, -1)) : ' · non enregistré'}`;
+    st.textContent = `${fige() ? 'Lecture seule · ' : ''}${l} ligne${l > 1 ? 's' : ''} · ${v.length} caractère${v.length > 1 ? 's' : ''}${p ? ' · ' + showPath(p.slice(0, -1)) : ' · non enregistré'}`;
   };
   /** Le contenu du fichier n'est pas (encore) dans la fenêtre : rien ne s'écrit et rien n'est enregistré par-dessus. */
-  let absent = false;
   let forme: Forme = old?.[1].forme ?? { fin: '\n', bom: false };
-  const attendre = (oui: boolean) => { absent = oui; ta.readOnly = oui; };
+  const attendre = (oui: boolean) => { absent = oui; ta.readOnly = oui || fige(); };
   const read = (open: Path) => {
     attendre(true);
     return fs().readBytes(open).then(b => { if (p !== open) return; const t = decoderTexte(b); forme = formeTexte(b, t); attendre(false); if (!dirty) { ta.value = t; upd(); marks(); } }, e => {
@@ -72,8 +75,8 @@ export function initNotes(w: Win, path?: unknown): void {
   };
   const save = async (as?: boolean, apres?: () => void): Promise<void> => {
     if (absent) { toast('Pas encore prêt', 'Le fichier est en cours de lecture.'); return; }
-    if (p && !as) { void write(apres); return; }
-    const c = await choisir(w.el, { titre: 'Enregistrer le texte', depart: p?.slice(0, -1) ?? fs().special.documents, nom: p?.at(-1) ?? 'Note.txt', filtre: e => isTextName(e.name) });
+    if (p && !as && !fige()) { void write(apres); return; }
+    const c = await choisir(w.el, { titre: fige() ? 'Enregistrer une copie' : 'Enregistrer le texte', depart: fige() ? fs().special.documents : p?.slice(0, -1) ?? fs().special.documents, nom: p?.at(-1)?.replace(/^\.+/, '') || 'Note.txt', filtre: e => isTextName(e.name) });
     if (!c) return;
     let v = c.at(-1)!;
     if (!/\.\w+$/.test(v)) v += '.txt';
@@ -82,7 +85,7 @@ export function initNotes(w: Win, path?: unknown): void {
   };
   /** Dans cette fenêtre si elle est vide, sinon dans une nouvelle : le texte en cours reste ouvert. */
   const ouvrir = async () => {
-    const n = await choisir(w.el, { titre: 'Ouvrir un texte', depart: p?.slice(0, -1) ?? fs().special.documents, filtre: e => isTextName(e.name), accept: 'text/*,.md,.csv,.json,.log' });
+    const n = await choisir(w.el, { titre: 'Ouvrir un texte', depart: (fige() ? null : p?.slice(0, -1)) ?? fs().special.documents, filtre: e => isTextName(e.name), accept: 'text/*,.md,.csv,.json,.log' });
     if (!n) return;
     if (p || dirty || ta.value) { openApp('notes', n); return; }
     p = n; w.arg = n; addRecent(n); void read(n);
@@ -130,6 +133,7 @@ export function initNotes(w: Win, path?: unknown): void {
   const findClose = () => { bar.hidden = hl.hidden = true; ta.focus(); };
   /** Remplace une partie du texte en gardant l'annulation (Ctrl + Z) quand la vue web le permet. */
   const put = (a: number, b: number, t: string) => {
+    if (ta.readOnly) return;
     ta.focus(); ta.setSelectionRange(a, b);
     if (!document.execCommand(t ? 'insertText' : 'delete', false, t)) ta.setRangeText(t, a, b, 'end');
     onInput();
@@ -138,6 +142,7 @@ export function initNotes(w: Win, path?: unknown): void {
     const b = (e.target as Element).closest<HTMLElement>('[data-f]'), f = b?.dataset.f;
     if (f === 'next') step(); if (f === 'prev') step(true); if (f === 'close') findClose();
     if (f === 'case') { cs = !cs; b!.classList.toggle('on', cs); b!.setAttribute('aria-pressed', String(cs)); cur = -1; marks(); }
+    if (ta.readOnly && (f === 'one' || f === 'all')) { toast('Lecture seule', 'Enregistrez une copie pour modifier ce texte.'); return; }
     if (f === 'one' && hits.length) {
       if (cur < 0) return step();
       const h = hits[cur]; put(h.a, h.b, by.value);
