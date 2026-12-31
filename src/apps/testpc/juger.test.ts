@@ -71,7 +71,9 @@ describe('tester mon ordinateur', () => {
     const sans = veilleConnue(mat({ veille: non }), '', undefined);
     expect(sans?.etat).toBe('ko');
     expect(veilleConnue(mat(), '', sans)).toBeUndefined();
-    expect(veilleConnue(mat({ veille: non, virtuel: 'kvm' }), '', undefined)?.etat).toBe('rien');
+    // Machine virtuelle : même après un essai fait par une ancienne version, qui l'a figée.
+    const vm = veilleConnue(mat({ virtuel: 'qemu' }), 'ancien-demarrage', { id: 'veille', etat: 'ko', detail: 'Pas réveillé.' });
+    expect(vm?.etat).toBe('rien'); expect(veilleConnue(mat(), '', vm)).toBeUndefined();
   });
   it('résume', () => {
     const l = (...e: Etat[]): Ligne[] => e.map(etat => ({ id: 'son', etat, detail: '' }));

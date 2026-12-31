@@ -170,6 +170,10 @@ FIN""")
         part = m.sh("echo $(( $(df -k --output=size /run/user/$(id -u ada) | tail -1) * 100 / $(awk '/^MemTotal/{print $2}' /proc/meminfo) ))")
         self.ok(part.isdigit() and int(part) >= 45, f'dossier temporaire des applis assez grand ({part} % de la mémoire)')
 
+        # Une machine virtuelle endormie ne se réveille pas : la demande, d'où qu'elle vienne, ne doit rien figer.
+        m.sh('systemctl start systemd-suspend.service'); time.sleep(10 * self.lent)
+        self.ok(m.sh('cat /sys/power/suspend_stats/success; systemctl show -p ConditionResult --value systemd-suspend.service') == '0\nno', 'mise en veille sans danger dans une machine virtuelle')
+
         # Matériel : ce que Debian ne fait que « recommander » et que l'image doit nommer.
         attendus = ['/usr/lib/firmware/mediatek', '/usr/lib/firmware/regulatory.db', '/usr/share/alsa/ucm2/ucm.conf', '/usr/lib/*/spa-0.2/bluez5/libspa-bluez5.so']
         if m.arch == 'amd64': attendus += ['/usr/lib/firmware/i915', '/usr/lib/firmware/xe', '/usr/lib/firmware/nvidia']

@@ -88,14 +88,15 @@ export function jugerVeille(s: { duree: number; profond: boolean | null }, a: Av
     detail: `Endormi ${s.duree} s, puis réveillé. ${perdus.length ? `Pas revenu : ${perdus.join(', ')}.` : 'Tout est revenu.'}${leger ? ' Le processeur ne se repose pas vraiment : la batterie peut se vider pendant la veille.' : ''}` };
 }
 
-const SANS_VEILLE = 'Aucun mode de veille annoncé.';
+const SANS_VEILLE = 'Aucun mode de veille annoncé.', VEILLE_VM = 'Une machine virtuelle ne se réveillerait pas : « Mettre en veille » y verrouille et éteint seulement l’écran.';
 /** Ce qu'on sait de la veille à l'ouverture. `nuit` : démarrage pendant lequel un essai a commencé sans finir ; vide : aucun. */
 export function veilleConnue(m: Materiel | null, nuit: string, avant: Ligne | undefined): Ligne | undefined {
   if (!m) return avant;
-  if (!m.veille.possible) return { id: 'veille', etat: m.virtuel ? 'rien' : 'ko', detail: SANS_VEILLE };
+  if (m.virtuel) return { id: 'veille', etat: 'rien', detail: VEILLE_VM };
+  if (!m.veille.possible) return { id: 'veille', etat: 'ko', detail: SANS_VEILLE };
   // Même démarrage : c'est Lumen qui a été relancé, on ne sait pas comment l'essai s'est fini.
   if (nuit) return nuit === m.demarrage ? undefined : { id: 'veille', etat: 'ko', detail: 'L’ordinateur ne s’est pas réveillé : il a fallu le redémarrer.' };
-  return avant?.detail === SANS_VEILLE ? undefined : avant;
+  return avant && [SANS_VEILLE, VEILLE_VM].includes(avant.detail) ? undefined : avant;
 }
 
 export function resume(l: readonly Ligne[]): { etat: 'ok' | 'avt' | 'ko' | 'cours'; titre: string } {

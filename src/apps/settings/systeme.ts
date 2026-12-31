@@ -9,7 +9,7 @@ import type { Win } from '../../wm/wm';
 import { toast } from '../../shell/toast';
 import { play } from '../../shell/sound';
 import { emit } from '../../core/bus';
-import { audioDevices, audioSelect, errText, isSession, micSet, type Audio, sonAppli, sonsApplis, type SonAppli } from '../../system/controls';
+import { audioDevices, audioSelect, errText, isSession, isVirtuel, micSet, type Audio, sonAppli, sonsApplis, type SonAppli } from '../../system/controls';
 import { KEYBOARDS, getRegion, langName, setKeyboard, setSystemRegion, type Kind, type Region } from '../../system/region';
 import { DRIVES } from '../../system/drives';
 import { lastInfo } from '../../system/live';
@@ -17,13 +17,13 @@ import { backupNow, downloadBackup, importBackup, isEncrypted, lastAuto, listBac
 import type { BackupEvery } from '../../system/regles';
 import { card, group, minutes, select, toggle } from './cartes';
 
-const X: { audio: Audio | null; region: Region | null; session: boolean; busy: string; list: Backup[]; pick: Path | null;
+const X: { audio: Audio | null; region: Region | null; session: boolean; vm: boolean; busy: string; list: Backup[]; pick: Path | null;
   /** Sauvegardes chiffrées ; formulaire du mot de passe ouvert ; mot de passe attendu pour cette restauration (files, set, all). */ enc: boolean; encForm: boolean; ask: string; wrong: boolean } =
-  { audio: null, region: null, session: false, busy: '', list: [], pick: null, enc: false, encForm: false, ask: '', wrong: false };
+  { audio: null, region: null, session: false, vm: false, busy: '', list: [], pick: null, enc: false, encForm: false, ask: '', wrong: false };
 
 export async function sysLoad(w: Win): Promise<void> {
-  const [a, g, s, l, enc] = await Promise.all([audioDevices(), getRegion(), isSession(), listBackups().catch(() => []), isEncrypted()]);
-  Object.assign(X, { audio: a, region: g, session: s, list: l, enc });
+  const [a, g, s, l, enc, vm] = await Promise.all([audioDevices(), getRegion(), isSession(), listBackups().catch(() => []), isEncrypted(), isVirtuel()]);
+  Object.assign(X, { audio: a, region: g, session: s, list: l, enc, vm });
   suivreSons(w);
   if (w.el.isConnected) w.refresh!();
 }
@@ -82,7 +82,7 @@ export function energySection(): string {
   if (!X.session) return batt + group('Écran et veille', card('Extinction de l’écran et veille', inTauri() ? 'Elles se règlent dans les paramètres de l’ordinateur : Lumen OS s’en charge quand il est le bureau de la machine.' : 'Elles se règlent dans les paramètres de votre appareil.', '', 'mise en veille éteindre'));
   return group('Écran et veille',
     card('Éteindre l’écran', 'Jamais pendant une vidéo ou un son en cours ; une minute après le verrouillage', select('num="screenOff"', 'Éteindre l’écran', minutes([0, 2, 5, 10, 15, 30, 60]), String(S.screenOff)), 'extinction veille'),
-    card('Veille, sur secteur', 'L’ordinateur s’endort et se verrouille ; jamais pendant qu’un son est joué', select('num="sleepAc"', 'Veille sur secteur', minutes([0, 15, 30, 60, 120, 300]), String(S.sleepAc)), 'mise en veille suspendre'),
+    card('Veille, sur secteur', X.vm ? 'Dans une machine virtuelle, l’écran se verrouille et s’éteint seulement : endormie, elle ne se réveillerait pas' : 'L’ordinateur s’endort et se verrouille ; jamais pendant qu’un son est joué', select('num="sleepAc"', 'Veille sur secteur', minutes([0, 15, 30, 60, 120, 300]), String(S.sleepAc)), 'mise en veille suspendre'),
     b ? card('Veille, sur batterie', 'Plus court pour garder de l’autonomie', select('num="sleepBatt"', 'Veille sur batterie', minutes([0, 5, 10, 15, 20, 30, 60]), String(S.sleepBatt)), 'mise en veille suspendre') : '') + batt;
 }
 
