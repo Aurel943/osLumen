@@ -35,7 +35,7 @@ export const disconnectWifi = (): Promise<Radios> => call('wifi_disconnect');
 export const setBluetooth = (on: boolean): Promise<Radios> => call('bluetooth_set', { on });
 
 export const power = (action: PowerAction): Promise<void> => call('power', { action });
-interface SessionInfo { isSession: boolean; live: boolean; softRender?: boolean; changer?: boolean }
+interface SessionInfo { isSession: boolean; live: boolean; softRender?: boolean; changer?: boolean; virtuel?: boolean }
 const info = (): Promise<SessionInfo | null> => (inTauri() ? orNull(call<SessionInfo>('session_info')) : Promise.resolve(null));
 export const isSession = async (): Promise<boolean> => (await info())?.isSession ?? false;
 /** Mode essai : Lumen OS démarré depuis l'image ISO, installateur disponible. */
@@ -43,6 +43,8 @@ export const isLive = async (): Promise<boolean> => (await info())?.live ?? fals
 /** Un autre compte peut ouvrir sa session sans fermer celle-ci. */
 export const peutChanger = async (): Promise<boolean> => (await info())?.changer ?? false;
 export const changerCompte = (): Promise<void> => call('changer_compte');
+/** Machine virtuelle : « Mettre en veille » y verrouille et éteint l'écran, car elle ne se réveillerait pas. */
+export const isVirtuel = async (): Promise<boolean> => (await info())?.virtuel ?? false;
 /** Affichage sans accélération graphique (machine virtuelle…) : effets allégés par défaut. */
 export const isSoftRender = async (): Promise<boolean> => (await info())?.softRender ?? false;
 /** Inactivité au clavier et à la souris dans toute la session (ms) ; null hors de la session Lumen OS. */

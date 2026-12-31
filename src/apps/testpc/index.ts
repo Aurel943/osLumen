@@ -107,7 +107,7 @@ ${inTauri() ? '' : '<p class="note">Un site ne voit pas le Wi-Fi, les pilotes ni
     const etat = occupe === l.id ? 'cours' : l.etat;
     li.dataset.e = etat; $('i', li).innerHTML = svg(IC[etat]); $('i', li).title = DITS[etat]; $('small', li).textContent = occupe === l.id ? 'Essai en cours…' : `${l.etat === 'faire' ? '' : DITS[l.etat] + '. '}${l.detail}`;
     const b = li.querySelector<HTMLButtonElement>('[data-t]');
-    if (b) { b.textContent = occupe === l.id ? 'Arrêter' : l.etat === 'faire' ? 'Tester' : 'Refaire'; b.disabled = !faits || (!!occupe && occupe !== l.id) || (occupe === 'veille'); b.setAttribute('aria-label', `${b.textContent} : ${NOMS[l.id]}`); }
+    if (b) { b.hidden = l.id === 'veille' && !!faits?.mat?.virtuel; b.textContent = occupe === l.id ? 'Arrêter' : l.etat === 'faire' ? 'Tester' : 'Refaire'; b.disabled = !faits || (!!occupe && occupe !== l.id) || (occupe === 'veille'); b.setAttribute('aria-label', `${b.textContent} : ${NOMS[l.id]}`); }
   };
   const dessiner = () => {
     if (w.ferme) return;

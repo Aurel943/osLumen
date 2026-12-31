@@ -596,6 +596,8 @@ pub struct SessionInfo {
     pub soft_render: bool,
     /// Un autre compte peut ouvrir sa session sans fermer celle-ci.
     pub changer: bool,
+    /// Machine virtuelle : la mettre en veille verrouille et éteint seulement l'écran (voir `power`).
+    pub virtuel: bool,
 }
 
 /// L'écran de connexion (LightDM) sait s'ouvrir à côté de la session en cours.
@@ -609,6 +611,12 @@ pub async fn changer_compte() -> Result<(), String> {
     blocking(|| ok("dm-tool", &["switch-to-greeter"]).map(|_| ())).await
 }
 
+/// Demandé une seule fois au système : la réponse ne change pas.
+pub(crate) fn machine_virtuelle() -> bool {
+    static VM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    cfg!(target_os = "linux") && *VM.get_or_init(|| run_for("systemd-detect-virt", &["--vm", "--quiet"], 3).is_ok_and(|o| o.status.success()))
+}
+
 /// Vrai une seule fois après une reprise (bureau relancé à la suite d'un arrêt inattendu).
 #[tauri::command]
 pub fn reprise() -> bool { crate::roles::reprise() }
@@ -620,13 +628,14 @@ pub(crate) fn live_installer() -> Option<std::path::PathBuf> {
 }
 
 #[tauri::command]
-pub fn session_info() -> SessionInfo {
+pub async fn session_info() -> SessionInfo {
     SessionInfo {
         is_session: std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1"),
         live: live_installer().is_some(),
         // Pas de carte graphique utilisable (machine virtuelle…) : lumen-os-session a coupé l'accélération.
         soft_render: std::env::var("WEBKIT_DISABLE_COMPOSITING_MODE").is_ok_and(|v| v == "1"),
         changer: std::env::var("LUMEN_SESSION").is_ok_and(|v| v == "1") && live_installer().is_none() && peut_changer(),
+        virtuel: machine_virtuelle(),
     }
 }
 
@@ -645,6 +654,12 @@ pub fn install_system() -> Result<(), String> {
 #[tauri::command]
 pub async fn power(app: tauri::AppHandle, action: String) -> Result<(), String> {
     if action == "logout" { app.exit(0); return Ok(()); }
+    // Une machine virtuelle endormie ne se réveille pas (QEMU, UTM : ni clavier, ni bouton) : seul l'écran s'éteint.
+    if action == "suspend" && crate::lock_cmd::in_session() && blocking(|| Ok(machine_virtuelle())).await? {
+        // La touche Entrée qui a choisi « Mettre en veille » se relâche d'abord : elle rallumerait l'écran.
+        blocking(|| { std::thread::sleep(std::time::Duration::from_millis(700)); Ok(()) }).await?;
+        return crate::hw_cmd::screen_off().await;
+    }
     blocking(move || {
         let (prog, args): (&str, Vec<&str>) = match (action.as_str(), std::env::consts::OS) {
             ("shutdown", "windows") => ("shutdown", vec!["/s", "/t", "0"]),
