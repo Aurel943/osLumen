@@ -148,4 +148,20 @@ describe('système de fichiers Tauri', () => {
     expect(vus).toEqual([7]);
     expect(invoke).toHaveBeenLastCalledWith('fs_transfer_stop', { id: 1 });
   });
+  it('dossiers système : lus et copiés par les commandes Rust, jamais écrits', async () => {
+    const f = await createTauriFS(), x = ['systeme:', 'etc', 'fstab'];
+    invoke.mockImplementation((async (c: string) => (c === 'systeme_lister' ? [{ nom: '.x', dossier: false, lien: false, taille: 3, modifie: 5 }] : c === 'systeme_lire' ? new TextEncoder().encode('UUID').buffer : undefined)) as never);
+    expect(f.systeme!.at(-1)!.path).toEqual(['systeme:', 'home', 'ana', '.config']);
+    expect(await f.list(['systeme:', 'etc'])).toEqual([{ name: '.x', dir: false, image: false }]);
+    expect(await f.readText(x)).toBe('UUID');
+    expect(invoke).toHaveBeenLastCalledWith('systeme_lire', { path: 'systeme:/etc/fstab' });
+    await f.copy(x, ['Documents']);
+    expect(invoke).toHaveBeenLastCalledWith('fs_transfer', { from: 'systeme:/etc/fstab', dir: 'Documents', name: 'fstab', cut: false });
+    invoke.mockClear();
+    await expect(f.remove(x)).rejects.toMatchObject({ code: 'denied' });
+    await expect(f.writeText(x, '')).rejects.toMatchObject({ code: 'denied' });
+    expect(invoke).not.toHaveBeenCalled();
+    invoke.mockRejectedValue('réservé à l’administrateur');
+    await expect(f.list(['systeme:', 'root'])).rejects.toMatchObject({ code: 'denied' });
+  });
 });

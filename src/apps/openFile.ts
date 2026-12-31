@@ -1,4 +1,4 @@
-import { fs, isMediaName, type Path } from '../fs';
+import { fs, isMediaName, onSystem, type Path } from '../fs';
 import { addRecent } from '../fs/recent';
 import { openApp } from '../wm/wm';
 import { toast } from '../shell/toast';
@@ -67,6 +67,7 @@ async function ouvrir(p: Path, lumen: boolean): Promise<void> {
   if (!e) return toast('Fichier introuvable', p.at(-1), 'error');
   if (e.dir) { openApp('files', p); return; }
   const name = p.at(-1)!;
+  if (onSystem(p)) return ouvrirSysteme(p, e.image);
   if (/\.lumensav$/i.test(name)) { openApp('settings', 'donnees'); return; }
   if (isProgramName(name)) return runProgram(p);
   if (isPackageName(name)) return installerPaquet(p);
@@ -79,4 +80,17 @@ async function ouvrir(p: Path, lumen: boolean): Promise<void> {
   if (!e.image && fs().kind === 'tauri' && !isTextName(name)) return lumen ? toast('Ouverture impossible', `Lumen OS ne sait pas ouvrir « ${name} ».`, 'error') : openWithSystem(p);
   addRecent(p);
   openApp(e.image ? 'viewer' : 'notes', p);
+}
+
+/** Fichier système : montré par une appli de Lumen, jamais lancé, installé ni extrait. */
+async function ouvrirSysteme(p: Path, image: boolean): Promise<void> {
+  const name = p.at(-1)!, appli = image ? 'viewer' : isMediaName(name) ? 'media' : /\.pdf$/i.test(name) ? 'pdf' : 'notes';
+  if (appli === 'notes') {
+    try {
+      // Un octet nul : programme, archive ou base de données. L'afficher ne donnerait que des signes sans suite.
+      if ((await fs().readBytes(p)).subarray(0, 8000).includes(0)) return toast('Ce n’est pas un texte', `« ${name} » est un programme ou des données : il n’y a rien à lire.`);
+    } catch (e) { return toast('Ouverture impossible', `${name} : ${(e as Error).message}`, 'error'); }
+  }
+  addRecent(p);
+  openApp(appli, p);
 }

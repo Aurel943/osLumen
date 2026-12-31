@@ -2,7 +2,7 @@ import './files.css';
 import { $, $$, esc } from '../../core/dom';
 import { store } from '../../core/store';
 import { G, tile } from '../../core/glyphs';
-import { fs, freeName, isImageName, onDisk, removalKind, sameOrInside, segLabel, showPath, type Detail, type Entry, type Path, type Place } from '../../fs';
+import { fs, freeName, FsError, isImageName, onSystem, racineDe, removalKind, sameOrInside, segLabel, showPath, type Detail, type Entry, type Path, type Place } from '../../fs';
 import { openApp, type Win } from '../../wm/wm';
 import { canScan, startScan } from '../../system/security';
 import { ask } from '../../wm/dialog';
@@ -25,6 +25,7 @@ import { on } from '../../core/bus';
 import { decaler, detacher, epingler, estFavori, favoris } from './favoris';
 import { lasso, mesures } from '../../shell/lasso';
 import { DEPOT, fromOutside, getClip, getDragged, importFiles, isCut, many, paste as coller, pasteLabel, put, same, setDragged, take, type Depot } from './echange';
+import { vraiChemin } from '../../fs/systeme';
 import { memeNom, nomRefuse, plier } from '../../fs/texte';
 import type { Piece } from './accorder';
 import { visibles, type Ancre } from './visibles';
@@ -58,12 +59,14 @@ export function initFiles(w: Win, start?: unknown): void {
   const sel = new Set<string>();
   w.body.innerHTML = `<div class="fx"><aside class="fside"></aside><section class="fmain">
 <div class="fbar fnav"><button data-a="prec" class="ib" title="Précédent (Alt + ←)" aria-label="Précédent"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button data-a="suiv" class="ib" title="Suivant (Alt + →)" aria-label="Suivant"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button><button data-a="up" class="ib" title="Dossier parent (Alt + ↑)" aria-label="Dossier parent"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button data-a="undo" class="ib" aria-label="Annuler"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H9"/></svg></button><div class="crumb"></div><span class="sp"></span><input type="search" class="fq" placeholder="Rechercher ici" aria-label="Rechercher dans ce dossier" autocomplete="off"><button data-a="sort" class="ib" title="Trier" aria-label="Trier"><svg viewBox="0 0 24 24"><path d="M7 5v14M4 16l3 3 3-3M13 7h7M13 12h5M13 17h3"/></svg></button><button data-a="view" class="ib"></button></div>
-<div class="fbar"><button data-a="dir">Nouveau dossier</button><button data-a="txt">Nouveau texte</button><button data-a="ren" title="F2">Renommer</button><button data-a="del" title="Suppr">Supprimer</button></div><div class="fgrid" tabindex="0"></div><div class="fstat"></div></section></div>`;
+<div class="fbar"><button data-a="dir">Nouveau dossier</button><button data-a="txt">Nouveau texte</button><button data-a="ren" title="F2">Renommer</button><button data-a="del" title="Suppr">Supprimer</button><span class="fro">Dossier système : lecture seule. Vous pouvez ouvrir et copier, pas modifier.</span></div><div class="fgrid" tabindex="0"></div><div class="fstat"></div></section></div>`;
   const B = w.body, side = $('.fside', B), grid = $('.fgrid', B), crumb = $('.crumb', B), stat = $('.fstat', B), q = $<HTMLInputElement>('.fq', B);
   const btn = (a: string) => $<HTMLButtonElement>(`[data-a=${a}]`, B);
   const path = (k: string): Path => [...cur, ...k.split('/')];
   const picked = (): Path[] => items.filter(i => sel.has(i.key)).map(i => path(i.key));
-  let places: Place[] = [], favs: (Place & { la: boolean })[] = [], token = 0;
+  /** Dossier système affiché : rien ne s'y crée ni ne s'y change. */
+  const fige = () => onSystem(cur);
+  let interdit = false, places: Place[] = [], favs: (Place & { la: boolean })[] = [], token = 0;
   /** Dossiers déjà vus, pour Précédent et Suivant, avec la place et l'élément choisi. */
   interface Vue { p: Path; y: number; ou: Ancre | null; sel: string[] }
   const avant: Vue[] = [], apres: Vue[] = [];
@@ -86,16 +89,17 @@ export function initFiles(w: Win, start?: unknown): void {
   };
   const r = async () => {
     const t = ++token;
-    let v: Item[];
+    let v: Item[], non = false;
     try { v = await (query ? find() : read()); }
-    catch { if (t !== token) return; cur = [...fs().special.documents]; sel.clear(); v = await read().catch(() => []); }
+    catch (e) { if (t !== token) return; if (fige() && e instanceof FsError && e.code === 'denied') { non = true; v = []; } else { cur = [...fs().special.documents]; sel.clear(); v = await read().catch(() => []); } }
     const [pl, fv] = await Promise.all([fs().places(), Promise.all(favoris().map(async p => ({ path: p, label: segLabel(p.at(-1)!), la: !!(await fs().stat(p).catch(() => null))?.dir })))]);
     if (t !== token) return;
-    places = pl; favs = fv; items = sortItems(v, V().sort, V().desc);
+    interdit = non; places = pl; favs = fv; items = sortItems(v, V().sort, V().desc);
     const la = new Set(items.map(i => i.key));
     for (const k of [...sel]) if (!la.has(k)) sel.delete(k);
     // Dossier usuel le plus précis qui contient le dossier courant.
-    const here: Place | undefined = [...places, ...favs].filter(p => sameOrInside(cur, p.path) && (onDisk(cur) === onDisk(p.path))).sort((a, b) => b.path.length - a.path.length)[0];
+    const sys = fs().systeme ?? [];
+    const here: Place | undefined = [...places, ...favs, ...sys].filter(p => sameOrInside(cur, p.path) && racineDe(cur) === racineDe(p.path)).sort((a, b) => b.path.length - a.path.length)[0];
     const row = (p: Place, i: number, label = p.label, net = false, tel = false) => `<button data-k="${i}" class="${p === here ? 'on' : ''}">${p.disk ? tile(net && !tel ? '#3d8f9e' : '#4f8f6b', tel ? G.tel : net ? G.net : G.usb, 20) : tile('#f2b33d', G.dir, 20)}<span>${esc(label)}</span></button>`;
     /** Disque ou partage : son dossier s'il est ouvert, sinon de quoi l'ouvrir ; et un bouton pour l'éjecter ou le fermer. */
     const drive = (d: (typeof DRIVES)[number], i: number) => {
@@ -106,7 +110,10 @@ export function initFiles(w: Win, start?: unknown): void {
     const disks = DRIVES.map((d, i) => (d.net ? '' : drive(d, i))).join(''), nets = DRIVES.map((d, i) => (d.net && !d.tel ? drive(d, i) : '')).join(''), tels = DRIVES.map((d, i) => (d.tel ? drive(d, i) : '')).join('');
     const fav = favs.map((p, i) => `<button data-f="${i}" draggable="true" class="fav${p === here ? ' on' : ''}${p.la ? '' : ' abs'}" title="${esc(p.la ? showPath(p.path) : 'Introuvable : dossier supprimé, ou disque débranché')}">${tile('#f2b33d', G.dir, 20)}<span>${esc(p.label)}</span></button>`).join('');
     side.innerHTML = places.map((p, i) => (p.disk ? '' : row(p, i))).join('') + (fav && `<h4>Favoris</h4>${fav}`) + '<div class="favx" hidden>Déposer ici pour épingler</div>' + (disks && `<h4>Disques externes</h4>${disks}`) + (tels && `<h4>Téléphones</h4>${tels}`)
-      + (inTauri() ? `<h4>Réseau</h4>${nets}<button data-net>${tile('#3d8f9e', G.net, 20)}<span>Partages réseau…</span></button>` : '');
+      + (inTauri() ? `<h4>Réseau</h4>${nets}<button data-net>${tile('#3d8f9e', G.net, 20)}<span>Partages réseau…</span></button>` : '')
+      // Les raccourcis ne s'ajoutent qu'une fois dans le système : la colonne reste courte le reste du temps.
+      + (sys.length ? `<h4>Système</h4>${(fige() ? sys : sys.slice(0, 1)).map((p, i) => `<button data-y="${i}" class="${p === here ? 'on' : ''}">${tile('#6b7686', G.monitor, 20)}<span>${esc(fige() ? p.label : 'Dossiers système')}</span></button>`).join('')}` : '');
+    B.firstElementChild!.classList.toggle('fige', fige());
     w.arg = [...cur];
     crumb.innerHTML = cur.map((p, i) => `<button data-i="${i}">${esc(segLabel(p))}</button>`).join('<span>›</span>');
     paint(remettre?.ou ?? remettre?.y); remettre = null;
@@ -138,7 +145,7 @@ export function initFiles(w: Win, start?: unknown): void {
         : `<button ${at}>${pic(i, 48)}<span>${esc(i.e.name)}</span></button>`;
     };
     // « / » en tête : aucun fichier ne porte ces clés. Le dossier compte dans la marque : deux dossiers peuvent avoir le même nom de fichier.
-    const ici = `${list}|${cur.join('/')}`, vide = query ? 'Aucun résultat dans ce dossier.' : 'Ce dossier est vide.';
+    const ici = `${list}|${cur.join('/')}`, vide = query ? 'Aucun résultat dans ce dossier.' : interdit ? 'Ce dossier est réservé à l’administrateur.' : 'Ce dossier est vide.';
     const montres = items, piece = (n: number): Piece => { const i = montres[n]; return { cle: i.key, marque: `${ici}|${i.e.dir}|${i.mtime}|${i.size}|${i.where}`, html: () => el(i) }; };
     vis.poser({ cles: items.map(i => i.key), genre: ici, liste: list, piece, tete: list ? { cle: '/tete', marque: `${V().sort}|${V().desc}`, html: tete } : undefined,
       vide: { cle: '/vide', marque: vide, html: () => `<p class="empty">${vide}</p>` } }, ou);
@@ -197,6 +204,7 @@ export function initFiles(w: Win, start?: unknown): void {
     const b = (e.target as Element).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.k) go([...places[+b.dataset.k].path]);
     else if (b.dataset.f) { const f = favs[+b.dataset.f]; if (f.la) go([...f.path]); else toast('Dossier introuvable', `« ${f.label} » a été supprimé, ou son disque est débranché. Un clic ici le retire des favoris.`, 'notif', () => detacher(f.path)); }
+    else if (b.dataset.y) go([...fs().systeme![+b.dataset.y].path]);
     else if ('net' in b.dataset) openApp('network');
     else if (b.dataset.m && DRIVES[+b.dataset.m].tel) {
       (b as HTMLButtonElement).disabled = true;
@@ -288,9 +296,9 @@ export function initFiles(w: Win, start?: unknown): void {
     if (e.key !== 'Escape' && !e.altKey) e.stopPropagation();
   };
 
-  const del = () => { const l = picked(); if (l.length) confirmRemove(w.el, l, () => sel.clear()); };
+  const del = () => { if (fige()) return; const l = picked(); if (l.length) confirmRemove(w.el, l, () => sel.clear()); };
   const rename = () => {
-    if (sel.size !== 1) return;
+    if (sel.size !== 1 || fige()) return;
     const k = [...sel][0], p = path(k), o = p.at(-1)!;
     ask(w.el, 'Nouveau nom', o, async v => {
       v = v.normalize('NFC');
@@ -384,6 +392,14 @@ export function initFiles(w: Win, start?: unknown): void {
     const k = (e.target as Element).closest<HTMLElement>('.fi')?.dataset.n;
     if (!k || !sel.has(k)) pick(k ?? null, { ctrlKey: false, metaKey: false, shiftKey: false });
     const p = k ? path(k) : cur, one = sel.size === 1, session = extHere(), isDir = !!k && !!items.find(i => i.key === k)?.e.dir, u = undoLabel();
+    const epingle = (x: Path): MenuItem => (estFavori(x) ? ['Retirer des favoris', () => detacher(x)] : ['Épingler dans les favoris', () => epingler([x])]);
+    const chemin: MenuItem = ['Copier le chemin', () => { const t = vraiChemin(p); navigator.clipboard.writeText(t).then(() => toast('Chemin copié', t, null), () => toast('Copie impossible', t, 'error')); }];
+    // Dossiers système : seulement ce qui ne change rien.
+    if (fige()) return menu(e.clientX, e.clientY, k
+      ? [...(one ? [['Ouvrir', () => open(k), { k: 'Entrée' }], ...(isDir ? [['Ouvrir dans une nouvelle fenêtre', () => openApp('files', p)], epingle(p)] : []),
+        ...(query ? [['Ouvrir l’emplacement', () => void go(p.slice(0, -1), [p.at(-1)!])]] : [])] as MenuItem[] : [['Ouvrir la sélection', openAll]] as MenuItem[]), '-',
+        ['Copier', () => prendre(false), { k: 'Ctrl + C' }], ...(one ? [chemin] : []), '-', ['Propriétés', () => void proprietes(w.el, picked()), { k: 'Alt + Entrée' }]]
+      : [['Tout sélectionner', () => { items.forEach(i => sel.add(i.key)); mark(); }, { k: 'Ctrl + A', off: !items.length }], ['Actualiser', () => void r(), { k: 'F5' }], '-', ...sorts(), '-', epingle([...cur]), chemin, ['Propriétés du dossier', () => void proprietes(w.el, [[...cur]])]]);
     const it: MenuItem[] = k
       ? [...(!one ? [['Ouvrir la sélection', openAll], '-'] as MenuItem[] : [['Ouvrir', () => open(k), { k: 'Entrée' }], ...(isDir ? [['Ouvrir dans une nouvelle fenêtre', () => openApp('files', p)]] : []),
         ...(query ? [['Ouvrir l’emplacement', () => { const d = p.slice(0, -1); go(d); sel.add(p.at(-1)!); }]] : []),
@@ -429,6 +445,7 @@ export function initFiles(w: Win, start?: unknown): void {
   /** Où ces éléments peuvent aller, d'après ce qui est sous la souris. */
   const depot = (t: Element, l: Path[] | null, copie: boolean): [HTMLElement, Path] | null => {
     const c = cible(t) ?? (!query && t.closest('.fgrid') ? [grid, [...cur]] as [HTMLElement, Path] : null);
+    if (c && onSystem(c[1])) return null;
     if (!c || !l) return c;
     if (l.some(p => sameOrInside(c[1], p)) || (!copie && l.every(p => same(p.slice(0, -1), c[1])))) return null;
     return c;
@@ -471,6 +488,7 @@ export function initFiles(w: Win, start?: unknown): void {
   $('.fmain', B).addEventListener('click', async e => {
     const b = (e.target as Element).closest<HTMLElement>('[data-a]'), a = b?.dataset.a; if (!a) return;
     const d = [...cur];
+    if (fige() && (a === 'dir' || a === 'txt')) return;
     if (a === 'prec') recule();
     if (a === 'suiv') avance();
     if (a === 'up') up();

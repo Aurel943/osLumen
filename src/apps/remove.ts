@@ -1,4 +1,5 @@
 import { fs, FsError, removalKind, type Path } from '../fs';
+import { onSystem } from '../fs/disks';
 import { ask } from '../wm/dialog';
 import { toast } from '../shell/toast';
 import { undo, undoLabel, undoRemove } from './undo';
@@ -7,6 +8,7 @@ import { undo, undoLabel, undoRemove } from './undo';
 export function confirmRemove(host: HTMLElement, p: Path | Path[], done?: () => void): void {
   const l = (Array.isArray(p[0]) ? p : [p]) as Path[];
   if (!l.length) return;
+  if (l.some(onSystem)) { toast('Suppression impossible', 'Les dossiers système sont en lecture seule.', 'error'); return; }
   const n = l.length === 1 ? `« ${l[0].at(-1)} »` : `ces ${l.length} éléments`, toTrash = removalKind(l[0]) === 'trash';
   ask(host, toTrash ? `Envoyer ${n} à la corbeille ?` : `Supprimer définitivement ${n} ?`, null, async () => {
     const gone: Path[] = [], ko: string[] = [], plein: Path[] = [];

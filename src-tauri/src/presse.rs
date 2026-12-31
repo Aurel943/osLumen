@@ -58,6 +58,7 @@ fn vers_lumen(racines: &[(String, PathBuf)], p: &Path) -> Option<String> {
 fn reels(home: &Path, chemins: &[String], disque: impl Fn(&str) -> Result<PathBuf, String>) -> Result<Vec<PathBuf>, String> {
     let mut racines = std::collections::HashMap::<&str, PathBuf>::new();
     chemins.iter().map(|c| {
+        if crate::systeme::est_systeme(c) { return crate::systeme::resolve(c); }
         if !c.starts_with(crate::drives_cmd::PREFIX) { return crate::trash_cmd::resolve_in_home(home, c); }
         let (seg, reste) = c.split_once('/').ok_or("chemin refusé")?;
         if !racines.contains_key(seg) { racines.insert(seg, disque(seg)?); }

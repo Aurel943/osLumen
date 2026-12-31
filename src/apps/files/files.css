@@ -64,3 +64,7 @@
 .fside .avant{box-shadow:inset 0 2px var(--ac)}
 .fside h4.drop,.fside .favx.drop{color:inherit}
 .fside .favx{margin:2px 0;padding:8px 9px;border:1px dashed var(--line);border-radius:6px;font-size:12px;color:var(--mut)}
+/* Dossiers système : lecture seule. */
+.fro{display:none;padding:6px;font-size:13px;color:var(--mut)}
+.fige .fro{display:block}
+.fige .fbar:not(.fnav) button{display:none}

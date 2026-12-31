@@ -117,10 +117,10 @@ fn fermer(url: &str) {
     if let (Some(s), Some(j)) = (SERVEUR.get(), url.rsplit('/').next()) { s.ouverts.lock().unwrap().remove(j); }
 }
 
-/// Adresse locale d'un son ou d'une vidéo du dossier personnel ou d'un disque externe.
+/// Adresse locale d'un son ou d'une vidéo du dossier personnel, d'un disque externe ou du système.
 #[tauri::command]
 pub async fn media_open(app: tauri::AppHandle, path: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || ouvrir(crate::files_cmd::resolve(&app, &path)?)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || ouvrir(crate::systeme::resolve_lecture(&app, &path)?)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

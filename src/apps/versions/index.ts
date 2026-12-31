@@ -1,7 +1,7 @@
 import './versions.css';
 import { $, esc, h } from '../../core/dom';
 import { emit, on } from '../../core/bus';
-import { fs, isImageName, mimeOf, onDisk, showPath, type Path } from '../../fs';
+import { fs, isImageName, mimeOf, onDisk, onSystem, showPath, type Path } from '../../fs';
 import { isTextName } from '../../fs/textNames';
 import { decoderTexte } from '../../fs/texte';
 import { errText } from '../../system/controls';
@@ -18,7 +18,7 @@ import { lignes } from './lignes';
 const JOUR = 86_400_000;
 /** Dossiers dont les fichiers gardent leurs versions. */
 export const aVersions = (p: Path): boolean => {
-  if (!p.length || onDisk(p) || (fs().trash && p[0] === fs().trash![0])) return false;
+  if (!p.length || onDisk(p) || onSystem(p) || (fs().trash && p[0] === fs().trash![0])) return false;
   if (fs().kind === 'browser') return true;
   const s = fs().special; return [s.documents, s.desktop, s.pictures].some(d => d.length > 0 && d.every((x, i) => p[i] === x));
 };
